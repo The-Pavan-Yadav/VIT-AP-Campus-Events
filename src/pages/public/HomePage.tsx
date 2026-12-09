@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DesktopEventCard } from '../../components/common/DesktopEventCard';
+import { FeaturedEventCard } from '../../components/common/FeaturedEventCard';
 import { MobileEventCard } from '../../components/common/MobileEventCard';
 import { Modal } from '../../components/common/Modal';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
@@ -74,7 +75,7 @@ export function HomePage() {
   const handleCarouselScroll = () => {
     const el = carouselRef.current;
     if (!el || el.clientWidth === 0) return;
-    const step = el.clientWidth * 0.56;
+    const step = el.clientWidth * 0.92;
     const idx = Math.round(el.scrollLeft / step);
     setFeaturedIndex(Math.max(0, Math.min(idx, Math.max(0, featuredEvents.length - 1))));
   };
@@ -82,7 +83,7 @@ export function HomePage() {
   const goToFeatured = (idx: number) => {
     const el = carouselRef.current;
     if (!el) return;
-    const step = el.clientWidth * 0.56;
+    const step = el.clientWidth * 0.92;
     el.scrollTo({ left: idx * step, behavior: 'smooth' });
     setFeaturedIndex(idx);
   };
@@ -90,7 +91,7 @@ export function HomePage() {
   const scrollDesktopFeatured = (direction: -1 | 1) => {
     const el = desktopCarouselRef.current;
     if (!el) return;
-    const step = Math.max(240, Math.round(el.clientWidth * 0.55));
+    const step = Math.max(320, Math.round(el.clientWidth * 0.58));
     el.scrollBy({ left: direction * step, behavior: 'smooth' });
   };
 
@@ -183,10 +184,14 @@ export function HomePage() {
             <div
               ref={carouselRef}
               onScroll={handleCarouselScroll}
-              className="flex gap-2.5 px-3 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth"
+              className="flex gap-2.5 px-3 scroll-px-3 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth"
             >
               {featuredEvents.map((ev) => (
-                <MobileEventCard key={ev.id} event={ev} slideMode />
+                <FeaturedEventCard
+                  key={ev.id}
+                  event={ev}
+                  multipleSlides={featuredEvents.length > 1}
+                />
               ))}
             </div>
 
@@ -541,12 +546,11 @@ export function HomePage() {
                   className="flex gap-3.5 lg:gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-1"
                 >
                   {desktopFeaturedList.map((ev) => (
-                    <div
+                    <FeaturedEventCard
                       key={ev.id}
-                      className="w-[228px] md:w-[232px] lg:w-[236px] shrink-0 snap-start"
-                    >
-                      <DesktopEventCard event={ev} featuredAction />
-                    </div>
+                      event={ev}
+                      multipleSlides={desktopFeaturedList.length > 1}
+                    />
                   ))}
                 </div>
               </section>
