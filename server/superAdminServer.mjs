@@ -18,6 +18,11 @@ import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { promoteDueScheduledEvents } from './scheduledPublisher.mjs';
 import {
+  buildPublicBannerPatch,
+  serializeAnnouncementDoc,
+  validateAnnouncementInput,
+} from './announcementsHelper.mjs';
+import {
   ALLOWED_MEDIA_PURPOSES,
   buildPrivateDownloadUrl,
   countFirestoreAssetReferences,
@@ -801,6 +806,266 @@ export async function handleApiRequest(req, res) {
       });
       send(200, { ok: true });
       return;
+    }
+
+    // Admin CMS Announcements CRUD + Live Public Banner Sync (Active Admin / Super Admin)
+    const requireActiveAdminContext = async () => {
+      const { decodedToken, isSuper } = await verifyAdminRequest(req);
+      if (isSuper) {
+        return { decodedToken, isSuper: true, adminCode: 'SUPER-ADMIN' };
+      }
+      const adminSnap = await adminDb.collection('admins').doc(decodedToken.uid).get();
+      if (!adminSnap.exists || adminSnap.data().status !== 'Active') {
+        const err = new Error('Forbidden: Active administrator account required.');
+        err.statusCode = 403;
+        throw err;
+      }
+      return {
+        decodedToken,
+        isSuper: false,
+        adminCode: adminSnap.data().id || decodedToken.uid,
+      };
+    };
+
+    const syncPublicBanner = async (bannerPatch, actorUid) => {
+      await Promise.all([
+        adminDb.collection('public_config').doc('global').set(
+          {
+            ...bannerPatch,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        ),
+        adminDb.collection('platform_settings').doc('global').set(
+          {
+            ...bannerPatch,
+            updatedAt: FieldValue.serverTimestamp(),
+            updatedBy: actorUid,
+          },
+          { merge: true },
+        ),
+      ]);
+    };
+
+    const unpublishOtherAnnouncements = async (keepId, actorUid) => {
+      const existingPubSnap = await adminDb
+        .collection('announcements')
+        .where('status', '==', 'Published')
+        .get();
+      const batch = adminDb.batch();
+      let count = 0;
+      for (const d of existingPubSnap.docs) {
+        if (d.id !== keepId) {
+          batch.update(d.ref, {
+            status: 'Unpublished',
+            updatedAt: FieldValue.serverTimestamp(),
+            updatedBy: actorUid,
+          });
+          count += 1;
+        }
+      }
+      if (count > 0) await batch.commit();
+    };
+
+    const sortAnnouncements = (list) =>
+      [...list].sort((a, b) => {
+        if (a.status === 'Published' && b.status !== 'Published') return -1;
+        if (b.status === 'Published' && a.status !== 'Published') return 1;
+        return String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt));
+      });
+
+    if (req.method === 'GET' && url.pathname === '/api/admin/announcements') {
+      const { decodedToken } = await requireActiveAdminContext();
+      const snap = await adminDb.collection('announcements').get();
+      let items = snap.docs.map((docSnap) => serializeAnnouncementDoc(docSnap.id, docSnap.data()));
+
+      // Adopt existing legacy public_config/global banner on first load if no announcement doc exists yet.
+      if (items.length === 0) {
+        const publicSnap = await adminDb.collection('public_config').doc('global').get();
+        const pub = publicSnap.exists ? publicSnap.data() : null;
+        const legacyText = typeof pub?.bannerText === 'string' ? pub.bannerText.trim() : '';
+        if (legacyText) {
+          const isLive = pub?.bannerEnabled === true;
+          const ref = adminDb.collection('announcements').doc();
+          const nowIso = new Date().toISOString();
+          await ref.set({
+            text: legacyText.slice(0, 500),
+            linkText: typeof pub?.bannerLinkText === 'string' ? pub.bannerLinkText.trim().slice(0, 100) : '',
+            linkHref: typeof pub?.bannerLinkHref === 'string' ? pub.bannerLinkHref.trim().slice(0, 300) : '',
+            status: isLive ? 'Published' : 'Unpublished',
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            ...(isLive ? { publishedAt: nowIso } : {}),
+            createdBy: decodedToken.uid,
+            updatedBy: decodedToken.uid,
+          });
+          const createdSnap = await ref.get();
+          items = [serializeAnnouncementDoc(createdSnap.id, createdSnap.data())];
+        }
+      }
+
+      send(200, { announcements: sortAnnouncements(items) });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/admin/announcements') {
+      const { decodedToken, adminCode } = await requireActiveAdminContext();
+      const body = await readJsonBody(req);
+      const validated = validateAnnouncementInput(body, { partial: false });
+      const publishNow = body?.publishNow !== false;
+
+      const ref = adminDb.collection('announcements').doc();
+      const nowIso = new Date().toISOString();
+      const docPayload = {
+        ...validated,
+        status: publishNow ? 'Published' : 'Unpublished',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        ...(publishNow ? { publishedAt: nowIso } : {}),
+        createdBy: decodedToken.uid,
+        updatedBy: decodedToken.uid,
+      };
+
+      if (publishNow) {
+        await unpublishOtherAnnouncements(ref.id, decodedToken.uid);
+      }
+      await ref.set(docPayload);
+
+      const created = serializeAnnouncementDoc(ref.id, docPayload);
+      if (publishNow) {
+        await syncPublicBanner(buildPublicBannerPatch(created), decodedToken.uid);
+      }
+
+      await recordAuditLog(adminDb, {
+        adminId: adminCode,
+        actorUid: decodedToken.uid,
+        event: publishNow
+          ? `Published announcement: ${validated.text.slice(0, 80)}`
+          : `Saved draft announcement: ${validated.text.slice(0, 80)}`,
+        targetIp: clientIp,
+      });
+
+      send(201, { announcement: created });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/admin/announcements/clear-public') {
+      const { decodedToken, adminCode } = await requireActiveAdminContext();
+      await unpublishOtherAnnouncements('__none__', decodedToken.uid);
+      await syncPublicBanner(buildPublicBannerPatch(null, { clearFields: true }), decodedToken.uid);
+
+      await recordAuditLog(adminDb, {
+        adminId: adminCode,
+        actorUid: decodedToken.uid,
+        event: 'Removed active announcement from public banner',
+        targetIp: clientIp,
+      });
+
+      send(200, { ok: true });
+      return;
+    }
+
+    const announcementItemMatch = url.pathname.match(/^\/api\/admin\/announcements\/([^/]+)$/);
+    if (announcementItemMatch) {
+      const announcementId = decodeURIComponent(announcementItemMatch[1]);
+      const { decodedToken, adminCode } = await requireActiveAdminContext();
+      const ref = adminDb.collection('announcements').doc(announcementId);
+      const existingSnap = await ref.get();
+
+      if (!existingSnap.exists) {
+        send(404, { error: 'Announcement not found.' });
+        return;
+      }
+
+      const existing = serializeAnnouncementDoc(existingSnap.id, existingSnap.data());
+
+      if (req.method === 'PATCH') {
+        const body = await readJsonBody(req);
+        const action = typeof body?.action === 'string' ? body.action : '';
+        const hasFieldUpdates =
+          body &&
+          typeof body === 'object' &&
+          ('text' in body || 'linkText' in body || 'linkHref' in body);
+        const validatedPatch =
+          action === 'unpublish' || action === 'remove' || (!hasFieldUpdates && action === 'publish')
+            ? {}
+            : validateAnnouncementInput(body, { partial: true });
+
+        const nowIso = new Date().toISOString();
+        let nextStatus = existing.status;
+        if (action === 'publish' || body?.publishNow === true) {
+          nextStatus = 'Published';
+        } else if (action === 'unpublish' || action === 'remove' || body?.publishNow === false) {
+          nextStatus = 'Unpublished';
+        }
+
+        const updatePayload = {
+          ...validatedPatch,
+          status: nextStatus,
+          updatedAt: nowIso,
+          updatedBy: decodedToken.uid,
+          ...(nextStatus === 'Published' ? { publishedAt: nowIso } : {}),
+        };
+
+        if (nextStatus === 'Published') {
+          await unpublishOtherAnnouncements(announcementId, decodedToken.uid);
+        }
+        await ref.update(updatePayload);
+
+        const updatedSnap = await ref.get();
+        const updated = serializeAnnouncementDoc(updatedSnap.id, updatedSnap.data());
+
+        if (nextStatus === 'Published') {
+          await syncPublicBanner(buildPublicBannerPatch(updated), decodedToken.uid);
+        } else if (existing.status === 'Published' || action === 'remove' || action === 'unpublish') {
+          await syncPublicBanner(
+            buildPublicBannerPatch(null, { clearFields: action === 'remove' }),
+            decodedToken.uid,
+          );
+        }
+
+        const verb =
+          action === 'publish'
+            ? 'Published'
+            : action === 'unpublish'
+              ? 'Unpublished'
+              : action === 'remove'
+                ? 'Removed from public website'
+                : 'Updated';
+        await recordAuditLog(adminDb, {
+          adminId: adminCode,
+          actorUid: decodedToken.uid,
+          event: `${verb} announcement: ${updated.text.slice(0, 80)}`,
+          targetIp: clientIp,
+        });
+
+        send(200, { announcement: updated });
+        return;
+      }
+
+      if (req.method === 'DELETE') {
+        const publicSnap = await adminDb.collection('public_config').doc('global').get();
+        const currentPublicText =
+          publicSnap.exists && typeof publicSnap.data()?.bannerText === 'string'
+            ? publicSnap.data().bannerText.trim()
+            : '';
+
+        await ref.delete();
+
+        if (existing.status === 'Published' || currentPublicText === existing.text.trim()) {
+          await syncPublicBanner(buildPublicBannerPatch(null, { clearFields: true }), decodedToken.uid);
+        }
+
+        await recordAuditLog(adminDb, {
+          adminId: adminCode,
+          actorUid: decodedToken.uid,
+          event: `Permanently deleted announcement: ${existing.text.slice(0, 80)}`,
+          targetIp: clientIp,
+        });
+
+        send(200, { ok: true, id: announcementId });
+        return;
+      }
     }
 
     // Student Profile Onboarding (Verified @vitapstudent.ac.in only)

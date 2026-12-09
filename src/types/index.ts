@@ -175,3 +175,16 @@ export interface PlatformSettings {
   cookieSummary?: string;
   aboutSummary?: string;
 }
+
+export interface CampusAnnouncement {
+  id: string;
+  text: string;
+  linkText: string;
+  linkHref: string;
+  status: 'Published' | 'Unpublished';
+  createdAt: string;
+  updatedAt: string;
+  publishedAt?: string;
+  createdBy?: string;
+  updatedBy?: string;
+}

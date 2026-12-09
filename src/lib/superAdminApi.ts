@@ -1,4 +1,4 @@
-import { AdminAccount, EventCategory, PlatformSettings, StudentProfileData } from '../types';
+import { AdminAccount, CampusAnnouncement, EventCategory, PlatformSettings, StudentProfileData } from '../types';
 
 export interface PrivilegedCreateAdminPayload {
   name: string;
@@ -33,7 +33,7 @@ const API_BASE = import.meta.env.VITE_SUPER_ADMIN_API_URL?.trim().replace(/\/$/,
 
 async function callBackendEndpoint<TResponse>(
   path: string,
-  method: 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   idToken: string,
   body?: unknown,
 ): Promise<TResponse> {
@@ -157,6 +157,60 @@ export const studentApi = {
 
   deleteAccount: (idToken: string) =>
     callBackendEndpoint<{ ok: true }>('/api/student/account', 'DELETE', idToken),
+};
+
+export interface AnnouncementPayload {
+  text: string;
+  linkText?: string;
+  linkHref?: string;
+  publishNow?: boolean;
+}
+
+export interface AnnouncementPatchPayload {
+  action?: 'edit' | 'publish' | 'unpublish' | 'remove';
+  text?: string;
+  linkText?: string;
+  linkHref?: string;
+  publishNow?: boolean;
+}
+
+export const adminAnnouncementsApi = {
+  list: (idToken: string) =>
+    callBackendEndpoint<{ announcements: CampusAnnouncement[] }>(
+      '/api/admin/announcements',
+      'GET',
+      idToken,
+    ),
+
+  create: (idToken: string, payload: AnnouncementPayload) =>
+    callBackendEndpoint<{ announcement: CampusAnnouncement }>(
+      '/api/admin/announcements',
+      'POST',
+      idToken,
+      payload,
+    ),
+
+  update: (idToken: string, id: string, patch: AnnouncementPatchPayload) =>
+    callBackendEndpoint<{ announcement: CampusAnnouncement }>(
+      `/api/admin/announcements/${encodeURIComponent(id)}`,
+      'PATCH',
+      idToken,
+      patch,
+    ),
+
+  clearPublic: (idToken: string) =>
+    callBackendEndpoint<{ ok: true }>(
+      '/api/admin/announcements/clear-public',
+      'POST',
+      idToken,
+    ),
+
+  deletePermanent: (idToken: string, id: string) =>
+    callBackendEndpoint<{ ok: true; id: string }>(
+      `/api/admin/announcements/${encodeURIComponent(id)}`,
+      'DELETE',
+      idToken,
+    ),
 };
 
 export const adminStudentsApi = {
