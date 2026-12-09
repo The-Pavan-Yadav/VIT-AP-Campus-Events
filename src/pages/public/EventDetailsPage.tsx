@@ -128,20 +128,22 @@ export function EventDetailsPage() {
               onClick={() => event.posterUrl && setPosterZoomOpen(true)}
               disabled={!event.posterUrl}
               aria-label={event.posterUrl ? `View full-screen poster for ${event.title}` : event.title}
-              className="relative w-full h-[236px] sm:h-[272px] md:h-[540px] p-1.5 md:p-0 rounded-xl md:rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-center group disabled:cursor-default"
+              className="w-full max-w-[260px] sm:max-w-[300px] md:max-w-[360px] mx-auto lg:mx-0 rounded-xl md:rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container flex flex-col group disabled:cursor-default"
             >
-              <EventPosterImage
-                src={event.posterUrl}
-                alt={event.title}
-                sizes="(max-width: 768px) 100vw, 760px"
-                className="w-full h-full object-contain group-hover:scale-[1.01] transition-transform duration-surface-enter"
-              />
+              <div className="w-full aspect-[2/3] p-1.5 md:p-2 flex items-center justify-center overflow-hidden">
+                <EventPosterImage
+                  src={event.posterUrl}
+                  alt={event.title}
+                  sizes="(max-width: 768px) 300px, 360px"
+                  className="w-full h-full object-contain group-hover:scale-[1.01] transition-transform duration-surface-enter"
+                />
+              </div>
               {event.posterUrl && (
-                <span className="absolute bottom-2 right-2 md:bottom-3 md:right-3 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full bg-black/70 text-white font-label text-[10px] md:text-[11px] inline-flex items-center gap-1 backdrop-blur-xs">
-                  <span className="material-symbols-outlined text-[13px] md:text-[15px]" aria-hidden="true">
+                <span className="w-full px-3 py-1.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-[11px] inline-flex items-center justify-center gap-1.5">
+                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                     zoom_in
                   </span>
-                  Tap to zoom
+                  Tap poster to zoom full screen
                 </span>
               )}
             </button>

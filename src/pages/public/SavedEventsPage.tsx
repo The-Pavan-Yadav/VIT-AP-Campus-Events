@@ -21,7 +21,7 @@ export function SavedEventsPage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-7xl mx-auto px-3 md:px-gutter-lg py-3.5 md:py-gutter-xl flex flex-col gap-3.5 md:gap-gutter-lg">
+      <div className="max-w-[1060px] mx-auto px-3 md:px-gutter-lg py-3.5 md:py-gutter-xl flex flex-col gap-3.5 md:gap-gutter-lg">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 md:gap-gutter-md pb-3 md:pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
           <div className="flex flex-col gap-0.5 md:gap-1">
             <span className="font-mono text-[10px] md:text-mono-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
@@ -91,7 +91,7 @@ export function SavedEventsPage() {
                 <MobileEventCard key={ev.id} event={ev} />
               ))}
             </div>
-            <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
+            <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-4 gap-3.5 lg:gap-4">
               {savedEvents.map((ev) => (
                 <DesktopEventCard key={ev.id} event={ev} />
               ))}

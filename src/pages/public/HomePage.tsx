@@ -1,11 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DesktopEventCard } from '../../components/common/DesktopEventCard';
-import { EventPosterImage } from '../../components/common/EventPosterImage';
-import { LifecycleBadge } from '../../components/common/LifecycleBadge';
 import { MobileEventCard } from '../../components/common/MobileEventCard';
 import { Modal } from '../../components/common/Modal';
-import { OdBadge } from '../../components/common/OdBadge';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { formatIstShortBannerDate } from '../../lib/eventLifecycle';
@@ -13,18 +10,15 @@ import { FALLBACK_PUBLIC_FILTER_CATEGORIES } from '../../lib/firestoreData';
 import { EventCategory, OdStatus } from '../../types';
 
 export function HomePage() {
-  const { events, eventsLoading, eventsError, categories, savedEventIds, toggleBookmark } =
-    useAppState();
+  const { events, eventsLoading, eventsError, categories } = useAppState();
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'All' | EventCategory>('All');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'upcoming'>('all');
   const [odFilter, setOdFilter] = useState<'all' | OdStatus>('all');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [featuredIndex, setFeaturedIndex] = useState(0);
-  const [tabletFeaturedIndex, setTabletFeaturedIndex] = useState(0);
-  const [desktopFeaturedIndex, setDesktopFeaturedIndex] = useState(0);
   const carouselRef = useRef<HTMLDivElement>(null);
-  const tabletCarouselRef = useRef<HTMLDivElement>(null);
+  const desktopCarouselRef = useRef<HTMLDivElement>(null);
 
   const filterCategories = useMemo<Array<'All' | EventCategory>>(() => {
     const enabledNames = categories.filter((c) => c.enabled).map((c) => c.name);
@@ -75,15 +69,12 @@ export function HomePage() {
     () => (featuredEvents.length > 0 ? featuredEvents : publishedEvents.slice(0, 1)),
     [featuredEvents, publishedEvents],
   );
-  const safeDesktopIndex =
-    desktopFeaturedList.length > 0 ? desktopFeaturedIndex % desktopFeaturedList.length : 0;
-  const spotlight = desktopFeaturedList[safeDesktopIndex];
   const hasActiveSheetFilter = dateFilter !== 'all' || odFilter !== 'all';
 
   const handleCarouselScroll = () => {
     const el = carouselRef.current;
     if (!el || el.clientWidth === 0) return;
-    const step = el.clientWidth * 0.86;
+    const step = el.clientWidth * 0.56;
     const idx = Math.round(el.scrollLeft / step);
     setFeaturedIndex(Math.max(0, Math.min(idx, Math.max(0, featuredEvents.length - 1))));
   };
@@ -91,27 +82,16 @@ export function HomePage() {
   const goToFeatured = (idx: number) => {
     const el = carouselRef.current;
     if (!el) return;
-    const step = el.clientWidth * 0.86;
+    const step = el.clientWidth * 0.56;
     el.scrollTo({ left: idx * step, behavior: 'smooth' });
     setFeaturedIndex(idx);
   };
 
-  const handleTabletCarouselScroll = () => {
-    const el = tabletCarouselRef.current;
-    if (!el || el.clientWidth === 0) return;
-    const step = el.clientWidth * 0.88;
-    const idx = Math.round(el.scrollLeft / step);
-    setTabletFeaturedIndex(
-      Math.max(0, Math.min(idx, Math.max(0, desktopFeaturedList.length - 1))),
-    );
-  };
-
-  const goToTabletFeatured = (idx: number) => {
-    const el = tabletCarouselRef.current;
+  const scrollDesktopFeatured = (direction: -1 | 1) => {
+    const el = desktopCarouselRef.current;
     if (!el) return;
-    const step = el.clientWidth * 0.88;
-    el.scrollTo({ left: idx * step, behavior: 'smooth' });
-    setTabletFeaturedIndex(idx);
+    const step = Math.max(240, Math.round(el.clientWidth * 0.55));
+    el.scrollBy({ left: direction * step, behavior: 'smooth' });
   };
 
   const resetFilters = () => {
@@ -422,7 +402,7 @@ export function HomePage() {
       <div className="hidden md:block">
         {/* Editorial Hero + Filter Controls */}
         <section className="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
-          <div className="max-w-7xl mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-gutter-lg">
+          <div className="max-w-[1060px] mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-gutter-lg">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-gutter-lg">
               <div className="flex flex-col gap-gutter-sm max-w-2xl">
                 <span className="font-mono text-mono-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
@@ -507,287 +487,70 @@ export function HomePage() {
           </div>
         </section>
 
-        <div className="max-w-7xl mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-section">
-          {/* Featured Event Spotlight (Compact Desktop + Dedicated Tablet Carousel) */}
-          {spotlight && !search && selectedCategory === 'All' && dateFilter === 'all' && odFilter === 'all' && (
-            <section className="flex flex-col gap-gutter-sm">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                    Featured Event
-                  </h2>
-                  {desktopFeaturedList.length > 1 && (
-                    <div className="hidden lg:inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDesktopFeaturedIndex(
-                            (safeDesktopIndex - 1 + desktopFeaturedList.length) %
-                              desktopFeaturedList.length,
-                          )
-                        }
-                        aria-label="Previous featured event"
-                        className="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                          chevron_left
-                        </span>
-                      </button>
-                      <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                        {safeDesktopIndex + 1} / {desktopFeaturedList.length}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDesktopFeaturedIndex(
-                            (safeDesktopIndex + 1) % desktopFeaturedList.length,
-                          )
-                        }
-                        aria-label="Next featured event"
-                        className="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors"
-                      >
-                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                          chevron_right
-                        </span>
-                      </button>
-                    </div>
-                  )}
+        <div className="max-w-[1060px] mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-section">
+          {/* Portrait-First Swipeable Featured Events Carousel (Tablet & Desktop) */}
+          {desktopFeaturedList.length > 0 &&
+            !search &&
+            selectedCategory === 'All' &&
+            dateFilter === 'all' &&
+            odFilter === 'all' && (
+              <section className="flex flex-col gap-gutter-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                      Featured Events
+                    </h2>
+                    {desktopFeaturedList.length > 1 && (
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => scrollDesktopFeatured(-1)}
+                          aria-label="Scroll featured events left"
+                          className="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            chevron_left
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => scrollDesktopFeatured(1)}
+                          aria-label="Scroll featured events right"
+                          className="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                            chevron_right
+                          </span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <Link
+                    to="/calendar"
+                    className="inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
+                  >
+                    View full calendar
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </Link>
                 </div>
-                <Link
-                  to="/calendar"
-                  className="inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
-                >
-                  View full calendar
-                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                    arrow_forward
-                  </span>
-                </Link>
-              </div>
 
-              {/* Tablet Featured Carousel (md to < lg) */}
-              <div className="lg:hidden flex flex-col gap-3">
                 <div
-                  ref={tabletCarouselRef}
-                  onScroll={handleTabletCarouselScroll}
-                  className="flex gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth"
+                  ref={desktopCarouselRef}
+                  className="flex gap-3.5 lg:gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-1"
                 >
-                  {desktopFeaturedList.map((ev) => {
-                    const isSaved = savedEventIds.includes(ev.id);
-                    return (
-                      <article
-                        key={ev.id}
-                        className={`${
-                          desktopFeaturedList.length > 1 ? 'w-[88%]' : 'w-full'
-                        } shrink-0 snap-start grid grid-cols-[196px_1fr] h-[296px] bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden`}
-                      >
-                        <Link
-                          to={`/events/${ev.id}`}
-                          className="h-full w-full p-2 bg-light-surface-container dark:bg-dark-surface-container border-r border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center overflow-hidden"
-                        >
-                          <EventPosterImage
-                            src={ev.posterUrl}
-                            alt={ev.title}
-                            className="w-full h-full object-contain"
-                          />
-                        </Link>
-
-                        <div className="min-w-0 p-4 flex flex-col justify-between gap-2">
-                          <div className="flex flex-col gap-1.5 min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-label text-label-sm text-light-primary dark:text-dark-primary">
-                                {ev.category}
-                              </span>
-                              <LifecycleBadge status={ev.lifecycleStatus} />
-                              <OdBadge status={ev.odStatus} />
-                            </div>
-                            <h3 className="font-headline text-title-lg leading-snug text-light-on-surface dark:text-dark-on-surface truncate">
-                              {ev.title}
-                            </h3>
-                            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2">
-                              {ev.shortDescription || ev.description}
-                            </p>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
-                            <div className="min-w-0">
-                              <span className="block font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                                Date &amp; Time
-                              </span>
-                              <span className="block font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
-                                {ev.dateLabel} · {ev.timeLabel}
-                              </span>
-                            </div>
-                            <div className="min-w-0">
-                              <span className="block font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                                Venue
-                              </span>
-                              <span className="block font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
-                                {ev.venue}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
-                            <Link
-                              to={`/events/${ev.id}`}
-                              className="inline-flex items-center justify-center h-8 px-4 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change font-label text-label-md"
-                            >
-                              Register Now
-                            </Link>
-                            <button
-                              type="button"
-                              onClick={() => toggleBookmark(ev.id)}
-                              aria-label={`Save ${ev.title}`}
-                              className={`inline-flex items-center justify-center w-8 h-8 rounded border transition-colors duration-state-change ${
-                                isSaved
-                                  ? 'border-light-primary dark:border-dark-primary bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
-                                  : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                              }`}
-                            >
-                              <span
-                                className={`material-symbols-outlined text-[16px] ${
-                                  isSaved ? 'material-symbols-filled' : ''
-                                }`}
-                              >
-                                bookmark
-                              </span>
-                            </button>
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-
-                {desktopFeaturedList.length > 1 && (
-                  <div className="flex items-center justify-center gap-1.5" aria-label="Tablet featured event pagination">
-                    {desktopFeaturedList.map((ev, idx) => (
-                      <button
-                        key={ev.id}
-                        type="button"
-                        onClick={() => goToTabletFeatured(idx)}
-                        aria-label={`Tablet featured slide ${idx + 1}`}
-                        className={`h-1.5 rounded-full transition-all duration-state-change ${
-                          idx === tabletFeaturedIndex
-                            ? 'w-5 bg-light-primary dark:bg-dark-primary'
-                            : 'w-1.5 bg-light-outline-variant dark:bg-dark-outline-variant'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Compact Desktop Featured Spotlight Card (320-360px height) */}
-              <div className="hidden lg:flex flex-row h-[336px] xl:h-[344px] bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
-                <Link
-                  to={`/events/${spotlight.id}`}
-                  className="w-[224px] xl:w-[240px] h-full shrink-0 p-2 bg-light-surface-container dark:bg-dark-surface-container border-r border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center overflow-hidden"
-                >
-                  <EventPosterImage
-                    src={spotlight.posterUrl}
-                    alt={spotlight.title}
-                    className="w-full h-full object-contain"
-                  />
-                </Link>
-
-                <div className="flex-1 min-w-0 p-4 lg:p-5 flex flex-col justify-between gap-2.5">
-                  <div className="flex flex-col gap-2 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
-                        {spotlight.category}
-                      </span>
-                      <LifecycleBadge status={spotlight.lifecycleStatus} />
-                      <OdBadge status={spotlight.odStatus} />
-                    </div>
-
-                    <div className="flex flex-col gap-0.5 min-w-0">
-                      <h3 className="font-headline text-headline-sm lg:text-headline-md leading-snug text-light-on-surface dark:text-dark-on-surface truncate">
-                        {spotlight.title}
-                      </h3>
-                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                        {spotlight.organizer}
-                      </p>
-                    </div>
-
-                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2">
-                      {spotlight.shortDescription || spotlight.description}
-                    </p>
-
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2.5 border-t border-light-outline-variant dark:border-dark-outline-variant">
-                      <div className="min-w-0">
-                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          Date &amp; Time
-                        </span>
-                        <span className="block font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
-                          {spotlight.dateLabel} · {spotlight.timeLabel}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          Venue
-                        </span>
-                        <span className="block font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
-                          {spotlight.venue}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          Deadline
-                        </span>
-                        <span className="block font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
-                          {spotlight.registrationDeadline}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          Prize Pool / Entry
-                        </span>
-                        <span className="block font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
-                          {spotlight.prizeOrFee}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-light-outline-variant dark:border-dark-outline-variant">
-                    <div className="flex items-center gap-2.5">
-                      <Link
-                        to={`/events/${spotlight.id}`}
-                        className="inline-flex items-center justify-center gap-1.5 h-9 px-5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change font-label text-label-md"
-                      >
-                        Register Now
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => toggleBookmark(spotlight.id)}
-                        aria-label="Save featured event"
-                        className={`inline-flex items-center justify-center w-9 h-9 rounded border transition-colors duration-state-change ${
-                          savedEventIds.includes(spotlight.id)
-                            ? 'border-light-primary dark:border-dark-primary bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
-                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                        }`}
-                      >
-                        <span
-                          className={`material-symbols-outlined text-[17px] ${
-                            savedEventIds.includes(spotlight.id) ? 'material-symbols-filled' : ''
-                          }`}
-                        >
-                          bookmark
-                        </span>
-                      </button>
-                    </div>
-                    <Link
-                      to={`/events/${spotlight.id}`}
-                      className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+                  {desktopFeaturedList.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="w-[228px] md:w-[232px] lg:w-[236px] shrink-0 snap-start"
                     >
-                      View details →
-                    </Link>
-                  </div>
+                      <DesktopEventCard event={ev} featuredAction />
+                    </div>
+                  ))}
                 </div>
-              </div>
-            </section>
-          )}
+              </section>
+            )}
 
           {/* Loading / Error / Empty States */}
           {eventsLoading && publishedEvents.length === 0 ? (
@@ -864,7 +627,7 @@ export function HomePage() {
                       {todayEvents.length + closingSoonEvents.length} events
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 lg:gap-4">
                     {[...todayEvents, ...closingSoonEvents].map((ev) => (
                       <DesktopEventCard key={ev.id} event={ev} />
                     ))}
@@ -882,7 +645,7 @@ export function HomePage() {
                       {upcomingEvents.length} events
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 lg:gap-4">
                     {upcomingEvents.map((ev) => (
                       <DesktopEventCard key={ev.id} event={ev} />
                     ))}

@@ -7,20 +7,21 @@ import { OdBadge } from './OdBadge';
 
 interface DesktopEventCardProps {
   event: CampusEvent;
+  featuredAction?: boolean;
 }
 
-export function DesktopEventCard({ event }: DesktopEventCardProps) {
+export function DesktopEventCard({ event, featuredAction = false }: DesktopEventCardProps) {
   const { savedEventIds, toggleBookmark } = useAppState();
   const isSaved = savedEventIds.includes(event.id);
   const shortDeadline = event.registrationDeadline.split('·')[0].trim();
   const shortPrizeOrFee = event.prizeOrFee.split('·')[0].trim();
 
   return (
-    <article className="w-full max-w-[310px] h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline rounded-md overflow-hidden flex flex-col justify-between transition-colors duration-state-change ease-state-change">
+    <article className="w-full max-w-[260px] h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline rounded-md overflow-hidden flex flex-col justify-between transition-colors duration-state-change ease-state-change">
       <div className="flex flex-col min-w-0">
         <Link
           to={`/events/${event.id}`}
-          className="relative h-[240px] lg:h-[252px] w-full p-2 bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center group"
+          className="relative aspect-[2/3] w-full p-1.5 bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center group"
         >
           <EventPosterImage
             src={event.posterUrl}
@@ -29,7 +30,7 @@ export function DesktopEventCard({ event }: DesktopEventCardProps) {
           />
         </Link>
 
-        <div className="p-3 flex flex-col gap-2 min-w-0">
+        <div className="p-2.5 flex flex-col gap-1.5 min-w-0">
           <div className="flex items-center justify-between gap-1.5 min-w-0">
             <span className="font-label text-[11px] leading-4 text-light-primary dark:text-dark-primary truncate">
               {event.category}
@@ -42,33 +43,33 @@ export function DesktopEventCard({ event }: DesktopEventCardProps) {
               to={`/events/${event.id}`}
               className="hover:text-light-primary dark:hover:text-dark-primary transition-colors duration-state-change"
             >
-              <h3 className="font-title text-[14px] leading-[19px] font-semibold text-light-on-surface dark:text-dark-on-surface line-clamp-2">
+              <h3 className="font-title text-[13.5px] leading-[18px] font-semibold text-light-on-surface dark:text-dark-on-surface line-clamp-2">
                 {event.title}
               </h3>
             </Link>
-            <p className="font-body text-[12px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+            <p className="font-body text-[11.5px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
               {event.organizer}
             </p>
           </header>
 
           <div className="flex flex-col gap-1 pt-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="material-symbols-outlined text-[14px] shrink-0" aria-hidden="true">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="material-symbols-outlined text-[13px] shrink-0" aria-hidden="true">
                 calendar_today
               </span>
-              <span className="font-mono text-[11.5px] leading-4 tabular-nums truncate">
+              <span className="font-mono text-[11px] leading-4 tabular-nums truncate">
                 {event.dateLabel} · {event.timeLabel}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="material-symbols-outlined text-[14px] shrink-0" aria-hidden="true">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="material-symbols-outlined text-[13px] shrink-0" aria-hidden="true">
                 location_on
               </span>
-              <span className="font-body text-[12px] leading-4 truncate">{event.venue}</span>
+              <span className="font-body text-[11.5px] leading-4 truncate">{event.venue}</span>
             </div>
-            <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+            <div className="flex items-center justify-between gap-1 pt-1 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50">
               <OdBadge status={event.odStatus} compact />
-              <div className="flex items-center gap-1.5 font-mono text-[10.5px] leading-4 tabular-nums truncate">
+              <div className="flex items-center gap-1 font-mono text-[10.5px] leading-4 tabular-nums truncate">
                 <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
                   {shortDeadline}
                 </span>
@@ -86,7 +87,7 @@ export function DesktopEventCard({ event }: DesktopEventCardProps) {
         </div>
       </div>
 
-      <footer className="px-3 py-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2 bg-light-surface-container-low dark:bg-dark-surface-container-low">
+      <footer className="px-2.5 py-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2 bg-light-surface-container-low dark:bg-dark-surface-container-low">
         <button
           type="button"
           onClick={() => toggleBookmark(event.id)}
@@ -99,7 +100,7 @@ export function DesktopEventCard({ event }: DesktopEventCardProps) {
           }`}
         >
           <span
-            className={`material-symbols-outlined text-[16px] ${
+            className={`material-symbols-outlined text-[15px] ${
               isSaved ? 'material-symbols-filled' : ''
             }`}
             aria-hidden="true"
@@ -110,10 +111,16 @@ export function DesktopEventCard({ event }: DesktopEventCardProps) {
 
         <Link
           to={`/events/${event.id}`}
-          className="inline-flex items-center gap-1 h-7 px-3 rounded bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary hover:opacity-90 transition-opacity duration-state-change"
+          className={`inline-flex items-center gap-1 h-7 px-3 rounded hover:opacity-90 transition-opacity duration-state-change ${
+            featuredAction
+              ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+              : 'bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary'
+          }`}
         >
-          <span className="font-label text-[11.5px] leading-4">View Details</span>
-          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+          <span className="font-label text-[11px] leading-4">
+            {featuredAction ? 'Register Now' : 'View Details'}
+          </span>
+          <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
             arrow_forward
           </span>
         </Link>

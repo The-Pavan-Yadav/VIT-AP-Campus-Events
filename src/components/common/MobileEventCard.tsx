@@ -14,78 +14,17 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
   const isSaved = savedEventIds.includes(event.id);
   const shortDate = event.dateLabel.replace(/,?\s*20\d{2}$/, '');
 
-  if (slideMode) {
-    return (
-      <article className="w-[86%] sm:w-[82%] shrink-0 snap-start relative flex flex-col rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-2 shadow-xs">
-        <Link
-          to={`/events/${event.id}`}
-          className="flex flex-col gap-2 group focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none rounded-lg"
-        >
-          <div className="relative h-[172px] sm:h-[192px] w-full rounded-lg overflow-hidden bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex items-center justify-center p-1">
-            <EventPosterImage
-              src={event.posterUrl}
-              alt={event.title}
-              className="w-full h-full object-contain group-active:scale-[0.99] transition-transform duration-state-change"
-            />
-            <div className="absolute top-1.5 right-1.5">
-              <OdBadge status={event.odStatus} compact overlay />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 px-0.5">
-            <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-              <div className="flex items-center gap-1 font-mono text-[10px] leading-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                <span className="text-light-primary dark:text-dark-primary font-medium shrink-0">
-                  {event.category}
-                </span>
-                <span>·</span>
-                <span className="truncate">{shortDate}</span>
-                {event.venue && (
-                  <>
-                    <span>·</span>
-                    <span className="truncate">{event.venue}</span>
-                  </>
-                )}
-              </div>
-              <h3 className="font-title text-[13px] sm:text-[14px] leading-[17px] font-semibold text-light-on-surface dark:text-dark-on-surface line-clamp-2">
-                {event.title}
-              </h3>
-            </div>
-            <span className="shrink-0 inline-flex items-center justify-center h-7 px-2.5 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-[11px] font-medium whitespace-nowrap">
-              Register Now
-            </span>
-          </div>
-        </Link>
-
-        <button
-          type="button"
-          onClick={() => toggleBookmark(event.id)}
-          aria-label={isSaved ? `Unsave ${event.title}` : `Save ${event.title}`}
-          aria-pressed={isSaved}
-          className={`absolute top-3.5 left-3.5 z-10 w-7 h-7 rounded-full text-white inline-flex items-center justify-center active:scale-90 transition-all duration-state-change ${
-            isSaved ? 'bg-light-primary dark:bg-dark-primary' : 'bg-black/55 hover:bg-black/75'
-          }`}
-        >
-          <span
-            className={`material-symbols-outlined text-[14px] ${
-              isSaved ? 'material-symbols-filled' : ''
-            }`}
-            aria-hidden="true"
-          >
-            bookmark
-          </span>
-        </button>
-      </article>
-    );
-  }
-
   return (
-    <article className="relative flex flex-col h-full rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/80 dark:border-dark-outline-variant/80 overflow-hidden shadow-2xs">
+    <article
+      className={`${
+        slideMode ? 'w-[54%] sm:w-[44%] shrink-0 snap-start' : 'w-full'
+      } flex flex-col h-full rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant/80 dark:border-dark-outline-variant/80 overflow-hidden shadow-2xs`}
+    >
       <Link
         to={`/events/${event.id}`}
-        className="flex flex-col flex-1 group focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none"
+        className="flex flex-col flex-1 group focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none min-w-0"
       >
-        <div className="relative h-[164px] sm:h-[184px] w-full bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex items-center justify-center p-1 overflow-hidden">
+        <div className="relative aspect-[2/3] w-full bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex items-center justify-center p-1 overflow-hidden">
           <EventPosterImage
             src={event.posterUrl}
             alt={event.title}
@@ -127,24 +66,39 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
         </div>
       </Link>
 
-      <button
-        type="button"
-        onClick={() => toggleBookmark(event.id)}
-        aria-label={isSaved ? `Unsave ${event.title}` : `Save ${event.title}`}
-        aria-pressed={isSaved}
-        className={`absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-full text-white inline-flex items-center justify-center active:scale-90 transition-all duration-state-change ${
-          isSaved ? 'bg-light-primary dark:bg-dark-primary' : 'bg-black/55 hover:bg-black/75'
-        }`}
-      >
-        <span
-          className={`material-symbols-outlined text-[13px] ${
-            isSaved ? 'material-symbols-filled' : ''
+      <div className="px-2 py-1.5 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center justify-between gap-1.5">
+        <button
+          type="button"
+          onClick={() => toggleBookmark(event.id)}
+          aria-label={isSaved ? `Unsave ${event.title}` : `Save ${event.title}`}
+          aria-pressed={isSaved}
+          className={`inline-flex items-center justify-center w-6 h-6 rounded border transition-all duration-state-change active:scale-95 ${
+            isSaved
+              ? 'border-light-primary dark:border-dark-primary bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
+              : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant'
           }`}
-          aria-hidden="true"
         >
-          bookmark
-        </span>
-      </button>
+          <span
+            className={`material-symbols-outlined text-[13px] ${
+              isSaved ? 'material-symbols-filled' : ''
+            }`}
+            aria-hidden="true"
+          >
+            bookmark
+          </span>
+        </button>
+
+        <Link
+          to={`/events/${event.id}`}
+          className={`inline-flex items-center justify-center h-6 px-2.5 rounded font-label text-[10.5px] font-medium transition-opacity hover:opacity-90 ${
+            slideMode
+              ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+              : 'bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary'
+          }`}
+        >
+          {slideMode ? 'Register Now' : 'View'}
+        </Link>
+      </div>
     </article>
   );
 }
