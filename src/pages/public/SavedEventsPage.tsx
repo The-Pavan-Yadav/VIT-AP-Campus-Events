@@ -91,7 +91,7 @@ export function SavedEventsPage() {
                 <MobileEventCard key={ev.id} event={ev} />
               ))}
             </div>
-            <div className="hidden md:grid grid-cols-2 lg:grid-cols-3 gap-gutter-lg">
+            <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
               {savedEvents.map((ev) => (
                 <DesktopEventCard key={ev.id} event={ev} />
               ))}

@@ -1,6 +1,12 @@
 import { EventLifecycleStatus } from '../../types';
 
-export function LifecycleBadge({ status }: { status: EventLifecycleStatus }) {
+export function LifecycleBadge({
+  status,
+  compact = false,
+}: {
+  status: EventLifecycleStatus;
+  compact?: boolean;
+}) {
   const styles: Record<EventLifecycleStatus, string> = {
     'Happening Today':
       'bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary',
@@ -18,7 +24,9 @@ export function LifecycleBadge({ status }: { status: EventLifecycleStatus }) {
 
   return (
     <span
-      className={`inline-flex items-center px-gutter-sm py-0.5 rounded-full font-label text-label-sm whitespace-nowrap ${styles[status]}`}
+      className={`inline-flex items-center rounded-full font-label whitespace-nowrap shrink-0 ${
+        compact ? 'px-1.5 py-0.5 text-[10px] leading-3.5' : 'px-gutter-sm py-0.5 text-label-sm'
+      } ${styles[status]}`}
     >
       {status}
     </span>

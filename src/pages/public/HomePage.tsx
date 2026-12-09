@@ -864,7 +864,7 @@ export function HomePage() {
                       {todayEvents.length + closingSoonEvents.length} events
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-lg">
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
                     {[...todayEvents, ...closingSoonEvents].map((ev) => (
                       <DesktopEventCard key={ev.id} event={ev} />
                     ))}
@@ -882,7 +882,7 @@ export function HomePage() {
                       {upcomingEvents.length} events
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-lg">
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
                     {upcomingEvents.map((ev) => (
                       <DesktopEventCard key={ev.id} event={ev} />
                     ))}
