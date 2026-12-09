@@ -79,19 +79,72 @@ function sanitizeInterests(rawInterests) {
   return unique;
 }
 
+function parseServiceAccountJson(rawValue) {
+  let trimmed = String(rawValue ?? '').trim();
+  if (
+    (trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+    (trimmed.startsWith('"') && trimmed.endsWith('"'))
+  ) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  if (!trimmed.startsWith('{')) {
+    try {
+      const decoded = Buffer.from(trimmed, 'base64').toString('utf8').trim();
+      if (decoded.startsWith('{')) trimmed = decoded;
+    } catch {
+      // ignore invalid base64
+    }
+  }
+  const parsed = JSON.parse(trimmed);
+  if (typeof parsed.private_key === 'string') {
+    parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+  }
+  return parsed;
+}
+
+function hasAdminSdkCredentialsConfigured() {
+  return Boolean(
+    (process.env.FIREBASE_SERVICE_ACCOUNT_JSON &&
+      process.env.FIREBASE_SERVICE_ACCOUNT_JSON.trim()) ||
+      (process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON &&
+        process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON.trim()) ||
+      (process.env.FIREBASE_PROJECT_ID &&
+        process.env.FIREBASE_CLIENT_EMAIL &&
+        process.env.FIREBASE_PRIVATE_KEY) ||
+      (process.env.GOOGLE_APPLICATION_CREDENTIALS &&
+        fs.existsSync(path.resolve(process.env.GOOGLE_APPLICATION_CREDENTIALS))),
+  );
+}
+
+function hasCloudinaryCredentialsConfigured() {
+  return Boolean(
+    process.env.CLOUDINARY_CLOUD_NAME?.trim() &&
+      process.env.CLOUDINARY_API_KEY?.trim() &&
+      process.env.CLOUDINARY_API_SECRET?.trim(),
+  );
+}
+
 function initAdminSdk() {
   if (getApps().length > 0) return;
 
   const rawJson =
     process.env.FIREBASE_SERVICE_ACCOUNT_JSON ||
     process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
-  if (rawJson && rawJson.trim().startsWith('{')) {
-    const serviceAccount = JSON.parse(rawJson);
-    initializeApp({
-      credential: cert(serviceAccount),
-      projectId: EXPECTED_PROJECT_ID,
-    });
-    return;
+  if (rawJson && rawJson.trim()) {
+    try {
+      const serviceAccount = parseServiceAccountJson(rawJson);
+      initializeApp({
+        credential: cert(serviceAccount),
+        projectId: EXPECTED_PROJECT_ID,
+      });
+      return;
+    } catch (err) {
+      const wrapped = new Error(
+        `Invalid FIREBASE_SERVICE_ACCOUNT_JSON configuration: ${err instanceof Error ? err.message : 'parse error'}`,
+      );
+      wrapped.statusCode = 503;
+      throw wrapped;
+    }
   }
 
   if (
@@ -101,8 +154,8 @@ function initAdminSdk() {
   ) {
     initializeApp({
       credential: cert({
-        projectId: process.env.FIREBASE_PROJECT_ID,
-        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+        projectId: process.env.FIREBASE_PROJECT_ID.trim(),
+        clientEmail: process.env.FIREBASE_CLIENT_EMAIL.trim(),
         privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
       }),
       projectId: EXPECTED_PROJECT_ID,
@@ -112,11 +165,19 @@ function initAdminSdk() {
 
   const credPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
   if (!credPath) {
-    throw new Error(
-      'Firebase Admin credentials missing. Set FIREBASE_SERVICE_ACCOUNT_JSON (Vercel/cloud) or GOOGLE_APPLICATION_CREDENTIALS (local file path).',
+    const err = new Error(
+      'Firebase Admin SDK credentials are not configured on the server (set FIREBASE_SERVICE_ACCOUNT_JSON in Vercel).',
     );
+    err.statusCode = 503;
+    throw err;
   }
-  const serviceAccount = JSON.parse(fs.readFileSync(path.resolve(credPath), 'utf8'));
+  const resolved = path.resolve(credPath);
+  if (!fs.existsSync(resolved)) {
+    const err = new Error(`Firebase service account file not found at configured path.`);
+    err.statusCode = 503;
+    throw err;
+  }
+  const serviceAccount = JSON.parse(fs.readFileSync(resolved, 'utf8'));
   initializeApp({
     credential: cert(serviceAccount),
     projectId: EXPECTED_PROJECT_ID,
@@ -217,6 +278,35 @@ async function resolveMediaUploader(req, adminDb, purpose) {
 }
 
 async function readJsonBody(req, maxBytes = 128 * 1024) {
+  // Vercel @vercel/node pre-parses JSON/text bodies before invoking handler
+  if (req.body !== undefined) {
+    if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body, 'utf8') > maxBytes) {
+        const err = new Error('Request payload exceeds maximum allowed size.');
+        err.statusCode = 413;
+        throw err;
+      }
+      return req.body ? JSON.parse(req.body) : {};
+    }
+    if (Buffer.isBuffer(req.body)) {
+      if (req.body.length > maxBytes) {
+        const err = new Error('Request payload exceeds maximum allowed size.');
+        err.statusCode = 413;
+        throw err;
+      }
+      const text = req.body.toString('utf8');
+      return text ? JSON.parse(text) : {};
+    }
+    if (typeof req.body === 'object' && req.body !== null) {
+      if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > maxBytes) {
+        const err = new Error('Request payload exceeds maximum allowed size.');
+        err.statusCode = 413;
+        throw err;
+      }
+      return req.body;
+    }
+  }
+
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {
@@ -354,8 +444,30 @@ function mapServerError(err) {
   }
 }
 
+export function resolveRequestUrl(req) {
+  const reqHost = req?.headers?.host ?? 'vit-ap-campus-events.local';
+  const parsed = new URL(req?.url ?? '/', `https://${reqHost}`);
+
+  // Recover full /api/<path> when Vercel rewrites /api/:path* -> /api/index.mjs?__route=:path*
+  const routeParam =
+    parsed.searchParams.get('__route') ??
+    (typeof req?.query?.__route === 'string' ? req.query.__route : null);
+
+  if (routeParam) {
+    const cleanRoute = String(routeParam).replace(/^\/+/, '');
+    parsed.pathname = cleanRoute.startsWith('api/') ? `/${cleanRoute}` : `/api/${cleanRoute}`;
+    parsed.searchParams.delete('__route');
+  } else if (parsed.pathname === '/api/index.mjs' || parsed.pathname === '/api/index') {
+    const headerOrig = req?.headers?.['x-vercel-original-url'] || req?.headers?.['x-matched-path'];
+    if (typeof headerOrig === 'string' && headerOrig.startsWith('/api/') && !headerOrig.startsWith('/api/index')) {
+      parsed.pathname = headerOrig.split('?')[0];
+    }
+  }
+
+  return parsed;
+}
+
 export async function handleApiRequest(req, res) {
-  initAdminSdk();
   const send = (statusCode, payload) => sendJson(res, req, statusCode, payload);
 
   if (req.method === 'OPTIONS') {
@@ -363,14 +475,26 @@ export async function handleApiRequest(req, res) {
     return;
   }
 
-  const reqHost = req.headers.host ?? 'vit-ap-campus-events.local';
-  const url = new URL(req.url ?? '/', `https://${reqHost}`);
-  if (req.method === 'GET' && (url.pathname === '/health' || url.pathname === '/api/health')) {
-    send(200, { ok: true, service: 'vitap-campus-events-api', projectId: EXPECTED_PROJECT_ID });
+  const url = resolveRequestUrl(req);
+  if (
+    req.method === 'GET' &&
+    (url.pathname === '/health' ||
+      url.pathname === '/api/health' ||
+      url.pathname === '/api/index' ||
+      url.pathname === '/api/index.mjs')
+  ) {
+    send(200, {
+      ok: true,
+      service: 'vitap-campus-events-api',
+      projectId: EXPECTED_PROJECT_ID,
+      adminSdkConfigured: hasAdminSdkCredentialsConfigured(),
+      cloudinaryConfigured: hasCloudinaryCredentialsConfigured(),
+    });
     return;
   }
 
   try {
+    initAdminSdk();
     const adminAuth = getAuth();
     const adminDb = getFirestore();
     const clientIp = getClientIp(req);

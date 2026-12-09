@@ -54,14 +54,17 @@ test('computeIstLifecycleServer matches frontend IST lifecycle transitions', () 
   );
 });
 
-test('Vercel serverless entrypoints and vercel.json configuration are valid', async () => {
+test('Vercel serverless entrypoint, path preservation, and vercel.json configuration are valid', async () => {
   const vercelRaw = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
   assert.ok(Array.isArray(vercelRaw.rewrites));
-  assert.ok(
-    vercelRaw.rewrites.some(
-      (r) => typeof r.source === 'string' && r.source.includes('api/') && r.destination === '/index.html',
-    ),
+  const apiIdx = vercelRaw.rewrites.findIndex(
+    (r) => r.source === '/api/:path*' && r.destination === '/api/index.mjs?__route=:path*',
   );
+  const spaIdx = vercelRaw.rewrites.findIndex(
+    (r) => typeof r.source === 'string' && r.source.includes('api/') && r.destination === '/index.html',
+  );
+  assert.ok(apiIdx === 0, 'API rewrite must be evaluated first');
+  assert.ok(spaIdx > apiIdx, 'SPA fallback rewrite must come after API rewrite');
   assert.ok(Array.isArray(vercelRaw.crons));
   assert.ok(
     vercelRaw.crons.some(
@@ -69,8 +72,44 @@ test('Vercel serverless entrypoints and vercel.json configuration are valid', as
     ),
   );
 
+  const { resolveRequestUrl } = await import('../server/superAdminServer.mjs');
+  const direct = resolveRequestUrl({ url: '/api/student/onboarding', headers: { host: 'vitap-campus-events.vercel.app' } });
+  assert.equal(direct.pathname, '/api/student/onboarding');
+
+  const rewritten = resolveRequestUrl({
+    url: '/api/index.mjs?__route=student/onboarding',
+    headers: { host: 'vitap-campus-events.vercel.app' },
+  });
+  assert.equal(rewritten.pathname, '/api/student/onboarding');
+
+  const withQuery = resolveRequestUrl({
+    url: '/api/index.mjs?__route=admin/media/screenshot&issueId=iss-42',
+    headers: { host: 'vitap-campus-events.vercel.app' },
+  });
+  assert.equal(withQuery.pathname, '/api/admin/media/screenshot');
+  assert.equal(withQuery.searchParams.get('issueId'), 'iss-42');
+
   const indexMod = await import('../api/index.mjs');
-  const catchAllMod = await import('../api/[...route].mjs');
   assert.equal(typeof indexMod.default, 'function');
-  assert.equal(typeof catchAllMod.default, 'function');
+
+  // Emulate Vercel serverless invocation on /api/health
+  let statusCode = 0;
+  let body = '';
+  const mockRes = {
+    headersSent: false,
+    writeHead(code) {
+      statusCode = code;
+      this.headersSent = true;
+    },
+    end(chunk) {
+      body = String(chunk ?? '');
+    },
+  };
+  await indexMod.default(
+    { method: 'GET', url: '/api/index.mjs?__route=health', headers: { host: 'vitap-campus-events.vercel.app' } },
+    mockRes,
+  );
+  assert.equal(statusCode, 200);
+  const parsed = JSON.parse(body);
+  assert.equal(parsed.ok, true);
 });

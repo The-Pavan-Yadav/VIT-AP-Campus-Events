@@ -23,7 +23,7 @@ export interface UploadedMediaAsset {
   accessMode: 'upload' | 'authenticated';
 }
 
-const API_BASE = import.meta.env.VITE_SUPER_ADMIN_API_URL?.replace(/\/$/, '') ?? '';
+const API_BASE = import.meta.env.VITE_SUPER_ADMIN_API_URL?.trim().replace(/\/$/, '') ?? '';
 
 export function sniffBrowserImageMagicBytes(
   bytes: Uint8Array,

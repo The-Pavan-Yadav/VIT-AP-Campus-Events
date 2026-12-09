@@ -29,7 +29,7 @@ export interface CreatedAdminResponse {
   lastLogin: string;
 }
 
-const API_BASE = import.meta.env.VITE_SUPER_ADMIN_API_URL?.replace(/\/$/, '') ?? '';
+const API_BASE = import.meta.env.VITE_SUPER_ADMIN_API_URL?.trim().replace(/\/$/, '') ?? '';
 
 async function callBackendEndpoint<TResponse>(
   path: string,
