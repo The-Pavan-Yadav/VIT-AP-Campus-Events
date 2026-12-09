@@ -37,6 +37,7 @@ export function AdminLayout({
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [skeletonMode, setSkeletonMode] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const featuredCount = orderedFeaturedEvents.length;
   const draftsCount = events.filter((e) => e.publishState === 'Draft').length;
@@ -117,9 +118,16 @@ export function AdminLayout({
   ];
 
   const handleSignOut = async () => {
-    await signOutAdmin();
-    showToast('Signed out of Admin Portal');
-    navigate('/admin/login', { replace: true });
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      setDrawerOpen(false);
+      await signOutAdmin();
+      showToast('Signed out of Admin Portal');
+      navigate('/admin/login', { replace: true });
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   const badgeStyle = (tone: SidebarNavItem['badgeTone']) => {
@@ -255,20 +263,48 @@ export function AdminLayout({
 
       {/* Sidebar Footer: Admin Profile & Public Site Link */}
       <div className="p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-xs shrink-0">
-        <div className="flex items-center gap-gutter-sm px-gutter-xs py-1">
-          <div className="w-7 h-7 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center font-label text-label-sm text-light-on-surface dark:text-dark-on-surface shrink-0">
-            {adminProfile?.initials ?? 'AD'}
-          </div>
-          {(!collapsed || isMobile) && (
-            <div className="flex flex-col min-w-0">
-              <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface truncate">
-                {adminProfile?.name ?? 'Administrator'}
-              </span>
-              <span className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                {adminProfile?.email ?? '—'} · {adminProfile?.role ?? 'Admin'}
-              </span>
+        <div
+          className={`flex items-center px-gutter-xs py-1 ${
+            collapsed && !isMobile ? 'flex-col gap-1.5' : 'justify-between gap-gutter-xs'
+          }`}
+        >
+          <div className="flex items-center gap-gutter-sm min-w-0">
+            <div className="w-7 h-7 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center font-label text-label-sm text-light-on-surface dark:text-dark-on-surface shrink-0">
+              {adminProfile?.initials ?? 'AD'}
             </div>
-          )}
+            {(!collapsed || isMobile) && (
+              <div className="flex flex-col min-w-0">
+                <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                  {adminProfile?.name ?? 'Administrator'}
+                </span>
+                <span className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                  {adminProfile?.email ?? '—'} · {adminProfile?.role ?? 'Admin'}
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="relative group shrink-0">
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={signingOut}
+              title="Sign Out"
+              aria-label="Sign Out"
+              className="w-7 h-7 rounded-md inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-error dark:hover:text-dark-error hover:bg-light-error-container/50 dark:hover:bg-dark-error-container/40 active:scale-95 transition-all duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                logout
+              </span>
+            </button>
+            <span
+              role="tooltip"
+              className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute bottom-full mb-1.5 px-2 py-1 rounded bg-light-on-surface dark:bg-dark-surface-container-highest text-light-surface dark:text-dark-on-surface font-label text-[11px] leading-none whitespace-nowrap shadow-sm border border-light-outline-variant/40 dark:border-dark-outline-variant z-50 ${
+                collapsed && !isMobile ? 'left-1/2 -translate-x-1/2' : 'right-0'
+              }`}
+            >
+              Sign Out
+            </span>
+          </div>
         </div>
         <Link
           to="/"
