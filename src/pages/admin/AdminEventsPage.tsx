@@ -5,6 +5,7 @@ import { Modal } from '../../components/common/Modal';
 import { OdBadge } from '../../components/common/OdBadge';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
+import { usePortalShell } from '../../context/PortalShellContext';
 
 interface AdminEventsPageProps {
   view: 'all' | 'published' | 'drafts' | 'past';
@@ -44,6 +45,7 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
     cancelEvent,
     deleteEvent,
   } = useAppState();
+  const { isSuperAdminShell, routeBase } = usePortalShell();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
@@ -69,7 +71,24 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
   }, [sourceList, search, categoryFilter]);
 
   return (
-    <AdminLayout title={meta.title} breadcrumb={meta.breadcrumb} subtitle={meta.subtitle}>
+    <AdminLayout
+      title={meta.title}
+      breadcrumb={meta.breadcrumb}
+      subtitle={meta.subtitle}
+      actions={
+        isSuperAdminShell ? (
+          <Link
+            to={`${routeBase}/events/new`}
+            className="inline-flex items-center gap-1 px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
+          >
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+              add
+            </span>
+            Create Event
+          </Link>
+        ) : undefined
+      }
+    >
       <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
         <div className="p-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
           <span className="font-title text-title-md">
@@ -179,7 +198,7 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
                               </button>
                             )}
                             <Link
-                              to={`/admin/events/${ev.id}/edit`}
+                              to={`${routeBase}/events/${ev.id}/edit`}
                               aria-label={`Edit ${ev.title}`}
                               className="p-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant"
                             >

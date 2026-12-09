@@ -2,9 +2,11 @@ import { Link } from 'react-router-dom';
 import { OdBadge } from '../../components/common/OdBadge';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
+import { usePortalShell } from '../../context/PortalShellContext';
 
 export function AdminFutureEventsPage() {
   const { events, eventsLoading } = useAppState();
+  const { routeBase } = usePortalShell();
   const upcoming = events.filter(
     (e) =>
       e.publishState === 'Scheduled' ||
@@ -18,7 +20,7 @@ export function AdminFutureEventsPage() {
       subtitle="Editorial schedule and upcoming campus release pipeline (IST)."
       actions={
         <Link
-          to="/admin/events/new"
+          to={`${routeBase}/events/new`}
           className="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
         >
           Schedule Event
@@ -58,7 +60,7 @@ export function AdminFutureEventsPage() {
                   <div className="flex items-center justify-between pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <span className="font-mono text-mono-sm">{ev.publishState}</span>
                     <Link
-                      to={`/admin/events/${ev.id}/edit`}
+                      to={`${routeBase}/events/${ev.id}/edit`}
                       className="font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
                     >
                       Edit Schedule →

@@ -39,8 +39,41 @@ import { StudentLoginPage } from './pages/student/StudentLoginPage';
 import { StudentOnboardingPage } from './pages/student/StudentOnboardingPage';
 import { StudentProfilePage } from './pages/student/StudentProfilePage';
 import { StudentSignUpPage } from './pages/student/StudentSignUpPage';
+import { SuperAdminLayout } from './components/layouts/SuperAdminLayout';
+import {
+  SuperAdminAllAdminsPage,
+  SuperAdminCreateAdminPage,
+  SuperAdminSuspendedAdminsPage,
+} from './pages/superadmin/SuperAdminAdminPages';
+import { SuperAdminDashboardPage } from './pages/superadmin/SuperAdminDashboardPage';
 import { SuperAdminLoginPage } from './pages/superadmin/SuperAdminLoginPage';
-import { SuperAdminPortalPage } from './pages/superadmin/SuperAdminPortalPage';
+import {
+  SuperAdminActivityLogsPage,
+  SuperAdminLoginHistoryPage,
+  SuperAdminPlatformHealthPage,
+  SuperAdminRecentActivityPage,
+  SuperAdminSecurityCentrePage,
+} from './pages/superadmin/SuperAdminMonitoringPages';
+import {
+  SuperAdminGlobalSettingsPage,
+  SuperAdminHomepageSettingsPage,
+} from './pages/superadmin/SuperAdminPlatformPages';
+
+function SuperAdminShell({
+  breadcrumb,
+  children,
+}: {
+  breadcrumb: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <RequireSuperAdmin>
+      <SuperAdminLayout breadcrumb={breadcrumb} title={breadcrumb}>
+        {children}
+      </SuperAdminLayout>
+    </RequireSuperAdmin>
+  );
+}
 
 export function App() {
   return (
@@ -116,7 +149,7 @@ export function App() {
               path="/admin/logs"
               element={
                 <RequireSuperAdmin>
-                  <Navigate to="/super-admin" replace />
+                  <Navigate to="/super-admin/logs" replace />
                 </RequireSuperAdmin>
               }
             />
@@ -127,8 +160,176 @@ export function App() {
               path="/super-admin"
               element={
                 <RequireSuperAdmin>
-                  <SuperAdminPortalPage />
+                  <SuperAdminDashboardPage />
                 </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/analytics"
+              element={
+                <SuperAdminShell breadcrumb="Platform Analytics">
+                  <AdminAnalyticsPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/admins"
+              element={
+                <RequireSuperAdmin>
+                  <SuperAdminAllAdminsPage />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/admins/new"
+              element={
+                <RequireSuperAdmin>
+                  <SuperAdminCreateAdminPage />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/admins/suspended"
+              element={
+                <RequireSuperAdmin>
+                  <SuperAdminSuspendedAdminsPage />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/events"
+              element={
+                <SuperAdminShell breadcrumb="Event Management">
+                  <AdminEventsPage view="all" />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/events/new"
+              element={
+                <SuperAdminShell breadcrumb="Create Event">
+                  <CreateEventPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/events/:id/edit"
+              element={
+                <SuperAdminShell breadcrumb="Edit Event">
+                  <CreateEventPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/students"
+              element={
+                <SuperAdminShell breadcrumb="Student Management">
+                  <AdminStudentsPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/featured-events"
+              element={
+                <SuperAdminShell breadcrumb="Featured Events">
+                  <AdminFeaturedEventsPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/announcements"
+              element={
+                <SuperAdminShell breadcrumb="Announcements">
+                  <AdminAnnouncementsPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/homepage"
+              element={
+                <RequireSuperAdmin>
+                  <SuperAdminHomepageSettingsPage />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/settings"
+              element={
+                <RequireSuperAdmin>
+                  <SuperAdminGlobalSettingsPage />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/legal"
+              element={
+                <SuperAdminShell breadcrumb="Legal Pages">
+                  <AdminLegalPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/activity"
+              element={
+                <RequireSuperAdmin>
+                  <SuperAdminRecentActivityPage />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/logs"
+              element={
+                <RequireSuperAdmin>
+                  <SuperAdminActivityLogsPage />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/login-history"
+              element={
+                <RequireSuperAdmin>
+                  <SuperAdminLoginHistoryPage />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/security"
+              element={
+                <RequireSuperAdmin>
+                  <SuperAdminSecurityCentrePage />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/health"
+              element={
+                <RequireSuperAdmin>
+                  <SuperAdminPlatformHealthPage />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/submissions"
+              element={
+                <SuperAdminShell breadcrumb="Event Submissions">
+                  <AdminSubmissionsPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/issues"
+              element={
+                <SuperAdminShell breadcrumb="Reported Issues">
+                  <AdminIssuesPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/messages"
+              element={
+                <SuperAdminShell breadcrumb="Contact Messages">
+                  <AdminMessagesPage />
+                </SuperAdminShell>
               }
             />
 

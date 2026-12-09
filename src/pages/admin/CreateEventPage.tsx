@@ -6,6 +6,7 @@ import { LifecycleBadge } from '../../components/common/LifecycleBadge';
 import { Modal } from '../../components/common/Modal';
 import { OdBadge } from '../../components/common/OdBadge';
 import { useAppState } from '../../context/AppStateContext';
+import { usePortalShell } from '../../context/PortalShellContext';
 import { useTheme } from '../../context/ThemeContext';
 import {
   calculateEventLifecycleStatus,
@@ -39,6 +40,7 @@ const CATEGORY_OPTIONS: EventCategory[] = [
 export function CreateEventPage() {
   const { id } = useParams<{ id: string }>();
   const { events, pastEvents, addEvent, updateEvent, showToast } = useAppState();
+  const { isSuperAdminShell, routeBase } = usePortalShell();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
@@ -282,7 +284,9 @@ export function CreateEventPage() {
         await addEvent(payload);
       }
 
-      if (publishState === 'Draft') navigate('/admin/drafts');
+      if (isSuperAdminShell) {
+        navigate(`${routeBase}/events`);
+      } else if (publishState === 'Draft') navigate('/admin/drafts');
       else if (publishState === 'Scheduled') navigate('/admin/future-events');
       else navigate('/admin/published-events');
     } catch (err) {

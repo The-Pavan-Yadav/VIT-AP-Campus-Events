@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import { useAppState } from '../../context/AppStateContext';
+import { usePortalShell } from '../../context/PortalShellContext';
 import { useTheme } from '../../context/ThemeContext';
 import { BrandLogo } from '../common/BrandLogo';
 
@@ -30,6 +31,7 @@ export function AdminLayout({
   children,
 }: AdminLayoutProps) {
   const { theme, toggleTheme } = useTheme();
+  const { isSuperAdminShell } = usePortalShell();
   const { events, orderedFeaturedEvents, submissions, issues, messages, showToast } =
     useAppState();
   const { adminProfile, signOutAdmin } = useAdminAuth();
@@ -329,6 +331,31 @@ export function AdminLayout({
       </div>
     </div>
   );
+
+  if (isSuperAdminShell) {
+    return (
+      <div className="space-y-gutter-md">
+        {(title || actions || subtitle) && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div className="min-w-0">
+              <h1 className="font-headline text-headline-lg-mobile sm:text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                {title}
+              </h1>
+              {subtitle && (
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                  {subtitle}
+                </p>
+              )}
+            </div>
+            {actions && (
+              <div className="flex flex-wrap items-center gap-gutter-xs shrink-0">{actions}</div>
+            )}
+          </div>
+        )}
+        {children}
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
