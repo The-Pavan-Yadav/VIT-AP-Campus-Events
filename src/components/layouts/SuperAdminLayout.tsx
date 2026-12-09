@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAppState } from '../../context/AppStateContext';
 import { useSuperAdminAuth } from '../../context/SuperAdminAuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { BrandLogo } from '../common/BrandLogo';
@@ -10,12 +11,21 @@ interface SuperAdminLayoutProps {
 
 export function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
   const { theme, toggleTheme } = useTheme();
+  const { showToast } = useAppState();
   const { user, signOutSuperAdmin } = useSuperAdminAuth();
   const navigate = useNavigate();
+  const [signingOut, setSigningOut] = useState(false);
 
   const handleSignOut = async () => {
-    await signOutSuperAdmin();
-    navigate('/super-admin/login', { replace: true });
+    if (signingOut) return;
+    setSigningOut(true);
+    showToast('Signed out of Super Admin Portal');
+    try {
+      await signOutSuperAdmin();
+      navigate('/super-admin/login', { replace: true });
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   return (
@@ -71,12 +81,22 @@ export function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex items-center gap-1.5 h-9 px-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-error dark:text-dark-error hover:bg-light-error-container/40 dark:hover:bg-dark-error-container/30 font-label text-label-md"
+              disabled={signingOut}
+              aria-label="Sign Out"
+              title="Sign Out"
+              className="inline-flex items-center gap-1.5 h-9 px-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-error dark:text-dark-error hover:bg-light-error-container/40 dark:hover:bg-dark-error-container/30 font-label text-label-md transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                logout
+              <span
+                className={`material-symbols-outlined text-[16px] ${
+                  signingOut ? 'animate-spin' : ''
+                }`}
+                aria-hidden="true"
+              >
+                {signingOut ? 'progress_activity' : 'logout'}
               </span>
-              <span className="hidden sm:inline">Sign Out</span>
+              <span className="hidden sm:inline">
+                {signingOut ? 'Signing out...' : 'Sign Out'}
+              </span>
             </button>
           </div>
         </div>

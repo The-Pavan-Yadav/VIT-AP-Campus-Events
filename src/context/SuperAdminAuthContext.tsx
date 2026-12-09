@@ -6,10 +6,11 @@ import {
   signOut,
   User,
 } from 'firebase/auth';
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { AUTHORIZED_SUPER_ADMIN_UID, isAuthorizedSuperAdmin } from '../lib/authRoles';
 import { isPermanentAuthError, shouldRefreshIdToken } from '../lib/authSession';
 import { auth, authPersistenceReady } from '../lib/firebase';
+import { adminSessionApi } from '../lib/superAdminApi';
 
 interface SuperAdminAuthContextValue {
   user: User | null;
@@ -53,6 +54,8 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const signingOutRef = useRef(false);
+  const signOutPromiseRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -61,9 +64,14 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
       if (!active) return;
 
       if (!firebaseUser) {
+        signingOutRef.current = false;
         setUser(null);
         setIsSuperAdmin(false);
         setLoading(false);
+        return;
+      }
+
+      if (signingOutRef.current) {
         return;
       }
 
@@ -148,6 +156,7 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
   const clearAuthError = () => setAuthError(null);
 
   const signInSuperAdmin = async (email: string, password: string): Promise<boolean> => {
+    signingOutRef.current = false;
     setAuthError(null);
     setLoading(true);
     try {
@@ -185,11 +194,38 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
     }
   };
 
-  const signOutSuperAdmin = async () => {
-    setAuthError(null);
-    await signOut(auth);
-    setUser(null);
-    setIsSuperAdmin(false);
+  const signOutSuperAdmin = async (): Promise<void> => {
+    if (signOutPromiseRef.current) {
+      return signOutPromiseRef.current;
+    }
+
+    const promise = (async () => {
+      signingOutRef.current = true;
+      const current = auth.currentUser;
+
+      // Record logout audit asynchronously without blocking UI teardown or redirect.
+      if (current) {
+        void current
+          .getIdToken(false)
+          .then((token) => adminSessionApi.recordLogout(token))
+          .catch(() => undefined);
+      }
+
+      setAuthError(null);
+      setUser(null);
+      setIsSuperAdmin(false);
+      setLoading(false);
+
+      await Promise.race([
+        signOut(auth).catch(() => undefined),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
+      ]);
+    })().finally(() => {
+      signOutPromiseRef.current = null;
+    });
+
+    signOutPromiseRef.current = promise;
+    return promise;
   };
 
   const getVerifiedIdToken = async (forceRefresh = true): Promise<string> => {

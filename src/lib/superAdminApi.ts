@@ -36,6 +36,7 @@ async function callBackendEndpoint<TResponse>(
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   idToken: string,
   body?: unknown,
+  options?: { keepalive?: boolean },
 ): Promise<TResponse> {
   if (!idToken) {
     throw new Error('Missing verified Firebase ID token.');
@@ -48,6 +49,7 @@ async function callBackendEndpoint<TResponse>(
       Authorization: `Bearer ${idToken}`,
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    keepalive: options?.keepalive,
   });
 
   if (!res.ok) {
@@ -116,6 +118,8 @@ export const adminSessionApi = {
       '/api/admin/session/logout',
       'POST',
       idToken,
+      undefined,
+      { keepalive: true },
     ),
 };
 

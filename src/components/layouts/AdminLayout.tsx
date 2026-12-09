@@ -120,10 +120,10 @@ export function AdminLayout({
   const handleSignOut = async () => {
     if (signingOut) return;
     setSigningOut(true);
+    setDrawerOpen(false);
+    showToast('Signed out of Admin Portal');
     try {
-      setDrawerOpen(false);
       await signOutAdmin();
-      showToast('Signed out of Admin Portal');
       navigate('/admin/login', { replace: true });
     } finally {
       setSigningOut(false);
@@ -240,18 +240,23 @@ export function AdminLayout({
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  title={collapsed && !isMobile ? 'Sign Out' : undefined}
-                  className="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-error dark:text-dark-error hover:bg-light-error-container/40 dark:hover:bg-dark-error-container/40 text-left transition-colors duration-state-change"
+                  disabled={signingOut}
+                  title={collapsed && !isMobile ? (signingOut ? 'Signing out...' : 'Sign Out') : undefined}
+                  className="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-error dark:text-dark-error hover:bg-light-error-container/40 dark:hover:bg-dark-error-container/40 text-left transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span className="flex items-center gap-gutter-sm min-w-0">
                     <span
-                      className="material-symbols-outlined text-[18px] shrink-0"
+                      className={`material-symbols-outlined text-[18px] shrink-0 ${
+                        signingOut ? 'animate-spin' : ''
+                      }`}
                       aria-hidden="true"
                     >
-                      logout
+                      {signingOut ? 'progress_activity' : 'logout'}
                     </span>
                     {(!collapsed || isMobile) && (
-                      <span className="font-label text-label-md truncate">Sign Out</span>
+                      <span className="font-label text-label-md truncate">
+                        {signingOut ? 'Signing out...' : 'Sign Out'}
+                      </span>
                     )}
                   </span>
                 </button>
@@ -292,8 +297,13 @@ export function AdminLayout({
               aria-label="Sign Out"
               className="w-7 h-7 rounded-md inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-error dark:hover:text-dark-error hover:bg-light-error-container/50 dark:hover:bg-dark-error-container/40 active:scale-95 transition-all duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                logout
+              <span
+                className={`material-symbols-outlined text-[16px] ${
+                  signingOut ? 'animate-spin' : ''
+                }`}
+                aria-hidden="true"
+              >
+                {signingOut ? 'progress_activity' : 'logout'}
               </span>
             </button>
             <span

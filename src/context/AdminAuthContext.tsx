@@ -86,6 +86,9 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const adminProfileRef = useRef<ActiveAdminProfile | null>(null);
   adminProfileRef.current = adminProfile;
+  const clearProfileListenerRef = useRef<() => void>(() => undefined);
+  const signingOutRef = useRef(false);
+  const signOutPromiseRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -99,6 +102,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       }
       watchedUid = null;
     };
+    clearProfileListenerRef.current = clearProfileListener;
 
     const revokeSession = async (message: string) => {
       clearProfileListener();
@@ -115,11 +119,16 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       if (!active) return;
 
       if (!firebaseUser) {
+        signingOutRef.current = false;
         clearProfileListener();
         setUser(null);
         setIsAdmin(false);
         setAdminProfile(null);
         setLoading(false);
+        return;
+      }
+
+      if (signingOutRef.current) {
         return;
       }
 
@@ -351,6 +360,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signInAdmin = async (email: string, password: string): Promise<boolean> => {
+    signingOutRef.current = false;
     setAuthError(null);
     setLoading(true);
     try {
@@ -456,21 +466,41 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const signOutAdmin = async () => {
-    setAuthError(null);
-    const current = auth.currentUser;
-    if (current) {
-      try {
-        const token = await current.getIdToken(false);
-        await adminSessionApi.recordLogout(token);
-      } catch {
-        // Proceed with Firebase signOut even if audit endpoint fails.
-      }
+  const signOutAdmin = async (): Promise<void> => {
+    if (signOutPromiseRef.current) {
+      return signOutPromiseRef.current;
     }
-    await signOut(auth);
-    setUser(null);
-    setIsAdmin(false);
-    setAdminProfile(null);
+
+    const promise = (async () => {
+      signingOutRef.current = true;
+      const current = auth.currentUser;
+
+      // Dispatch audit log asynchronously so logout UI and Firebase signOut never wait on network/Firestore.
+      if (current) {
+        void current
+          .getIdToken(false)
+          .then((token) => adminSessionApi.recordLogout(token))
+          .catch(() => undefined);
+      }
+
+      // Immediately terminate active Firestore profile watchers and clear React state.
+      clearProfileListenerRef.current();
+      setAuthError(null);
+      setUser(null);
+      setIsAdmin(false);
+      setAdminProfile(null);
+      setLoading(false);
+
+      await Promise.race([
+        signOut(auth).catch(() => undefined),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
+      ]);
+    })().finally(() => {
+      signOutPromiseRef.current = null;
+    });
+
+    signOutPromiseRef.current = promise;
+    return promise;
   };
 
   return (
