@@ -16,6 +16,12 @@ import { pathToFileURL } from 'node:url';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import {
+  createAnalyticsCollectorState,
+  getIstDateKey,
+  isAutomatedTrafficUserAgent,
+  sanitizePageViewBatch,
+} from './analyticsService.mjs';
 import { promoteDueScheduledEvents } from './scheduledPublisher.mjs';
 import {
   buildPublicBannerPatch,
@@ -189,7 +195,7 @@ function initAdminSdk() {
   });
 }
 
-async function verifyBearerToken(req) {
+async function verifyBearerToken(req, adminAuth = getAuth()) {
   const token = extractBearerToken(req.headers.authorization);
   if (!token) {
     const err = new Error('Unauthorized: Missing Bearer Firebase ID token.');
@@ -197,7 +203,7 @@ async function verifyBearerToken(req) {
     throw err;
   }
   try {
-    return await getAuth().verifyIdToken(token, true);
+    return await adminAuth.verifyIdToken(token, true);
   } catch {
     const err = new Error('Unauthorized: Invalid, expired, or revoked Firebase ID token.');
     err.statusCode = 401;
@@ -205,8 +211,8 @@ async function verifyBearerToken(req) {
   }
 }
 
-async function verifySuperAdminRequest(req) {
-  const decoded = await verifyBearerToken(req);
+async function verifySuperAdminRequest(req, adminAuth = getAuth()) {
+  const decoded = await verifyBearerToken(req, adminAuth);
   return assertSuperAdminClaims(decoded);
 }
 
@@ -222,6 +228,7 @@ async function verifyStudentRequest(req) {
 
 const mediaUploadLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 15 });
 const mediaDeleteLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 40 });
+const analyticsState = createAnalyticsCollectorState();
 let lastPublicScheduleSyncMs = 0;
 
 function mediaAssetDocId(publicId) {
@@ -511,7 +518,7 @@ export function resolveRequestUrl(req) {
   return parsed;
 }
 
-export async function handleApiRequest(req, res) {
+export async function handleApiRequest(req, res, deps = {}) {
   const send = (statusCode, payload) => sendJson(res, req, statusCode, payload);
 
   if (req.method === 'OPTIONS') {
@@ -538,9 +545,12 @@ export async function handleApiRequest(req, res) {
   }
 
   try {
-    initAdminSdk();
-    const adminAuth = getAuth();
-    const adminDb = getFirestore();
+    if (!deps?.adminAuth || !deps?.adminDb) {
+      initAdminSdk();
+    }
+    const adminAuth = deps?.adminAuth ?? getAuth();
+    const adminDb = deps?.adminDb ?? getFirestore();
+    const activeAnalyticsState = deps?.analyticsState ?? analyticsState;
     const clientIp = getClientIp(req);
 
     // Server / Cron IST Scheduled Event Publisher (runs even with zero admin sessions open)
@@ -587,9 +597,109 @@ export async function handleApiRequest(req, res) {
       return;
     }
 
-    // Public engagement tracking for Published events only (increments view/registration-click counters)
+    // Batched, Idempotent Public Page-View & Unique-Visitor Analytics Collector
+    if (req.method === 'POST' && url.pathname === '/api/public/analytics/collect') {
+      const ua = String(req.headers['user-agent'] || '');
+      if (isAutomatedTrafficUserAgent(ua)) {
+        send(200, { ok: true, ignored: true, recorded: 0 });
+        return;
+      }
+
+      const gate = activeAnalyticsState.collectLimiter.consume(`collect:${clientIp}`, 30);
+      if (!gate.allowed) {
+        send(429, { error: 'Analytics rate limit exceeded.' });
+        return;
+      }
+
+      const body = await readJsonBody(req);
+      const visitorIdRaw = typeof body?.visitorId === 'string' ? body.visitorId.trim() : '';
+      const safeVisitorId = visitorIdRaw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80);
+      const sanitized = sanitizePageViewBatch(body?.pageViews);
+
+      const accepted = [];
+      for (const item of sanitized) {
+        if (activeAnalyticsState.claimKey(`pv:${item.viewId}`)) {
+          accepted.push(item);
+        }
+      }
+
+      if (accepted.length === 0) {
+        send(200, { ok: true, recorded: 0, duplicate: true });
+        return;
+      }
+
+      const todayKey = getIstDateKey(new Date());
+      let isNewUniqueVisitor = false;
+      if (
+        safeVisitorId.length >= 8 &&
+        activeAnalyticsState.claimKey(`uv:${todayKey}:${safeVisitorId}`)
+      ) {
+        try {
+          await adminDb
+            .collection('analytics_sessions')
+            .doc(`${todayKey}_${safeVisitorId}`)
+            .create({
+              day: todayKey,
+              createdAt: FieldValue.serverTimestamp(),
+            });
+          isNewUniqueVisitor = true;
+        } catch (err) {
+          // Code 6 (ALREADY_EXISTS) means visitor already counted today across another instance.
+          if (err?.code !== 6 && !String(err?.message || '').includes('ALREADY_EXISTS')) {
+            throw err;
+          }
+        }
+      }
+
+      const batch = adminDb.batch();
+      const summaryRef = adminDb.collection('platform_analytics').doc('summary');
+      const dailyRef = adminDb.collection('platform_analytics_daily').doc(todayKey);
+
+      batch.set(
+        summaryRef,
+        {
+          totalPageViews: FieldValue.increment(accepted.length),
+          uniqueVisitors: FieldValue.increment(isNewUniqueVisitor ? 1 : 0),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+
+      batch.set(
+        dailyRef,
+        {
+          day: todayKey,
+          pageViews: FieldValue.increment(accepted.length),
+          uniqueVisitors: FieldValue.increment(isNewUniqueVisitor ? 1 : 0),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+
+      await batch.commit();
+      send(200, {
+        ok: true,
+        recorded: accepted.length,
+        uniqueVisitorRecorded: isNewUniqueVisitor,
+      });
+      return;
+    }
+
+    // Public engagement tracking for Published events only (rate-limited & idempotent event views/clicks)
     const trackMatch = url.pathname.match(/^\/api\/public\/events\/([^/]+)\/track$/);
     if (req.method === 'POST' && trackMatch) {
+      const ua = String(req.headers['user-agent'] || '');
+      if (isAutomatedTrafficUserAgent(ua)) {
+        send(200, { ok: true, ignored: true });
+        return;
+      }
+
+      const gate = activeAnalyticsState.trackLimiter.consume(`track:${clientIp}`, 20);
+      if (!gate.allowed) {
+        send(429, { error: 'Engagement tracking rate limit exceeded.' });
+        return;
+      }
+
       const eventId = decodeURIComponent(trackMatch[1]);
       const body = await readJsonBody(req);
       const metric = body.type === 'click' ? 'clicks' : body.type === 'view' ? 'views' : null;
@@ -597,15 +707,39 @@ export async function handleApiRequest(req, res) {
         send(400, { error: 'Engagement type must be "view" or "click".' });
         return;
       }
+
+      const idempotencyKey =
+        typeof body?.idempotencyKey === 'string' && body.idempotencyKey.trim()
+          ? `ev:${metric}:${body.idempotencyKey.trim().slice(0, 128)}`
+          : null;
+      if (idempotencyKey && !activeAnalyticsState.claimKey(idempotencyKey)) {
+        send(200, { ok: true, metric, duplicate: true });
+        return;
+      }
+
       const eventRef = adminDb.collection('events').doc(eventId);
       const eventSnap = await eventRef.get();
       if (!eventSnap.exists || eventSnap.data().publishState !== 'Published') {
         send(404, { error: 'Published event not found.' });
         return;
       }
-      await eventRef.update({
+
+      const todayKey = getIstDateKey(new Date());
+      const dailyField = metric === 'views' ? 'eventViews' : 'registrationClicks';
+      const batch = adminDb.batch();
+      batch.update(eventRef, {
         [metric]: FieldValue.increment(1),
       });
+      batch.set(
+        adminDb.collection('platform_analytics_daily').doc(todayKey),
+        {
+          day: todayKey,
+          [dailyField]: FieldValue.increment(1),
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+      await batch.commit();
       send(200, { ok: true, metric });
       return;
     }
@@ -1481,7 +1615,7 @@ export async function handleApiRequest(req, res) {
     }
 
     // Strict Super Admin Routes
-    const superAdmin = await verifySuperAdminRequest(req);
+    const superAdmin = await verifySuperAdminRequest(req, adminAuth);
 
     if (req.method === 'GET' && url.pathname === '/api/super-admin/audit-logs') {
       const requestedLimit = Number(url.searchParams.get('limit') || 100);
@@ -1852,6 +1986,63 @@ export async function handleApiRequest(req, res) {
       });
 
       send(200, { ok: true });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/super-admin/analytics/reset') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const resetEventCounters = body?.resetEventCounters !== false;
+
+      const summaryRef = adminDb.collection('platform_analytics').doc('summary');
+      const nowIso = new Date().toISOString();
+
+      const [dailySnap, sessionsSnap, eventsSnap] = await Promise.all([
+        adminDb.collection('platform_analytics_daily').limit(400).get(),
+        adminDb.collection('analytics_sessions').limit(400).get(),
+        resetEventCounters
+          ? adminDb.collection('events').limit(400).get()
+          : Promise.resolve({ docs: [] }),
+      ]);
+
+      const batch = adminDb.batch();
+      batch.set(summaryRef, {
+        totalPageViews: 0,
+        uniqueVisitors: 0,
+        resetAt: nowIso,
+        resetBy: superAdmin.uid,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      for (const d of dailySnap.docs) {
+        batch.delete(d.ref);
+      }
+      for (const s of sessionsSnap.docs) {
+        batch.delete(s.ref);
+      }
+      for (const evDoc of eventsSnap.docs) {
+        batch.update(evDoc.ref, { views: 0, clicks: 0 });
+      }
+
+      await batch.commit();
+      await recordAuditLog(adminDb, {
+        adminId: 'SUPER-ADMIN',
+        adminName: superAdmin.name || 'Super Admin',
+        actorUid: superAdmin.uid,
+        event: resetEventCounters
+          ? 'Reset platform traffic and corrupted event analytics counters'
+          : 'Reset platform page-view and visitor analytics counters',
+        targetRecord: resetEventCounters
+          ? `platform_analytics + ${eventsSnap.docs.length} events`
+          : 'platform_analytics/summary',
+        targetIp: clientIp,
+      });
+
+      send(200, {
+        ok: true,
+        resetEventCounters,
+        resetEventsCount: eventsSnap.docs.length,
+        resetAt: nowIso,
+      });
       return;
     }
 

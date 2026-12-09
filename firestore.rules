@@ -201,6 +201,15 @@ service cloud.firestore {
     //   - featuredEventOrder: list (optional, max 100 items)
     //   - featuredAutoplayIntervalSec: int (optional, 2..30)
     //
+    // Collection: platform_analytics (Admin SDK writes/resets only; Admin read only)
+    // Document ID: docId (e.g. 'summary')
+    //
+    // Collection: platform_analytics_daily (Admin SDK daily bucket writes only; Admin read only)
+    // Document ID: dayId (YYYY-MM-DD)
+    //
+    // Collection: analytics_sessions (Admin SDK unique visitor deduplication only; all client access denied)
+    // Document ID: sessionId
+    //
     // ===============================================================
 
     // ===============================================================
@@ -730,6 +739,23 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if isAdmin() && isValidPublicConfig(request.resource.data);
       allow delete: if isSuperAdmin();
+    }
+
+    // Platform analytics summary (Admin read-only; backend Admin SDK writes/resets only)
+    match /platform_analytics/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Daily platform analytics buckets (Admin read-only; backend Admin SDK writes only)
+    match /platform_analytics_daily/{dayId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Analytics visitor session deduplication (backend Admin SDK only; all client access denied)
+    match /analytics_sessions/{sessionId} {
+      allow read, write: if false;
     }
 
     // Default deny all other paths

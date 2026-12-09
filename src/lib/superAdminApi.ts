@@ -6,6 +6,7 @@ import {
   PlatformSettings,
   StudentProfileData,
 } from '../types';
+import { QueuedPageView } from './analyticsTracker';
 import { claimScheduledSyncWindow } from './firestoreCache';
 
 export interface PrivilegedCreateAdminPayload {
@@ -118,6 +119,14 @@ export const superAdminApi = {
       'GET',
       idToken,
     ),
+
+  resetAnalytics: (idToken: string, payload: { resetEventCounters: boolean }) =>
+    callBackendEndpoint<{
+      ok: true;
+      resetEventCounters: boolean;
+      resetEventsCount: number;
+      resetAt: string;
+    }>('/api/super-admin/analytics/reset', 'POST', idToken, payload),
 };
 
 export const adminSessionApi = {
@@ -256,12 +265,27 @@ export const adminStudentsApi = {
 };
 
 export const publicMetricsApi = {
-  trackEventEngagement: async (eventId: string, type: 'view' | 'click'): Promise<void> => {
+  trackEventEngagement: async (
+    eventId: string,
+    type: 'view' | 'click',
+    idempotencyKey?: string,
+  ): Promise<void> => {
     if (!eventId) return;
     await fetch(`${API_BASE}/api/public/events/${encodeURIComponent(eventId)}/track`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type }),
+      body: JSON.stringify({ type, idempotencyKey }),
+      keepalive: true,
+    }).catch(() => undefined);
+  },
+
+  collectPageViews: async (visitorId: string, pageViews: QueuedPageView[]): Promise<void> => {
+    if (!visitorId || pageViews.length === 0) return;
+    await fetch(`${API_BASE}/api/public/analytics/collect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ visitorId, pageViews }),
+      keepalive: true,
     }).catch(() => undefined);
   },
 

@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAdmin } from './components/auth/RequireAdmin';
 import { RequireStudent } from './components/auth/RequireStudent';
 import { RequireSuperAdmin } from './components/auth/RequireSuperAdmin';
+import { PublicAnalyticsTracker } from './components/analytics/PublicAnalyticsTracker';
 import { ToastBanner } from './components/common/ToastBanner';
 import { AdminAuthProvider } from './context/AdminAuthContext';
 import { AppStateProvider } from './context/AppStateContext';
@@ -83,6 +84,7 @@ export function App() {
           <StudentAuthProvider>
             <AppStateProvider>
               <BrowserRouter>
+                <PublicAnalyticsTracker />
                 <Routes>
             {/* Public & Student Discovery Portal */}
             <Route path="/" element={<HomePage />} />

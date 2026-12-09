@@ -23,6 +23,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { isScheduledPublishDue } from '../lib/eventLifecycle';
+import { getOrCreateVisitorSessionId, isLocalOrDevEnvironment } from '../lib/analyticsTracker';
 import {
   clampAutoplaySeconds,
   DEFAULT_FEATURED_AUTOPLAY_SECONDS,
@@ -58,6 +59,7 @@ import {
   EventCategory,
   EventSubmission,
   FeaturedCarouselConfig,
+  PlatformAnalyticsSummary,
   OdStatus,
   PlatformSettings,
   ReportedIssue,
@@ -93,6 +95,7 @@ interface AppStateContextValue {
   auditLogs: AdminAuditLog[];
   auditLogsLoading: boolean;
   platformSettings: PlatformSettings;
+  platformAnalytics: PlatformAnalyticsSummary;
   featuredConfig: FeaturedCarouselConfig;
   orderedFeaturedEvents: CampusEvent[];
   toast: ToastState | null;
@@ -128,7 +131,9 @@ interface AppStateContextValue {
   toggleCategory: (id: string) => Promise<void>;
   addCategory: (name: string, description: string) => Promise<void>;
   updatePlatformSettings: (patch: Partial<PlatformSettings>) => Promise<void>;
-  refreshData: (scope?: 'all' | 'events' | 'admins' | 'students' | 'logs' | 'public') => Promise<void>;
+  refreshData: (
+    scope?: 'all' | 'events' | 'admins' | 'students' | 'logs' | 'public' | 'analytics',
+  ) => Promise<void>;
 }
 
 const AppStateContext = createContext<AppStateContextValue | undefined>(undefined);
@@ -190,6 +195,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(
     DEFAULT_PLATFORM_SETTINGS,
   );
+  const [platformAnalytics, setPlatformAnalytics] = useState<PlatformAnalyticsSummary>({
+    totalPageViews: 0,
+    uniqueVisitors: 0,
+  });
   const [featuredConfig, setFeaturedConfig] = useState<FeaturedCarouselConfig>({
     featuredEventOrder: [],
     featuredAutoplayIntervalSec: DEFAULT_FEATURED_AUTOPLAY_SECONDS,
@@ -534,6 +543,27 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }),
 
       cachedFetch(
+        'admin:platform_analytics',
+        PRIVILEGED_COLLECTION_TTL_MS,
+        async () => {
+          const snap = await getDoc(doc(db, 'platform_analytics', 'summary'));
+          if (!snap.exists()) {
+            return { totalPageViews: 0, uniqueVisitors: 0 } as PlatformAnalyticsSummary;
+          }
+          const raw = snap.data() as Record<string, unknown>;
+          return {
+            totalPageViews: typeof raw.totalPageViews === 'number' ? raw.totalPageViews : 0,
+            uniqueVisitors: typeof raw.uniqueVisitors === 'number' ? raw.uniqueVisitors : 0,
+            resetAt: raw.resetAt ? formatFirestoreTimestamp(raw.resetAt) : undefined,
+            updatedAt: raw.updatedAt ? formatFirestoreTimestamp(raw.updatedAt) : undefined,
+          } satisfies PlatformAnalyticsSummary;
+        },
+        { forceRefresh },
+      ).then((summary) => {
+        setPlatformAnalytics(summary);
+      }),
+
+      cachedFetch(
         'admin:students',
         PRIVILEGED_COLLECTION_TTL_MS,
         async () => {
@@ -630,14 +660,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setIssuesLoading(false);
       setMessages([]);
       setMessagesLoading(false);
+      setPlatformAnalytics({ totalPageViews: 0, uniqueVisitors: 0 });
       return;
     }
     void loadAdminOperationalCollections(false);
   }, [authSettled, hasPrivilegedSession, loadAdminOperationalCollections]);
 
   const refreshData = useCallback(
-    async (scope: 'all' | 'events' | 'admins' | 'students' | 'logs' | 'public' = 'all') => {
-      if (scope === 'events' || scope === 'all') {
+    async (
+      scope: 'all' | 'events' | 'admins' | 'students' | 'logs' | 'public' | 'analytics' = 'all',
+    ) => {
+      if (scope === 'events' || scope === 'analytics' || scope === 'all') {
         invalidateCache('events:');
         await loadEvents(true);
       }
@@ -650,7 +683,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         invalidateCache('super_admin:');
         await loadSuperAdminCollections(true);
       }
-      if ((scope === 'students' || scope === 'all') && hasPrivilegedSession) {
+      if ((scope === 'students' || scope === 'analytics' || scope === 'all') && hasPrivilegedSession) {
         invalidateCache('admin:');
         await loadAdminOperationalCollections(true);
       }
@@ -703,24 +736,50 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const trackEventView = useCallback((eventId: string) => {
-    if (!claimSessionEventView(eventId)) return;
-    recordFirestoreWrite(1);
-    void publicMetricsApi.trackEventEngagement(eventId, 'view');
-  }, []);
+  const trackEventView = useCallback(
+    (eventId: string) => {
+      const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+      const isAutomated = typeof navigator !== 'undefined' && navigator.webdriver;
+      if (
+        hasPrivilegedSession ||
+        isAutomated ||
+        isLocalOrDevEnvironment(hostname, import.meta.env.DEV)
+      ) {
+        return;
+      }
+      if (!claimSessionEventView(eventId)) return;
+      recordFirestoreWrite(1);
+      const idempotencyKey = `view_${eventId}_${getOrCreateVisitorSessionId()}`;
+      void publicMetricsApi.trackEventEngagement(eventId, 'view', idempotencyKey);
+    },
+    [hasPrivilegedSession],
+  );
 
-  const trackRegistrationClick = useCallback((eventId: string) => {
-    if (!eventId) return;
-    const now = Date.now();
-    const last = trackedClickTimersRef.current.get(eventId) ?? 0;
-    if (now - last < 2000) return;
-    trackedClickTimersRef.current.set(eventId, now);
-    recordFirestoreWrite(1);
-    void publicMetricsApi.trackEventEngagement(eventId, 'click');
-    setRawEvents((prev) =>
-      prev.map((ev) => (ev.id === eventId ? { ...ev, clicks: ev.clicks + 1 } : ev)),
-    );
-  }, []);
+  const trackRegistrationClick = useCallback(
+    (eventId: string) => {
+      if (!eventId) return;
+      const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+      const isAutomated = typeof navigator !== 'undefined' && navigator.webdriver;
+      if (
+        hasPrivilegedSession ||
+        isAutomated ||
+        isLocalOrDevEnvironment(hostname, import.meta.env.DEV)
+      ) {
+        return;
+      }
+      const now = Date.now();
+      const last = trackedClickTimersRef.current.get(eventId) ?? 0;
+      if (now - last < 2000) return;
+      trackedClickTimersRef.current.set(eventId, now);
+      recordFirestoreWrite(1);
+      const idempotencyKey = `click_${eventId}_${now}_${getOrCreateVisitorSessionId().slice(0, 8)}`;
+      void publicMetricsApi.trackEventEngagement(eventId, 'click', idempotencyKey);
+      setRawEvents((prev) =>
+        prev.map((ev) => (ev.id === eventId ? { ...ev, clicks: ev.clicks + 1 } : ev)),
+      );
+    },
+    [hasPrivilegedSession],
+  );
 
   const syncFeaturedOrderDoc = async (
     nextOrder: string[],
@@ -1238,6 +1297,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         auditLogs,
         auditLogsLoading,
         platformSettings,
+        platformAnalytics,
         featuredConfig,
         orderedFeaturedEvents,
         toast,

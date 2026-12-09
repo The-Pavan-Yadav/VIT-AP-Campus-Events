@@ -178,6 +178,13 @@ export interface PlatformSettings {
   aboutSummary?: string;
 }
 
+export interface PlatformAnalyticsSummary {
+  totalPageViews: number;
+  uniqueVisitors: number;
+  resetAt?: string;
+  updatedAt?: string;
+}
+
 export interface CampusAnnouncement {
   id: string;
   text: string;
