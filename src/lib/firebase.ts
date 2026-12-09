@@ -1,7 +1,13 @@
 import { FirebaseApp, FirebaseOptions, getApp, getApps, initializeApp } from 'firebase/app';
 import { Analytics, getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/analytics';
-import { Auth, browserLocalPersistence, getAuth, setPersistence } from 'firebase/auth';
-import { Firestore, doc, getDoc, getFirestore } from 'firebase/firestore';
+import { Auth, browserLocalPersistence, connectAuthEmulator, getAuth, setPersistence } from 'firebase/auth';
+import {
+  connectFirestoreEmulator,
+  doc,
+  Firestore,
+  getDoc,
+  getFirestore,
+} from 'firebase/firestore';
 
 /**
  * Centralized Firebase configuration for VIT AP Campus Events.
@@ -38,6 +44,17 @@ validateFirebaseConfig(firebaseConfig);
 export const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth: Auth = getAuth(app);
 export const db: Firestore = getFirestore(app);
+
+let emulatorsConnected = false;
+if (
+  !emulatorsConnected &&
+  typeof window !== 'undefined' &&
+  import.meta.env.VITE_USE_FIREBASE_EMULATOR === 'true'
+) {
+  emulatorsConnected = true;
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+}
 
 export const authPersistenceReady: Promise<void> =
   typeof window !== 'undefined'

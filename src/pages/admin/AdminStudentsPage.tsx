@@ -6,7 +6,7 @@ import { adminStudentsApi } from '../../lib/superAdminApi';
 import { StudentProfileData } from '../../types';
 
 export function AdminStudentsPage() {
-  const { studentsDirectory, studentsLoading, showToast } = useAppState();
+  const { studentsDirectory, studentsLoading, showToast, refreshData } = useAppState();
   const [search, setSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Suspended'>('All');
@@ -57,6 +57,7 @@ export function AdminStudentsPage() {
     try {
       const token = await current.getIdToken(true);
       await adminStudentsApi.setStudentStatus(token, stu.id, nextStatus);
+      void refreshData('students');
       showToast(
         nextStatus === 'Suspended'
           ? `Suspended ${stu.name} (${stu.regNo}) and revoked active sessions`

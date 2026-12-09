@@ -3,6 +3,7 @@ import { Modal } from '../../components/common/Modal';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { auth } from '../../lib/firebase';
+import { invalidateCache } from '../../lib/firestoreCache';
 import { adminAnnouncementsApi } from '../../lib/superAdminApi';
 import { CampusAnnouncement } from '../../types';
 
@@ -57,6 +58,7 @@ export function AdminAnnouncementsPage() {
       const token = await getToken();
       const { announcements: items } = await adminAnnouncementsApi.list(token);
       setAnnouncements(items);
+      invalidateCache('public_config');
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Unable to load announcements.');
     } finally {

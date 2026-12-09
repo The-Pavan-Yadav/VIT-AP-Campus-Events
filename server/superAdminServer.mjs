@@ -564,7 +564,7 @@ export async function handleApiRequest(req, res) {
     // Debounced Public Scheduled-Event Sync (runs safely when visitors load the site even with no admin open)
     if (req.method === 'POST' && url.pathname === '/api/public/sync-scheduled') {
       const nowMs = Date.now();
-      if (nowMs - lastPublicScheduleSyncMs < 60_000) {
+      if (nowMs - lastPublicScheduleSyncMs < 5 * 60_000) {
         send(200, { ok: true, skipped: true, promotedCount: 0, promotedIds: [] });
         return;
       }
@@ -1484,25 +1484,38 @@ export async function handleApiRequest(req, res) {
     const superAdmin = await verifySuperAdminRequest(req);
 
     if (req.method === 'GET' && url.pathname === '/api/super-admin/audit-logs') {
-      const requestedLimit = Number(url.searchParams.get('limit') || 150);
+      const requestedLimit = Number(url.searchParams.get('limit') || 100);
       const safeLimit = Number.isFinite(requestedLimit)
-        ? Math.min(250, Math.max(1, Math.round(requestedLimit)))
-        : 150;
+        ? Math.min(200, Math.max(1, Math.round(requestedLimit)))
+        : 100;
 
-      const [logsSnap, adminsSnap] = await Promise.all([
-        adminDb.collection('admin_logs').orderBy('timestamp', 'desc').limit(safeLimit).get(),
-        adminDb.collection('admins').get(),
-      ]);
+      const logsSnap = await adminDb
+        .collection('admin_logs')
+        .orderBy('timestamp', 'desc')
+        .limit(safeLimit)
+        .get();
+
+      const needsAdminDirectoryLookup = logsSnap.docs.some((docSnap) => {
+        const d = docSnap.data();
+        return (
+          !d.adminName &&
+          d.adminId !== 'SUPER-ADMIN' &&
+          d.adminId !== 'SYSTEM-SCHEDULER'
+        );
+      });
 
       const adminNameByUid = new Map();
       const adminNameById = new Map();
-      for (const docSnap of adminsSnap.docs) {
-        const d = docSnap.data();
-        const name = typeof d.name === 'string' && d.name ? d.name : '';
-        if (name) {
-          adminNameByUid.set(docSnap.id, name);
-          if (typeof d.id === 'string' && d.id) {
-            adminNameById.set(d.id, name);
+      if (needsAdminDirectoryLookup) {
+        const adminsSnap = await adminDb.collection('admins').limit(100).get();
+        for (const docSnap of adminsSnap.docs) {
+          const d = docSnap.data();
+          const name = typeof d.name === 'string' && d.name ? d.name : '';
+          if (name) {
+            adminNameByUid.set(docSnap.id, name);
+            if (typeof d.id === 'string' && d.id) {
+              adminNameById.set(d.id, name);
+            }
           }
         }
       }

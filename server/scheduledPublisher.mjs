@@ -76,7 +76,7 @@ export async function promoteDueScheduledEvents(adminDb, now = new Date()) {
   const snap = await adminDb
     .collection('events')
     .where('publishState', '==', 'Scheduled')
-    .limit(100)
+    .limit(50)
     .get();
 
   if (snap.empty) {

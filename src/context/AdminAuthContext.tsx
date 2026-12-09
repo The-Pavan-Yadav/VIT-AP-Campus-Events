@@ -404,8 +404,25 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       let data: Partial<AdminAccount> | null = null;
+      const readAdminProfileWithTokenSync = async () => {
+        try {
+          return await getDoc(doc(db, 'admins', cred.user.uid));
+        } catch (err) {
+          const code =
+            typeof err === 'object' && err !== null && 'code' in err
+              ? String((err as { code?: unknown }).code)
+              : '';
+          if (code === 'permission-denied') {
+            await cred.user.getIdToken(true);
+            await new Promise((r) => window.setTimeout(r, 250));
+            return await getDoc(doc(db, 'admins', cred.user.uid));
+          }
+          throw err;
+        }
+      };
+
       try {
-        const snap = await getDoc(doc(db, 'admins', cred.user.uid));
+        const snap = await readAdminProfileWithTokenSync();
         if (!snap.exists()) {
           if (!snap.metadata.fromCache) {
             await signOut(auth);

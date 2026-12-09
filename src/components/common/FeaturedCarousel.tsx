@@ -39,7 +39,7 @@ export function FeaturedCarousel({
     }, intervalMs);
 
     return () => window.clearInterval(timer);
-  }, [count, paused, intervalMs, safeIndex]);
+  }, [count, paused, intervalMs]);
 
   useEffect(() => {
     return () => {

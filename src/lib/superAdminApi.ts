@@ -6,6 +6,7 @@ import {
   PlatformSettings,
   StudentProfileData,
 } from '../types';
+import { claimScheduledSyncWindow } from './firestoreCache';
 
 export interface PrivilegedCreateAdminPayload {
   name: string;
@@ -265,6 +266,9 @@ export const publicMetricsApi = {
   },
 
   syncDueScheduledEvents: async (): Promise<void> => {
+    if (!claimScheduledSyncWindow(5 * 60_000)) {
+      return;
+    }
     await fetch(`${API_BASE}/api/public/sync-scheduled`, {
       method: 'POST',
     }).catch(() => undefined);

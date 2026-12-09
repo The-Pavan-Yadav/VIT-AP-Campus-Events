@@ -92,6 +92,14 @@ node scripts/bootstrap-super-admin.mjs
 npx firebase-tools deploy --only firestore:rules
 ```
 
+### 5. Local Firebase Emulator Suite (Recommended for Heavy Dev & QA)
+To avoid consuming production Firebase Spark read/write quotas during development (requires Java JDK >= 17 and `firebase-tools`):
+1. Set `VITE_USE_FIREBASE_EMULATOR=true` in `.env.local` (and `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099`, `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080` for local API/tests).
+2. Start the Auth & Firestore emulators configured in [firebase.json](firebase.json):
+   ```bash
+   npm run emulators
+   ```
+
 ---
 
 ## Verification & Build
@@ -100,7 +108,7 @@ npx firebase-tools deploy --only firestore:rules
 # TypeScript typecheck
 npx tsc --noEmit
 
-# Run unit test suites (Auth RBAC, IST Lifecycle, Cloudinary Media, Vercel Scheduler)
+# Run unit test suites (Auth RBAC, IST Lifecycle, Cloudinary Media, Vercel Scheduler, Firebase Cache Optimization)
 npm test
 
 # Build production static bundle into dist/
