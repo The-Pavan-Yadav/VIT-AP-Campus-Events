@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DesktopEventCard } from '../../components/common/DesktopEventCard';
-import { FeaturedEventCard } from '../../components/common/FeaturedEventCard';
+import { FeaturedCarousel } from '../../components/common/FeaturedCarousel';
 import { MobileEventCard } from '../../components/common/MobileEventCard';
 import { Modal } from '../../components/common/Modal';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
@@ -11,15 +11,19 @@ import { FALLBACK_PUBLIC_FILTER_CATEGORIES } from '../../lib/firestoreData';
 import { EventCategory, OdStatus } from '../../types';
 
 export function HomePage() {
-  const { events, eventsLoading, eventsError, categories } = useAppState();
+  const {
+    events,
+    eventsLoading,
+    eventsError,
+    categories,
+    featuredConfig,
+    orderedFeaturedEvents,
+  } = useAppState();
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'All' | EventCategory>('All');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'upcoming'>('all');
   const [odFilter, setOdFilter] = useState<'all' | OdStatus>('all');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const [featuredIndex, setFeaturedIndex] = useState(0);
-  const carouselRef = useRef<HTMLDivElement>(null);
-  const desktopCarouselRef = useRef<HTMLDivElement>(null);
 
   const filterCategories = useMemo<Array<'All' | EventCategory>>(() => {
     const enabledNames = categories.filter((c) => c.enabled).map((c) => c.name);
@@ -40,10 +44,7 @@ export function HomePage() {
     [events],
   );
 
-  const featuredEvents = useMemo(
-    () => publishedEvents.filter((e) => e.featured),
-    [publishedEvents],
-  );
+  const featuredEvents = orderedFeaturedEvents;
 
   const filteredEvents = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -66,34 +67,7 @@ export function HomePage() {
     (e) => e.lifecycleStatus !== 'Happening Today' && e.lifecycleStatus !== 'Closing Soon',
   );
 
-  const desktopFeaturedList = useMemo(
-    () => (featuredEvents.length > 0 ? featuredEvents : publishedEvents.slice(0, 1)),
-    [featuredEvents, publishedEvents],
-  );
   const hasActiveSheetFilter = dateFilter !== 'all' || odFilter !== 'all';
-
-  const handleCarouselScroll = () => {
-    const el = carouselRef.current;
-    if (!el || el.clientWidth === 0) return;
-    const step = el.clientWidth * 0.92;
-    const idx = Math.round(el.scrollLeft / step);
-    setFeaturedIndex(Math.max(0, Math.min(idx, Math.max(0, featuredEvents.length - 1))));
-  };
-
-  const goToFeatured = (idx: number) => {
-    const el = carouselRef.current;
-    if (!el) return;
-    const step = el.clientWidth * 0.92;
-    el.scrollTo({ left: idx * step, behavior: 'smooth' });
-    setFeaturedIndex(idx);
-  };
-
-  const scrollDesktopFeatured = (direction: -1 | 1) => {
-    const el = desktopCarouselRef.current;
-    if (!el) return;
-    const step = Math.max(320, Math.round(el.clientWidth * 0.58));
-    el.scrollBy({ left: direction * step, behavior: 'smooth' });
-  };
 
   const resetFilters = () => {
     setSearch('');
@@ -169,50 +143,13 @@ export function HomePage() {
           </div>
         </section>
 
-        {/* Swipeable Compact Featured Events Carousel */}
+        {/* Automatic Swipeable Featured Events Carousel */}
         {featuredEvents.length > 0 && !search && selectedCategory === 'All' && !hasActiveSheetFilter && (
-          <section className="flex flex-col gap-2">
-            <div className="px-3 flex items-baseline justify-between">
-              <h2 className="font-title text-[14px] leading-5 font-semibold tracking-tight text-light-on-surface dark:text-dark-on-surface">
-                Featured Events
-              </h2>
-              <span className="font-mono text-[10px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                {featuredIndex + 1} / {featuredEvents.length}
-              </span>
-            </div>
-
-            <div
-              ref={carouselRef}
-              onScroll={handleCarouselScroll}
-              className="flex gap-2.5 px-3 scroll-px-3 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth"
-            >
-              {featuredEvents.map((ev) => (
-                <FeaturedEventCard
-                  key={ev.id}
-                  event={ev}
-                  multipleSlides={featuredEvents.length > 1}
-                />
-              ))}
-            </div>
-
-            {featuredEvents.length > 1 && (
-              <div className="flex items-center justify-center gap-1.5" aria-label="Featured event pagination">
-                {featuredEvents.map((ev, idx) => (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    onClick={() => goToFeatured(idx)}
-                    aria-label={`Featured slide ${idx + 1}`}
-                    className={`h-1 rounded-full transition-all duration-state-change ${
-                      idx === featuredIndex
-                        ? 'w-4 bg-light-primary dark:bg-dark-primary'
-                        : 'w-1.5 bg-light-outline-variant dark:bg-dark-outline-variant'
-                    }`}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
+          <FeaturedCarousel
+            events={featuredEvents}
+            autoplayIntervalSec={featuredConfig.featuredAutoplayIntervalSec}
+            variant="mobile"
+          />
         )}
 
         {/* Mobile Feed Sections (YouTube-style 16:9 Rectangular Cards) */}
@@ -493,67 +430,17 @@ export function HomePage() {
         </section>
 
         <div className="max-w-[1060px] mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-section">
-          {/* Portrait-First Swipeable Featured Events Carousel (Tablet & Desktop) */}
-          {desktopFeaturedList.length > 0 &&
+          {/* Automatic Featured Events Carousel (Desktop & Tablet) */}
+          {featuredEvents.length > 0 &&
             !search &&
             selectedCategory === 'All' &&
             dateFilter === 'all' &&
             odFilter === 'all' && (
-              <section className="flex flex-col gap-gutter-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                      Featured Events
-                    </h2>
-                    {desktopFeaturedList.length > 1 && (
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => scrollDesktopFeatured(-1)}
-                          aria-label="Scroll featured events left"
-                          className="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors"
-                        >
-                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                            chevron_left
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => scrollDesktopFeatured(1)}
-                          aria-label="Scroll featured events right"
-                          className="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors"
-                        >
-                          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                            chevron_right
-                          </span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <Link
-                    to="/calendar"
-                    className="inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
-                  >
-                    View full calendar
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                      arrow_forward
-                    </span>
-                  </Link>
-                </div>
-
-                <div
-                  ref={desktopCarouselRef}
-                  className="flex gap-3.5 lg:gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-1"
-                >
-                  {desktopFeaturedList.map((ev) => (
-                    <FeaturedEventCard
-                      key={ev.id}
-                      event={ev}
-                      multipleSlides={desktopFeaturedList.length > 1}
-                    />
-                  ))}
-                </div>
-              </section>
+              <FeaturedCarousel
+                events={featuredEvents}
+                autoplayIntervalSec={featuredConfig.featuredAutoplayIntervalSec}
+                variant="desktop"
+              />
             )}
 
           {/* Loading / Error / Empty States */}

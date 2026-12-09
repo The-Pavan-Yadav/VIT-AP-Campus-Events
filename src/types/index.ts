@@ -188,3 +188,8 @@ export interface CampusAnnouncement {
   createdBy?: string;
   updatedBy?: string;
 }
+
+export interface FeaturedCarouselConfig {
+  featuredEventOrder: string[];
+  featuredAutoplayIntervalSec: number;
+}

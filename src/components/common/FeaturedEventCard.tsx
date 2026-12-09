@@ -6,22 +6,15 @@ import { OdBadge } from './OdBadge';
 
 interface FeaturedEventCardProps {
   event: CampusEvent;
-  multipleSlides?: boolean;
 }
 
-export function FeaturedEventCard({ event, multipleSlides = false }: FeaturedEventCardProps) {
+export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
   const { savedEventIds, toggleBookmark } = useAppState();
   const isSaved = savedEventIds.includes(event.id);
   const shortDeadline = event.registrationDeadline.split('·')[0].trim();
 
   return (
-    <article
-      className={`${
-        multipleSlides
-          ? 'w-[92%] sm:w-[86%] md:w-[540px] lg:w-[580px] shrink-0 snap-start'
-          : 'w-full md:max-w-[660px]'
-      } flex flex-row items-stretch gap-2.5 sm:gap-3 md:gap-4 p-2.5 sm:p-3 md:p-3.5 rounded-xl md:rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline transition-colors duration-state-change shadow-2xs`}
-    >
+    <article className="w-full flex flex-row items-stretch gap-2.5 sm:gap-3 md:gap-4 p-2.5 sm:p-3 md:p-3.5 rounded-xl md:rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline transition-colors duration-state-change shadow-2xs">
       {/* Left: Vertical 2:3 Portrait Poster */}
       <Link
         to={`/events/${event.id}`}

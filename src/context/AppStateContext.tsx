@@ -14,6 +14,12 @@ import {
   where,
 } from 'firebase/firestore';
 import { isScheduledPublishDue } from '../lib/eventLifecycle';
+import {
+  clampAutoplaySeconds,
+  DEFAULT_FEATURED_AUTOPLAY_SECONDS,
+  isEligibleForFeaturedCarousel,
+  orderFeaturedEvents,
+} from '../lib/featuredEvents';
 import { auth, db } from '../lib/firebase';
 import {
   DEFAULT_PLATFORM_SETTINGS,
@@ -34,6 +40,7 @@ import {
   ContactMessage,
   EventCategory,
   EventSubmission,
+  FeaturedCarouselConfig,
   OdStatus,
   PlatformSettings,
   ReportedIssue,
@@ -69,6 +76,8 @@ interface AppStateContextValue {
   auditLogs: AdminAuditLog[];
   auditLogsLoading: boolean;
   platformSettings: PlatformSettings;
+  featuredConfig: FeaturedCarouselConfig;
+  orderedFeaturedEvents: CampusEvent[];
   toast: ToastState | null;
   showToast: (message: string, tone?: 'default' | 'success' | 'error') => void;
   toggleBookmark: (eventId: string) => Promise<void>;
@@ -78,6 +87,9 @@ interface AppStateContextValue {
   updateEvent: (id: string, patch: Partial<CampusEvent>) => Promise<void>;
   cancelEvent: (id: string) => Promise<void>;
   deleteEvent: (id: string) => Promise<void>;
+  toggleEventFeatured: (id: string, featured: boolean) => Promise<void>;
+  reorderFeaturedEvents: (orderedIds: string[]) => Promise<void>;
+  updateFeaturedAutoplayInterval: (seconds: number) => Promise<void>;
   updateEventOdStatus: (
     id: string,
     odStatus: OdStatus,
@@ -150,6 +162,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(
     DEFAULT_PLATFORM_SETTINGS,
   );
+  const [featuredConfig, setFeaturedConfig] = useState<FeaturedCarouselConfig>({
+    featuredEventOrder: [],
+    featuredAutoplayIntervalSec: DEFAULT_FEATURED_AUTOPLAY_SECONDS,
+  });
   const [toast, setToast] = useState<ToastState | null>(null);
 
   // Clean up deprecated mock localStorage keys once.
@@ -270,6 +286,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [rawEvents],
   );
 
+  const orderedFeaturedEvents = useMemo(
+    () => orderFeaturedEvents(events, featuredConfig.featuredEventOrder),
+    [events, featuredConfig.featuredEventOrder],
+  );
+
   // 2. Public Categories & Public Config (readable by visitors, students, and admins)
   useEffect(() => {
     const unsubCategories = onSnapshot(
@@ -294,9 +315,28 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       () => undefined,
     );
 
+    const unsubFeaturedConfig = onSnapshot(
+      doc(db, 'public_config', 'featured'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Record<string, unknown>;
+          const orderIds = Array.isArray(data.featuredEventOrder)
+            ? data.featuredEventOrder.filter((item): item is string => typeof item === 'string')
+            : [];
+          const intervalSec = clampAutoplaySeconds(data.featuredAutoplayIntervalSec);
+          setFeaturedConfig({
+            featuredEventOrder: orderIds,
+            featuredAutoplayIntervalSec: intervalSec,
+          });
+        }
+      },
+      () => undefined,
+    );
+
     return () => {
       unsubCategories();
       unsubPublicConfig();
+      unsubFeaturedConfig();
     };
   }, []);
 
@@ -515,6 +555,27 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const syncFeaturedOrderDoc = async (
+    nextOrder: string[],
+    intervalSec = featuredConfig.featuredAutoplayIntervalSec,
+  ) => {
+    const cleanOrder = Array.from(new Set(nextOrder.filter(Boolean))).slice(0, 100);
+    const cleanInterval = clampAutoplaySeconds(intervalSec);
+    await setDoc(
+      doc(db, 'public_config', 'featured'),
+      {
+        featuredEventOrder: cleanOrder,
+        featuredAutoplayIntervalSec: cleanInterval,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+    setFeaturedConfig({
+      featuredEventOrder: cleanOrder,
+      featuredAutoplayIntervalSec: cleanInterval,
+    });
+  };
+
   const addEvent = async (
     eventInput: Omit<CampusEvent, 'id' | 'views' | 'clicks'>,
   ): Promise<CampusEvent> => {
@@ -536,17 +597,21 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     });
 
     await setDoc(ref, docPayload);
-    await logAdminAction(
-      `${eventInput.publishState === 'Published' ? 'Published' : eventInput.publishState === 'Scheduled' ? 'Scheduled' : 'Saved Draft'} Event: ${eventInput.title}`,
-    );
-    showToast(`Event "${eventInput.title}" ${eventInput.publishState.toLowerCase()}`, 'success');
-    return {
+    const createdEvent: CampusEvent = {
       ...eventInput,
       id: ref.id,
       posterUrl: sanitizedPoster,
       views: 0,
       clicks: 0,
     };
+    if (isEligibleForFeaturedCarousel(createdEvent)) {
+      await syncFeaturedOrderDoc([...featuredConfig.featuredEventOrder, ref.id]);
+    }
+    await logAdminAction(
+      `${eventInput.publishState === 'Published' ? 'Published' : eventInput.publishState === 'Scheduled' ? 'Scheduled' : 'Saved Draft'} Event: ${eventInput.title}`,
+    );
+    showToast(`Event "${eventInput.title}" ${eventInput.publishState.toLowerCase()}`, 'success');
+    return createdEvent;
   };
 
   const cleanupUnusedMedia = async (publicId?: string) => {
@@ -567,6 +632,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
     delete cleanPatch.id;
 
+    const mergedNext = previous ? ({ ...previous, ...cleanPatch } as CampusEvent) : null;
+    if (
+      mergedNext &&
+      (mergedNext.publishState !== 'Published' ||
+        mergedNext.lifecycleStatus === 'Cancelled' ||
+        mergedNext.lifecycleStatus === 'Completed')
+    ) {
+      cleanPatch.featured = false;
+    }
+
     await updateDoc(
       doc(db, 'events', id),
       stripUndefined({
@@ -574,6 +649,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         updatedAt: serverTimestamp(),
       }),
     );
+
+    if (mergedNext) {
+      const stillEligible = isEligibleForFeaturedCarousel({
+        ...mergedNext,
+        featured: cleanPatch.featured ?? mergedNext.featured,
+      });
+      const currentOrder = featuredConfig.featuredEventOrder;
+      if (!stillEligible && currentOrder.includes(id)) {
+        await syncFeaturedOrderDoc(currentOrder.filter((fid) => fid !== id));
+      } else if (stillEligible && !currentOrder.includes(id)) {
+        await syncFeaturedOrderDoc([...currentOrder, id]);
+      }
+    }
 
     if (
       previous?.posterPublicId &&
@@ -591,8 +679,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const target = rawEvents.find((e) => e.id === id);
     await updateDoc(doc(db, 'events', id), {
       lifecycleStatus: 'Cancelled',
+      featured: false,
       updatedAt: serverTimestamp(),
     });
+    if (featuredConfig.featuredEventOrder.includes(id)) {
+      await syncFeaturedOrderDoc(featuredConfig.featuredEventOrder.filter((fid) => fid !== id));
+    }
     await logAdminAction(`Cancelled Event: ${target?.title ?? id}`);
     showToast('Event marked Cancelled');
   };
@@ -600,11 +692,63 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const deleteEvent = async (id: string) => {
     const target = rawEvents.find((e) => e.id === id);
     await deleteDoc(doc(db, 'events', id));
+    if (featuredConfig.featuredEventOrder.includes(id)) {
+      await syncFeaturedOrderDoc(featuredConfig.featuredEventOrder.filter((fid) => fid !== id));
+    }
     if (target?.posterPublicId) {
       void cleanupUnusedMedia(target.posterPublicId);
     }
     await logAdminAction(`Deleted Event: ${target?.title ?? id}`);
     showToast('Event deleted');
+  };
+
+  const toggleEventFeatured = async (id: string, featured: boolean) => {
+    const target = rawEvents.find((e) => e.id === id);
+    if (
+      featured &&
+      target &&
+      (target.publishState !== 'Published' ||
+        target.lifecycleStatus === 'Cancelled' ||
+        target.lifecycleStatus === 'Completed')
+    ) {
+      showToast('Only active published events can be featured', 'error');
+      return;
+    }
+
+    await updateDoc(doc(db, 'events', id), {
+      featured,
+      updatedAt: serverTimestamp(),
+    });
+
+    const nextOrder = featured
+      ? featuredConfig.featuredEventOrder.includes(id)
+        ? featuredConfig.featuredEventOrder
+        : [...featuredConfig.featuredEventOrder, id]
+      : featuredConfig.featuredEventOrder.filter((fid) => fid !== id);
+
+    await syncFeaturedOrderDoc(nextOrder);
+    await logAdminAction(
+      `${featured ? 'Featured' : 'Removed from Featured'}: ${target?.title ?? id}`,
+    );
+    showToast(
+      featured
+        ? `"${target?.title ?? 'Event'}" added to Featured Carousel`
+        : `"${target?.title ?? 'Event'}" removed from Featured Carousel`,
+      'success',
+    );
+  };
+
+  const reorderFeaturedEvents = async (orderedIds: string[]) => {
+    await syncFeaturedOrderDoc(orderedIds);
+    await logAdminAction(`Reordered Featured Events carousel (${orderedIds.length} active)`);
+    showToast('Featured Events display order saved', 'success');
+  };
+
+  const updateFeaturedAutoplayInterval = async (seconds: number) => {
+    const clean = clampAutoplaySeconds(seconds);
+    await syncFeaturedOrderDoc(featuredConfig.featuredEventOrder, clean);
+    await logAdminAction(`Updated Featured Carousel autoplay interval -> ${clean}s`);
+    showToast(`Autoplay interval set to ${clean}s`, 'success');
   };
 
   const updateEventOdStatus = async (
@@ -822,6 +966,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         auditLogs,
         auditLogsLoading,
         platformSettings,
+        featuredConfig,
+        orderedFeaturedEvents,
         toast,
         showToast,
         toggleBookmark,
@@ -831,6 +977,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         updateEvent,
         cancelEvent,
         deleteEvent,
+        toggleEventFeatured,
+        reorderFeaturedEvents,
+        updateFeaturedAutoplayInterval,
         updateEventOdStatus,
         submitPublicEvent,
         reviewSubmission,

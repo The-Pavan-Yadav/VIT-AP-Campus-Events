@@ -195,9 +195,11 @@ service cloud.firestore {
     //   - updatedAt / updatedBy: optional metadata
     //
     // Collection: public_config
-    // Document ID: docId (public announcement & legal summaries; NO PII)
+    // Document ID: docId (public announcement, legal summaries & carousel config; NO PII)
     // Fields:
     //   - Same non-PII public banner/legal/toggle subset as platform_settings
+    //   - featuredEventOrder: list (optional, max 100 items)
+    //   - featuredAutoplayIntervalSec: int (optional, 2..30)
     //
     // ===============================================================
 
@@ -576,6 +578,7 @@ service cloud.firestore {
                'bannerEnabled', 'bannerText', 'bannerLinkText', 'bannerLinkHref',
                'maintenanceMode', 'studentSubmissionsOpen',
                'privacySummary', 'termsSummary', 'cookieSummary', 'aboutSummary',
+               'featuredEventOrder', 'featuredAutoplayIntervalSec',
                'updatedAt'
              ]) &&
              (!('bannerEnabled' in d) || d.bannerEnabled is bool) &&
@@ -588,6 +591,8 @@ service cloud.firestore {
              (!('termsSummary' in d) || (d.termsSummary is string && d.termsSummary.size() <= 10000)) &&
              (!('cookieSummary' in d) || (d.cookieSummary is string && d.cookieSummary.size() <= 10000)) &&
              (!('aboutSummary' in d) || (d.aboutSummary is string && d.aboutSummary.size() <= 10000)) &&
+             (!('featuredEventOrder' in d) || (d.featuredEventOrder is list && d.featuredEventOrder.size() <= 100)) &&
+             (!('featuredAutoplayIntervalSec' in d) || (d.featuredAutoplayIntervalSec is int && d.featuredAutoplayIntervalSec >= 2 && d.featuredAutoplayIntervalSec <= 30)) &&
              (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt));
     }
 

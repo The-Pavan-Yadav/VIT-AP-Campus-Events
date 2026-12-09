@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "dev:api": "node server/superAdminServer.mjs",
-    "test": "node --experimental-strip-types --test tests/authRoles.test.ts tests/eventLifecycle.test.ts tests/superAdminAuth.test.mjs tests/cloudinaryMedia.test.mjs tests/schedulerAndVercel.test.mjs tests/announcements.test.mjs",
+    "test": "node --experimental-strip-types --test tests/authRoles.test.ts tests/eventLifecycle.test.ts tests/superAdminAuth.test.mjs tests/cloudinaryMedia.test.mjs tests/schedulerAndVercel.test.mjs tests/announcements.test.mjs tests/featuredEvents.test.ts",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },

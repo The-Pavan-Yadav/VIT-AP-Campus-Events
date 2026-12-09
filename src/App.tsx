@@ -13,6 +13,7 @@ import { AdminAnnouncementsPage } from './pages/admin/AdminAnnouncementsPage';
 import { AdminCategoriesPage } from './pages/admin/AdminCategoriesPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminEventsPage } from './pages/admin/AdminEventsPage';
+import { AdminFeaturedEventsPage } from './pages/admin/AdminFeaturedEventsPage';
 import { AdminFutureEventsPage } from './pages/admin/AdminFutureEventsPage';
 import { AdminIssuesPage } from './pages/admin/AdminIssuesPage';
 import { AdminLegalPage } from './pages/admin/AdminLegalPage';
@@ -94,6 +95,7 @@ export function App() {
             <Route path="/admin" element={<RequireAdmin><AdminDashboardPage /></RequireAdmin>} />
             <Route path="/admin/analytics" element={<RequireAdmin><AdminAnalyticsPage /></RequireAdmin>} />
             <Route path="/admin/events" element={<RequireAdmin><AdminEventsPage view="all" /></RequireAdmin>} />
+            <Route path="/admin/featured-events" element={<RequireAdmin><AdminFeaturedEventsPage /></RequireAdmin>} />
             <Route path="/admin/events/new" element={<RequireAdmin><CreateEventPage /></RequireAdmin>} />
             <Route path="/admin/events/:id/edit" element={<RequireAdmin><CreateEventPage /></RequireAdmin>} />
             <Route path="/admin/future-events" element={<RequireAdmin><AdminFutureEventsPage /></RequireAdmin>} />

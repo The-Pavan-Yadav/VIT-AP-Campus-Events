@@ -54,6 +54,7 @@ export function AdminLayout({
       heading: 'Event Management',
       items: [
         { to: '/admin/events', icon: 'event_note', label: 'All Events' },
+        { to: '/admin/featured-events', icon: 'star', label: 'Featured Events' },
         { to: '/admin/events/new', icon: 'add_circle', label: 'Create Event' },
         { to: '/admin/future-events', icon: 'upcoming', label: 'Future Events' },
         { to: '/admin/published-events', icon: 'public', label: 'Published Events' },
