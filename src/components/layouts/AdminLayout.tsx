@@ -30,13 +30,15 @@ export function AdminLayout({
   children,
 }: AdminLayoutProps) {
   const { theme, toggleTheme } = useTheme();
-  const { events, submissions, issues, messages, showToast } = useAppState();
+  const { events, orderedFeaturedEvents, submissions, issues, messages, showToast } =
+    useAppState();
   const { adminProfile, signOutAdmin } = useAdminAuth();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [skeletonMode, setSkeletonMode] = useState(false);
 
+  const featuredCount = orderedFeaturedEvents.length;
   const draftsCount = events.filter((e) => e.publishState === 'Draft').length;
   const pendingSubmissions = submissions.filter((s) => s.status === 'Pending Review').length;
   const openIssues = issues.filter((i) => i.status !== 'Resolved').length;
@@ -54,7 +56,13 @@ export function AdminLayout({
       heading: 'Event Management',
       items: [
         { to: '/admin/events', icon: 'event_note', label: 'All Events' },
-        { to: '/admin/featured-events', icon: 'star', label: 'Featured Events' },
+        {
+          to: '/admin/featured-events',
+          icon: 'star',
+          label: 'Featured Events',
+          badge: featuredCount,
+          badgeTone: 'burgundy',
+        },
         { to: '/admin/events/new', icon: 'add_circle', label: 'Create Event' },
         { to: '/admin/future-events', icon: 'upcoming', label: 'Future Events' },
         { to: '/admin/published-events', icon: 'public', label: 'Published Events' },

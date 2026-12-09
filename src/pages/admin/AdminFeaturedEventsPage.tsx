@@ -16,6 +16,7 @@ export function AdminFeaturedEventsPage() {
     events,
     pastEvents,
     eventsLoading,
+    eventsError,
     featuredConfig,
     orderedFeaturedEvents,
     toggleEventFeatured,
@@ -220,7 +221,11 @@ export function AdminFeaturedEventsPage() {
             </span>
           </div>
 
-          {eventsLoading && events.length === 0 ? (
+          {eventsError ? (
+            <div className="rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error/40 dark:border-dark-error/40 p-gutter-md font-body text-body-sm text-light-error dark:text-dark-error">
+              {eventsError}
+            </div>
+          ) : eventsLoading && events.length === 0 ? (
             <div className="space-y-2">
               {[0, 1].map((idx) => (
                 <div

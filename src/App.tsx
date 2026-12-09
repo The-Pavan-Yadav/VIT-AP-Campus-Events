@@ -96,6 +96,7 @@ export function App() {
             <Route path="/admin/analytics" element={<RequireAdmin><AdminAnalyticsPage /></RequireAdmin>} />
             <Route path="/admin/events" element={<RequireAdmin><AdminEventsPage view="all" /></RequireAdmin>} />
             <Route path="/admin/featured-events" element={<RequireAdmin><AdminFeaturedEventsPage /></RequireAdmin>} />
+            <Route path="/admin/featured" element={<Navigate to="/admin/featured-events" replace />} />
             <Route path="/admin/events/new" element={<RequireAdmin><CreateEventPage /></RequireAdmin>} />
             <Route path="/admin/events/:id/edit" element={<RequireAdmin><CreateEventPage /></RequireAdmin>} />
             <Route path="/admin/future-events" element={<RequireAdmin><AdminFutureEventsPage /></RequireAdmin>} />

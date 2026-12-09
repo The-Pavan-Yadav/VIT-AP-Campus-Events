@@ -191,6 +191,24 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
 
   const clearAuthError = () => setAuthError(null);
 
+  const recordAdminLoginAudit = async (idToken: string): Promise<void> => {
+    try {
+      await adminSessionApi.recordLogin(idToken);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      const isAuthRejection =
+        msg.includes('401') ||
+        msg.includes('403') ||
+        msg.toLowerCase().includes('forbidden') ||
+        msg.toLowerCase().includes('unauthorized');
+      if (isAuthRejection || !import.meta.env.DEV) {
+        throw err;
+      }
+      // In local Vite dev (`npm run dev` without companion `:8787`), Firebase Auth custom claims
+      // and Firestore `admins/{uid}.status === 'Active'` have already verified access.
+    }
+  };
+
   const signInAdmin = async (email: string, password: string): Promise<boolean> => {
     setAuthError(null);
     setLoading(true);
@@ -215,7 +233,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
 
       if (isSuper) {
         const idToken = await cred.user.getIdToken(false);
-        await adminSessionApi.recordLogin(idToken);
+        await recordAdminLoginAudit(idToken);
         const displayName = cred.user.displayName || 'Super Admin';
         setUser(cred.user);
         setIsAdmin(true);
@@ -247,7 +265,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const idToken = await cred.user.getIdToken(false);
-      await adminSessionApi.recordLogin(idToken);
+      await recordAdminLoginAudit(idToken);
 
       const name = data.name || cred.user.displayName || 'Campus Administrator';
       setUser(cred.user);

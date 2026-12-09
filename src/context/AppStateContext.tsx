@@ -12,12 +12,14 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { isScheduledPublishDue } from '../lib/eventLifecycle';
 import {
   clampAutoplaySeconds,
   DEFAULT_FEATURED_AUTOPLAY_SECONDS,
   isEligibleForFeaturedCarousel,
+  normalizeFeaturedOrderIds,
   orderFeaturedEvents,
 } from '../lib/featuredEvents';
 import { auth, db } from '../lib/firebase';
@@ -715,18 +717,36 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    await updateDoc(doc(db, 'events', id), {
-      featured,
-      updatedAt: serverTimestamp(),
-    });
-
-    const nextOrder = featured
+    const simulatedEvents = rawEvents.map((ev) => (ev.id === id ? { ...ev, featured } : ev));
+    const candidateOrder = featured
       ? featuredConfig.featuredEventOrder.includes(id)
         ? featuredConfig.featuredEventOrder
         : [...featuredConfig.featuredEventOrder, id]
       : featuredConfig.featuredEventOrder.filter((fid) => fid !== id);
+    const cleanOrder = normalizeFeaturedOrderIds(simulatedEvents, candidateOrder);
+    const intervalSec = clampAutoplaySeconds(featuredConfig.featuredAutoplayIntervalSec);
 
-    await syncFeaturedOrderDoc(nextOrder);
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'events', id), {
+      featured,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(
+      doc(db, 'public_config', 'featured'),
+      {
+        featuredEventOrder: cleanOrder,
+        featuredAutoplayIntervalSec: intervalSec,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+    await batch.commit();
+
+    setFeaturedConfig({
+      featuredEventOrder: cleanOrder,
+      featuredAutoplayIntervalSec: intervalSec,
+    });
+
     await logAdminAction(
       `${featured ? 'Featured' : 'Removed from Featured'}: ${target?.title ?? id}`,
     );
@@ -739,8 +759,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const reorderFeaturedEvents = async (orderedIds: string[]) => {
-    await syncFeaturedOrderDoc(orderedIds);
-    await logAdminAction(`Reordered Featured Events carousel (${orderedIds.length} active)`);
+    const cleanOrder = normalizeFeaturedOrderIds(rawEvents, orderedIds);
+    await syncFeaturedOrderDoc(cleanOrder);
+    await logAdminAction(`Reordered Featured Events carousel (${cleanOrder.length} active)`);
     showToast('Featured Events display order saved', 'success');
   };
 
