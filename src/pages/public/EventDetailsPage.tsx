@@ -170,6 +170,40 @@ export function EventDetailsPage() {
                 Organized by <strong className="font-semibold text-light-on-surface dark:text-dark-on-surface">{event.organizer}</strong>
               </p>
 
+              <div className="lg:hidden flex flex-col gap-1.5 pt-1">
+                <button
+                  type="button"
+                  disabled={isRegistrationUnavailable || !hasExternalRegistration}
+                  onClick={() => {
+                    if (isRegistrationUnavailable || !hasExternalRegistration) return;
+                    trackRegistrationClick(event.id);
+                    window.open(event.registrationUrl, '_blank', 'noopener,noreferrer');
+                    showToast('Opened official registration portal in a new tab', 'success');
+                  }}
+                  className="w-full h-10 px-4 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 active:scale-[0.99] transition-all duration-state-change font-label text-[13px] font-medium inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <span>
+                    {isRegistrationUnavailable
+                      ? event.lifecycleStatus === 'Cancelled'
+                        ? 'Event Cancelled'
+                        : event.lifecycleStatus === 'Completed'
+                          ? 'Event Completed'
+                          : 'Registration Closed'
+                      : 'Register on Official Portal'}
+                  </span>
+                  {!isRegistrationUnavailable && hasExternalRegistration && (
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      open_in_new
+                    </span>
+                  )}
+                </button>
+                {!isRegistrationUnavailable && !hasExternalRegistration && (
+                  <p className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    No registration link available yet. Please check the organizer contact details below.
+                  </p>
+                )}
+              </div>
+
               {event.tags && event.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {event.tags.map((tag) => (
