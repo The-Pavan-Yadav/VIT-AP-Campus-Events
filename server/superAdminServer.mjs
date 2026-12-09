@@ -525,13 +525,26 @@ export async function handleApiRequest(req, res) {
     // Debounced Public Scheduled-Event Sync (runs safely when visitors load the site even with no admin open)
     if (req.method === 'POST' && url.pathname === '/api/public/sync-scheduled') {
       const nowMs = Date.now();
-      if (nowMs - lastPublicScheduleSyncMs < 30_000) {
+      if (nowMs - lastPublicScheduleSyncMs < 60_000) {
         send(200, { ok: true, skipped: true, promotedCount: 0, promotedIds: [] });
         return;
       }
       lastPublicScheduleSyncMs = nowMs;
-      const result = await promoteDueScheduledEvents(adminDb);
-      send(200, { ok: true, ...result });
+      try {
+        const result = await promoteDueScheduledEvents(adminDb);
+        send(200, { ok: true, ...result });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err ?? '');
+        if (
+          msg.includes('RESOURCE_EXHAUSTED') ||
+          msg.includes('UNAVAILABLE') ||
+          msg.includes('DEADLINE_EXCEEDED')
+        ) {
+          send(200, { ok: true, deferred: true, promotedCount: 0, promotedIds: [] });
+          return;
+        }
+        throw err;
+      }
       return;
     }
 

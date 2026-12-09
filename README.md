@@ -117,3 +117,18 @@ npm run build
    - **Environment Variables:** Add `VITE_FIREBASE_*` keys, `FIREBASE_SERVICE_ACCOUNT_JSON` (stringified JSON), `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CRON_SECRET`, and optional `ALLOWED_ORIGIN`. Leave `VITE_SUPER_ADMIN_API_URL` unset so frontend calls hit same-origin `/api/*`.
    - **Cron Plan & Autonomous Scheduling:** [vercel.json](vercel.json) uses a Vercel Hobby-compatible daily cron (`0 0 * * *`) on `/api/cron/publish-scheduled` alongside a rate-limited server endpoint (`POST /api/public/sync-scheduled`) triggered on site visits so scheduled events publish automatically in IST even when no administrator has the CMS open. For finer off-site intervals on Hobby, invoke `/api/cron/publish-scheduled` with `Authorization: Bearer <CRON_SECRET>`.
    - **Firebase Auth Domains:** Add your Vercel domain (`*.vercel.app` / custom domain) in **Firebase Console → Authentication → Settings → Authorized domains**.
+
+---
+
+## Development Status
+
+### Completed
+- **Authentication & Session Persistence:** Firebase Email/Password & Google Sign-In (`@vitapstudent.ac.in`), verified Super Admin & provisioned Admin RBAC via custom claims, `browserLocalPersistence`, automatic token refresh (`onIdTokenChanged`), and transient Firestore/network resilience without premature logouts.
+- **Discovery & Event Details UI:** Portrait-first `2:3` poster cards (`object-contain`), fullscreen zoom lightbox, horizontal auto-playing Featured Events carousel with Admin ordering/interval controls, IST calendar, saved-events sync, and mobile full-width **Register on Official Portal** CTA.
+- **Admin CMS & Super Admin Portals:** Full 8-section Create/Edit Event form, Cloudinary `<= 1 MB` media pipeline, announcements manager, OD tracking, submissions/issues/messages queues, audit logs, and pinned bottom-left Admin profile Sign Out control.
+- **Production Infrastructure:** Hardened `firestore.rules`, same-origin Vercel serverless routing (`/api/*`), security headers, and automated IST scheduled publishing.
+
+### Remaining Tasks
+- **Native Android Student Application:** Build the companion Android app reusing the existing Firebase project, Cloud Firestore collections/rules, and Cloudinary image delivery conventions (no backend redesign required).
+- **Optional Firestore Quota Scaling:** If daily active campus traffic exceeds Firebase Spark tier free read/write quotas, upgrade the Firebase project billing tier (`Blaze`) to prevent `RESOURCE_EXHAUSTED` throttling.
+
