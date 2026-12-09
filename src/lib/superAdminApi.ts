@@ -1,4 +1,11 @@
-import { AdminAccount, CampusAnnouncement, EventCategory, PlatformSettings, StudentProfileData } from '../types';
+import {
+  AdminAccount,
+  AdminAuditLog,
+  CampusAnnouncement,
+  EventCategory,
+  PlatformSettings,
+  StudentProfileData,
+} from '../types';
 
 export interface PrivilegedCreateAdminPayload {
   name: string;
@@ -103,6 +110,13 @@ export const superAdminApi = {
       idToken,
       patch,
     ),
+
+  listAuditLogs: (idToken: string, limit = 150) =>
+    callBackendEndpoint<{ logs: AdminAuditLog[] }>(
+      `/api/super-admin/audit-logs?limit=${limit}`,
+      'GET',
+      idToken,
+    ),
 };
 
 export const adminSessionApi = {
@@ -119,6 +133,15 @@ export const adminSessionApi = {
       'POST',
       idToken,
       undefined,
+      { keepalive: true },
+    ),
+
+  recordAction: (idToken: string, event: string, targetRecord?: string) =>
+    callBackendEndpoint<{ ok: true }>(
+      '/api/admin/audit-logs',
+      'POST',
+      idToken,
+      { event, targetRecord },
       { keepalive: true },
     ),
 };

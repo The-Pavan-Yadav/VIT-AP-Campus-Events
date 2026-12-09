@@ -18,7 +18,6 @@ import { AdminFutureEventsPage } from './pages/admin/AdminFutureEventsPage';
 import { AdminIssuesPage } from './pages/admin/AdminIssuesPage';
 import { AdminLegalPage } from './pages/admin/AdminLegalPage';
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
-import { AdminLogsPage } from './pages/admin/AdminLogsPage';
 import { AdminMessagesPage } from './pages/admin/AdminMessagesPage';
 import { AdminOdPage } from './pages/admin/AdminOdPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
@@ -113,7 +112,14 @@ export function App() {
             <Route path="/admin/legal" element={<RequireAdmin><AdminLegalPage /></RequireAdmin>} />
             <Route path="/admin/platform" element={<Navigate to="/admin/legal" replace />} />
             <Route path="/admin/settings" element={<RequireAdmin><AdminSettingsPage /></RequireAdmin>} />
-            <Route path="/admin/logs" element={<RequireAdmin><AdminLogsPage /></RequireAdmin>} />
+            <Route
+              path="/admin/logs"
+              element={
+                <RequireSuperAdmin>
+                  <Navigate to="/super-admin" replace />
+                </RequireSuperAdmin>
+              }
+            />
 
             {/* Super Admin Portal */}
             <Route path="/super-admin/login" element={<SuperAdminLoginPage />} />

@@ -417,14 +417,53 @@ async function generateUniqueAdminId(adminDb) {
   return `ADM-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 }
 
-async function recordAuditLog(adminDb, { adminId, actorUid, event, targetIp }) {
-  await adminDb.collection('admin_logs').add({
+async function recordAuditLog(
+  adminDb,
+  { adminId, adminName, actorUid, event, targetRecord, targetIp },
+) {
+  const payload = {
     timestamp: new Date().toISOString(),
     adminId: String(adminId).slice(0, 128),
     actorUid: String(actorUid).slice(0, 128),
     event: String(event).slice(0, 500),
     targetIp: String(targetIp || 'unknown').slice(0, 100),
-  });
+  };
+  if (typeof adminName === 'string' && adminName.trim()) {
+    payload.adminName = adminName.trim().slice(0, 120);
+  }
+  if (typeof targetRecord === 'string' && targetRecord.trim()) {
+    payload.targetRecord = targetRecord.trim().slice(0, 200);
+  }
+  await adminDb.collection('admin_logs').add(payload);
+}
+
+async function resolveAdminActor(adminDb, decodedToken, isSuper) {
+  if (isSuper) {
+    return {
+      adminId: 'SUPER-ADMIN',
+      adminName: decodedToken.name || 'Super Admin',
+      isSuper: true,
+    };
+  }
+  const snap = await adminDb.collection('admins').doc(decodedToken.uid).get();
+  if (!snap.exists) {
+    const err = new Error('Forbidden: Administrator profile not found in directory.');
+    err.statusCode = 403;
+    throw err;
+  }
+  const data = snap.data();
+  if (data.status !== 'Active') {
+    const err = new Error('Forbidden: Administrator account is suspended.');
+    err.statusCode = 403;
+    throw err;
+  }
+  return {
+    adminId: data.id || decodedToken.uid,
+    adminName: data.name || decodedToken.name || decodedToken.email || decodedToken.uid,
+    role: data.role || 'Events Moderator',
+    snapRef: snap.ref,
+    isSuper: false,
+  };
 }
 
 function mapServerError(err) {
@@ -769,55 +808,80 @@ export async function handleApiRequest(req, res) {
       if (isSuper) {
         await recordAuditLog(adminDb, {
           adminId: 'SUPER-ADMIN',
+          adminName: decodedToken.name || 'Super Admin',
           actorUid: decodedToken.uid,
           event: 'Super Admin accessed Admin CMS',
+          targetRecord: 'Admin CMS',
           targetIp: clientIp,
         });
         send(200, { ok: true, adminId: 'SUPER-ADMIN', lastLogin });
         return;
       }
 
-      const adminRef = adminDb.collection('admins').doc(decodedToken.uid);
-      const snap = await adminRef.get();
-      if (!snap.exists) {
-        send(403, { error: 'Forbidden: Administrator profile not found in directory.' });
-        return;
-      }
-      const data = snap.data();
-      if (data.status !== 'Active') {
-        send(403, { error: 'Forbidden: Administrator account is suspended.' });
-        return;
-      }
-
-      const adminCode = data.id || decodedToken.uid;
-      await adminRef.update({
+      const actor = await resolveAdminActor(adminDb, decodedToken, false);
+      await actor.snapRef.update({
         lastLogin,
         updatedAt: FieldValue.serverTimestamp(),
       });
       await recordAuditLog(adminDb, {
-        adminId: adminCode,
+        adminId: actor.adminId,
+        adminName: actor.adminName,
         actorUid: decodedToken.uid,
-        event: `Admin Sign In (${data.role})`,
+        event: `Admin Sign In (${actor.role})`,
+        targetRecord: `${actor.adminName} (${actor.adminId})`,
         targetIp: clientIp,
       });
-      send(200, { ok: true, adminId: adminCode, lastLogin });
+      send(200, { ok: true, adminId: actor.adminId, lastLogin });
       return;
     }
 
     if (req.method === 'POST' && url.pathname === '/api/admin/session/logout') {
       const { decodedToken, isSuper } = await verifyAdminRequest(req);
       let adminCode = 'SUPER-ADMIN';
+      let adminName = 'Super Admin';
       if (!isSuper) {
         const snap = await adminDb.collection('admins').doc(decodedToken.uid).get();
-        adminCode = snap.exists ? snap.data().id || decodedToken.uid : decodedToken.uid;
+        const data = snap.exists ? snap.data() : {};
+        adminCode = data.id || decodedToken.uid;
+        adminName = data.name || decodedToken.email || adminCode;
       }
       await recordAuditLog(adminDb, {
         adminId: adminCode,
+        adminName,
         actorUid: decodedToken.uid,
         event: isSuper ? 'Super Admin signed out of Admin CMS' : 'Admin Sign Out',
+        targetRecord: `${adminName} (${adminCode})`,
         targetIp: clientIp,
       });
       send(200, { ok: true });
+      return;
+    }
+
+    // Backend Audit Log Recording (Admin & Super Admin write-only via POST; read/modify/delete forbidden here)
+    if (url.pathname === '/api/admin/audit-logs') {
+      if (req.method !== 'POST') {
+        await verifyAdminRequest(req);
+        send(403, { error: 'Forbidden: Activity logs and audit history are restricted to Super Admin.' });
+        return;
+      }
+      const { decodedToken, isSuper } = await verifyAdminRequest(req);
+      const actor = await resolveAdminActor(adminDb, decodedToken, isSuper);
+      const body = await readJsonBody(req);
+      const eventText = typeof body?.event === 'string' ? body.event.trim() : '';
+      const targetRecord = typeof body?.targetRecord === 'string' ? body.targetRecord.trim() : '';
+      if (!eventText) {
+        send(400, { error: 'Audit event description is required.' });
+        return;
+      }
+      await recordAuditLog(adminDb, {
+        adminId: actor.adminId,
+        adminName: actor.adminName,
+        actorUid: decodedToken.uid,
+        event: eventText,
+        targetRecord: targetRecord || undefined,
+        targetIp: clientIp,
+      });
+      send(201, { ok: true });
       return;
     }
 
@@ -1418,6 +1482,57 @@ export async function handleApiRequest(req, res) {
 
     // Strict Super Admin Routes
     const superAdmin = await verifySuperAdminRequest(req);
+
+    if (req.method === 'GET' && url.pathname === '/api/super-admin/audit-logs') {
+      const requestedLimit = Number(url.searchParams.get('limit') || 150);
+      const safeLimit = Number.isFinite(requestedLimit)
+        ? Math.min(250, Math.max(1, Math.round(requestedLimit)))
+        : 150;
+
+      const [logsSnap, adminsSnap] = await Promise.all([
+        adminDb.collection('admin_logs').orderBy('timestamp', 'desc').limit(safeLimit).get(),
+        adminDb.collection('admins').get(),
+      ]);
+
+      const adminNameByUid = new Map();
+      const adminNameById = new Map();
+      for (const docSnap of adminsSnap.docs) {
+        const d = docSnap.data();
+        const name = typeof d.name === 'string' && d.name ? d.name : '';
+        if (name) {
+          adminNameByUid.set(docSnap.id, name);
+          if (typeof d.id === 'string' && d.id) {
+            adminNameById.set(d.id, name);
+          }
+        }
+      }
+
+      const logs = logsSnap.docs.map((docSnap) => {
+        const data = docSnap.data();
+        const adminId = String(data.adminId ?? 'SYSTEM');
+        const actorUid = typeof data.actorUid === 'string' ? data.actorUid : undefined;
+        let resolvedName = typeof data.adminName === 'string' ? data.adminName : '';
+        if (!resolvedName) {
+          if (adminId === 'SUPER-ADMIN') resolvedName = 'Super Admin';
+          else if (adminId === 'SYSTEM-SCHEDULER') resolvedName = 'IST Scheduler';
+          else if (actorUid && adminNameByUid.has(actorUid)) resolvedName = adminNameByUid.get(actorUid);
+          else if (adminNameById.has(adminId)) resolvedName = adminNameById.get(adminId);
+        }
+        return {
+          id: docSnap.id,
+          timestamp: typeof data.timestamp === 'string' ? data.timestamp : new Date().toISOString(),
+          adminId,
+          adminName: resolvedName || adminId,
+          actorUid,
+          event: String(data.event ?? ''),
+          targetRecord: typeof data.targetRecord === 'string' ? data.targetRecord : undefined,
+          targetIp: String(data.targetIp ?? 'unknown'),
+        };
+      });
+
+      send(200, { logs });
+      return;
+    }
 
     if (req.method === 'POST' && url.pathname === '/api/super-admin/admins') {
       const body = await readJsonBody(req);

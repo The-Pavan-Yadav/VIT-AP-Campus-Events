@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
@@ -33,7 +32,7 @@ import {
   mapDocToSubmission,
   stripUndefined,
 } from '../lib/firestoreData';
-import { mediaApi, publicMetricsApi } from '../lib/superAdminApi';
+import { adminSessionApi, mediaApi, publicMetricsApi } from '../lib/superAdminApi';
 import {
   AdminAccount,
   AdminAuditLog,
@@ -132,7 +131,7 @@ const PUBLIC_CONFIG_KEYS = new Set<keyof PlatformSettings>([
 
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const { isSuperAdmin } = useSuperAdminAuth();
-  const { isAdmin, adminProfile } = useAdminAuth();
+  const { isAdmin } = useAdminAuth();
   const { user: studentUser, isStudent, emailVerified, studentProfile } = useStudentAuth();
   const hasPrivilegedSession = isSuperAdmin || isAdmin;
 
@@ -194,17 +193,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }, 3200);
   };
 
-  const logAdminAction = async (eventText: string) => {
+  const logAdminAction = async (eventText: string, targetRecord?: string) => {
     const current = auth.currentUser;
     if (!current || !hasPrivilegedSession) return;
     try {
-      await addDoc(collection(db, 'admin_logs'), {
-        timestamp: new Date().toISOString(),
-        adminId: adminProfile?.id ?? (isSuperAdmin ? 'SUPER-ADMIN' : current.uid),
-        actorUid: current.uid,
-        event: eventText.slice(0, 500),
-        targetIp: 'web-cms',
-      });
+      const idToken = await current.getIdToken(false);
+      await adminSessionApi.recordAction(idToken, eventText.slice(0, 500), targetRecord);
     } catch {
       // ignore non-critical audit write error
     }
@@ -236,7 +230,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
               void updateDoc(doc(db, 'events', ev.id), {
                 publishState: 'Published',
                 updatedAt: serverTimestamp(),
-              }).then(() => logAdminAction(`Auto-published scheduled event: ${ev.title}`));
+              }).then(() =>
+                logAdminAction(
+                  `Auto-published scheduled event: ${ev.title}`,
+                  `${ev.title} (${ev.id})`,
+                ),
+              );
             }
           }
         }
@@ -342,13 +341,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // 3. Super Admin directory & privileged platform settings
+  // 3. Super Admin directory, audit logs & privileged governance (Super Admin ONLY)
   useEffect(() => {
     if (!isSuperAdmin) {
       setAdmins([]);
       setAdminsLoading(false);
+      setAuditLogs([]);
+      setAuditLogsLoading(false);
     } else {
       setAdminsLoading(true);
+      setAuditLogsLoading(true);
+
       const adminsQuery = query(collection(db, 'admins'), orderBy('createdAt', 'desc'));
       const unsubAdmins = onSnapshot(
         adminsQuery,
@@ -371,15 +374,44 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         },
         () => setAdminsLoading(false),
       );
-      return () => unsubAdmins();
+
+      const unsubLogs = onSnapshot(
+        query(collection(db, 'admin_logs'), orderBy('timestamp', 'desc'), limit(150)),
+        (snapshot) => {
+          setAuditLogs(
+            snapshot.docs.map((docSnap) => {
+              const data = docSnap.data();
+              return {
+                id: docSnap.id,
+                timestamp: formatFirestoreTimestamp(data.timestamp),
+                adminId: String(data.adminId ?? 'SYSTEM'),
+                adminName:
+                  typeof data.adminName === 'string' && data.adminName ? data.adminName : undefined,
+                actorUid: typeof data.actorUid === 'string' ? data.actorUid : undefined,
+                event: String(data.event ?? ''),
+                targetRecord:
+                  typeof data.targetRecord === 'string' && data.targetRecord
+                    ? data.targetRecord
+                    : undefined,
+                targetIp: String(data.targetIp ?? 'unknown'),
+              };
+            }),
+          );
+          setAuditLogsLoading(false);
+        },
+        () => setAuditLogsLoading(false),
+      );
+
+      return () => {
+        unsubAdmins();
+        unsubLogs();
+      };
     }
   }, [isSuperAdmin]);
 
-  // 4. Admin & Super Admin operational collections (logs, students, submissions, issues, messages, settings)
+  // 4. Admin & Super Admin operational collections (students, submissions, issues, messages, settings)
   useEffect(() => {
     if (!hasPrivilegedSession) {
-      setAuditLogs([]);
-      setAuditLogsLoading(false);
       setStudentsDirectory([]);
       setStudentsLoading(false);
       setSubmissions([]);
@@ -391,7 +423,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    setAuditLogsLoading(true);
     setStudentsLoading(true);
     setSubmissionsLoading(true);
     setIssuesLoading(true);
@@ -406,27 +437,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         }
       },
       () => undefined,
-    );
-
-    const unsubLogs = onSnapshot(
-      query(collection(db, 'admin_logs'), orderBy('timestamp', 'desc'), limit(100)),
-      (snapshot) => {
-        setAuditLogs(
-          snapshot.docs.map((docSnap) => {
-            const data = docSnap.data();
-            return {
-              id: docSnap.id,
-              timestamp: formatFirestoreTimestamp(data.timestamp),
-              adminId: String(data.adminId ?? 'SYSTEM'),
-              actorUid: typeof data.actorUid === 'string' ? data.actorUid : undefined,
-              event: String(data.event ?? ''),
-              targetIp: String(data.targetIp ?? 'unknown'),
-            };
-          }),
-        );
-        setAuditLogsLoading(false);
-      },
-      () => setAuditLogsLoading(false),
     );
 
     const unsubStudents = onSnapshot(
@@ -500,7 +510,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       unsubSettings();
-      unsubLogs();
       unsubStudents();
       unsubSubs();
       unsubIssues();
@@ -611,6 +620,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
     await logAdminAction(
       `${eventInput.publishState === 'Published' ? 'Published' : eventInput.publishState === 'Scheduled' ? 'Scheduled' : 'Saved Draft'} Event: ${eventInput.title}`,
+      `${eventInput.title} (${ref.id})`,
     );
     showToast(`Event "${eventInput.title}" ${eventInput.publishState.toLowerCase()}`, 'success');
     return createdEvent;
@@ -673,7 +683,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       void cleanupUnusedMedia(previous.posterPublicId);
     }
 
-    await logAdminAction(`Updated Event ${cleanPatch.title ? `"${cleanPatch.title}"` : id}`);
+    await logAdminAction(
+      `Updated Event ${cleanPatch.title ? `"${cleanPatch.title}"` : id}`,
+      `${cleanPatch.title ?? previous?.title ?? id} (${id})`,
+    );
     showToast('Event updated', 'success');
   };
 
@@ -687,7 +700,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (featuredConfig.featuredEventOrder.includes(id)) {
       await syncFeaturedOrderDoc(featuredConfig.featuredEventOrder.filter((fid) => fid !== id));
     }
-    await logAdminAction(`Cancelled Event: ${target?.title ?? id}`);
+    await logAdminAction(
+      `Cancelled Event: ${target?.title ?? id}`,
+      `${target?.title ?? id} (${id})`,
+    );
     showToast('Event marked Cancelled');
   };
 
@@ -700,7 +716,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (target?.posterPublicId) {
       void cleanupUnusedMedia(target.posterPublicId);
     }
-    await logAdminAction(`Deleted Event: ${target?.title ?? id}`);
+    await logAdminAction(
+      `Deleted Event: ${target?.title ?? id}`,
+      `${target?.title ?? id} (${id})`,
+    );
     showToast('Event deleted');
   };
 
@@ -749,6 +768,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
     await logAdminAction(
       `${featured ? 'Featured' : 'Removed from Featured'}: ${target?.title ?? id}`,
+      `${target?.title ?? id} (${id})`,
     );
     showToast(
       featured
@@ -761,14 +781,20 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const reorderFeaturedEvents = async (orderedIds: string[]) => {
     const cleanOrder = normalizeFeaturedOrderIds(rawEvents, orderedIds);
     await syncFeaturedOrderDoc(cleanOrder);
-    await logAdminAction(`Reordered Featured Events carousel (${cleanOrder.length} active)`);
+    await logAdminAction(
+      `Reordered Featured Events carousel (${cleanOrder.length} active)`,
+      'Featured Carousel Order',
+    );
     showToast('Featured Events display order saved', 'success');
   };
 
   const updateFeaturedAutoplayInterval = async (seconds: number) => {
     const clean = clampAutoplaySeconds(seconds);
     await syncFeaturedOrderDoc(featuredConfig.featuredEventOrder, clean);
-    await logAdminAction(`Updated Featured Carousel autoplay interval -> ${clean}s`);
+    await logAdminAction(
+      `Updated Featured Carousel autoplay interval -> ${clean}s`,
+      'Featured Carousel Settings',
+    );
     showToast(`Autoplay interval set to ${clean}s`, 'success');
   };
 
@@ -788,7 +814,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         updatedAt: serverTimestamp(),
       }),
     );
-    await logAdminAction(`Updated OD Status -> ${odStatus} (${target?.title ?? id})`);
+    await logAdminAction(
+      `Updated OD Status -> ${odStatus} (${target?.title ?? id})`,
+      `${target?.title ?? id} (${id})`,
+    );
     showToast('OD status updated', 'success');
   };
 
@@ -853,12 +882,18 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         rules: ['Carry VIT-AP Student ID card.'],
         registrationUrl: '#register',
       });
-      await logAdminAction(`Approved submission: ${target.title}`);
+      await logAdminAction(
+        `Approved submission: ${target.title}`,
+        `${target.title} (${id})`,
+      );
     } else {
       if (target?.posterPublicId) {
         void cleanupUnusedMedia(target.posterPublicId);
       }
-      await logAdminAction(`Rejected submission: ${target?.title ?? id}`);
+      await logAdminAction(
+        `Rejected submission: ${target?.title ?? id}`,
+        `${target?.title ?? id} (${id})`,
+      );
       showToast('Submission rejected');
     }
   };
@@ -883,7 +918,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const updateIssueStatus = async (id: string, status: ReportedIssue['status']) => {
     await updateDoc(doc(db, 'reported_issues', id), { status });
-    await logAdminAction(`Updated Issue ${id} -> ${status}`);
+    await logAdminAction(`Updated Issue ${id} -> ${status}`, `Issue (${id})`);
     showToast(`Issue marked ${status}`, 'success');
   };
 
@@ -917,6 +952,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     });
     await logAdminAction(
       `${!target.enabled ? 'Enabled' : 'Disabled'} category: ${target.name}`,
+      `${target.name} (${id})`,
     );
     showToast('Category visibility updated');
   };
@@ -932,7 +968,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    await logAdminAction(`Added category: ${name.trim()}`);
+    await logAdminAction(`Added category: ${name.trim()}`, `${name.trim()} (${ref.id})`);
     showToast(`Added category "${name.trim()}"`, 'success');
   };
 
@@ -961,7 +997,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     );
 
     setPlatformSettings(merged);
-    await logAdminAction(`Updated platform settings (${Object.keys(patch).join(', ')})`);
+    await logAdminAction(
+      `Updated platform settings (${Object.keys(patch).join(', ')})`,
+      `Settings: ${Object.keys(patch).join(', ')}`,
+    );
     showToast('Platform settings saved', 'success');
   };
 

@@ -169,13 +169,13 @@ service cloud.firestore {
     //   - lastLogin: timestamp or string (required, 1..60)
     //   - createdAt / updatedAt: timestamp or string (optional, 1..60)
     //
-    // Collection: admin_logs (strictly append-only)
+    // Collection: admin_logs (Admin SDK writes only; Super Admin read only)
     // Document ID: logId
     // Fields:
     //   - id: string (optional, 1..128)
     //   - timestamp: timestamp or string (required, 1..60)
     //   - adminId: string (required, 1..128)
-    //   - actorUid: string (optional, must match auth.uid on create)
+    //   - actorUid: string (optional, server-recorded actor UID)
     //   - event: string (required, 1..500)
     //   - targetIp: string (required, 1..100)
     //
@@ -531,17 +531,8 @@ service cloud.firestore {
              (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt));
     }
 
-    function isValidAdminAuditLog(d) {
-      let k = d.keys();
-      return k.hasAll(['timestamp', 'adminId', 'event', 'targetIp']) &&
-             k.hasOnly(['id', 'timestamp', 'adminId', 'actorUid', 'event', 'targetIp']) &&
-             (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
-             isValidTsOrStr(d.timestamp) &&
-             (d.adminId is string && d.adminId != '' && d.adminId.size() <= 128) &&
-             (!('actorUid' in d) || (d.actorUid is string && d.actorUid != '' && d.actorUid.size() <= 128)) &&
-             (d.event is string && d.event != '' && d.event.size() <= 500) &&
-             (d.targetIp is string && d.targetIp != '' && d.targetIp.size() <= 100);
-    }
+    // Note: admin_logs writes are disabled for all clients (server-side Admin SDK only),
+    // so no client write validator for admin_logs is needed here.
 
     function isValidPlatformSettings(d) {
       let k = d.keys();
@@ -720,15 +711,10 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
-    // Audit logs (strictly append-only; admin & super_admin read/create; no update/delete)
+    // Audit logs (Super Admin read-only; all client writes denied — recorded exclusively via Admin SDK)
     match /admin_logs/{logId} {
-      allow read: if isAdmin();
-      allow create: if isAdmin() &&
-                       (!('id' in request.resource.data) || request.resource.data.id == logId) &&
-                       (!('actorUid' in request.resource.data) ||
-                        request.resource.data.actorUid == request.auth.uid) &&
-                       isValidAdminAuditLog(request.resource.data);
-      allow update, delete: if false;
+      allow read: if isSuperAdmin();
+      allow create, update, delete: if false;
     }
 
     // Platform settings (admin read/write; separated public docs readable; no delete)

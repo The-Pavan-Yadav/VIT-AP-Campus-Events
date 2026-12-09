@@ -112,7 +112,6 @@ export function AdminLayout({
         { to: '/admin/announcements', icon: 'campaign', label: 'Announcements' },
         { to: '/admin/legal', icon: 'gavel', label: 'Legal Pages' },
         { to: '/admin/settings', icon: 'settings', label: 'Settings' },
-        { to: '/admin/logs', icon: 'receipt_long', label: 'Activity Logs' },
       ],
     },
   ];

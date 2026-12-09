@@ -14,7 +14,6 @@ export function AdminDashboardPage() {
     issues,
     messages,
     studentsDirectory,
-    auditLogs,
   } = useAppState();
 
   const metrics = useMemo(() => {
@@ -388,9 +387,9 @@ export function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Upcoming Timeline & Recent Admin Activity */}
+        {/* Upcoming Event Timeline */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
-          <div className="lg:col-span-7 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+          <div className="lg:col-span-12 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
             <div className="flex items-center justify-between pb-gutter-xs border-b border-light-outline-variant dark:border-dark-outline-variant">
               <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
                 Upcoming Event Timeline
@@ -424,37 +423,6 @@ export function AdminDashboardPage() {
                   </div>
                   <OdBadge status={ev.odStatus} compact />
                 </Link>
-              ))}
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
-            <div className="flex items-center justify-between pb-gutter-xs border-b border-light-outline-variant dark:border-dark-outline-variant">
-              <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-                Recent Admin Activity
-              </h2>
-              <Link
-                to="/admin/logs"
-                className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
-              >
-                Audit log
-              </Link>
-            </div>
-            <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-              {auditLogs.slice(0, 4).map((log) => (
-                <div
-                  key={log.id}
-                  className="py-gutter-sm flex items-start justify-between gap-gutter-sm"
-                >
-                  <div className="min-w-0">
-                    <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
-                      {log.event}
-                    </p>
-                    <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {log.adminId} · {log.timestamp}
-                    </p>
-                  </div>
-                </div>
               ))}
             </div>
           </div>

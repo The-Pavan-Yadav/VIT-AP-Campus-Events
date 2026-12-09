@@ -8,7 +8,8 @@ import { SuperAdminLayout } from '../../components/layouts/SuperAdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { useSuperAdminAuth } from '../../context/SuperAdminAuthContext';
 import { superAdminApi } from '../../lib/superAdminApi';
-import { AdminAccount } from '../../types';
+import { formatFirestoreTimestamp } from '../../lib/firestoreData';
+import { AdminAccount, AdminAuditLog } from '../../types';
 
 export function SuperAdminPortalPage() {
   const {
@@ -28,6 +29,63 @@ export function SuperAdminPortalPage() {
   const [deleteTarget, setDeleteTarget] = useState<AdminAccount | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [busyUid, setBusyUid] = useState<string | null>(null);
+  const [logSearch, setLogSearch] = useState('');
+  const [apiLogs, setApiLogs] = useState<AdminAuditLog[] | null>(null);
+  const [refreshingLogs, setRefreshingLogs] = useState(false);
+
+  const adminNameById = new Map<string, string>();
+  const adminNameByUid = new Map<string, string>();
+  for (const adm of admins) {
+    if (adm.name) {
+      adminNameById.set(adm.id, adm.name);
+      if (adm.uid) adminNameByUid.set(adm.uid, adm.name);
+    }
+  }
+
+  const displayedLogs = (apiLogs ?? auditLogs)
+    .map((log) => {
+      const resolvedName =
+        log.adminName ||
+        (log.adminId === 'SUPER-ADMIN'
+          ? 'Super Admin'
+          : log.adminId === 'SYSTEM-SCHEDULER'
+            ? 'IST Scheduler'
+            : (log.actorUid ? adminNameByUid.get(log.actorUid) : undefined) ||
+              adminNameById.get(log.adminId) ||
+              log.adminId);
+      return {
+        ...log,
+        adminName: resolvedName,
+        targetRecord: log.targetRecord || '—',
+      };
+    })
+    .filter((log) => {
+      const q = logSearch.trim().toLowerCase();
+      if (!q) return true;
+      return `${log.adminName} ${log.adminId} ${log.event} ${log.targetRecord} ${log.targetIp} ${log.timestamp}`
+        .toLowerCase()
+        .includes(q);
+    });
+
+  const handleRefreshAuditLogs = async () => {
+    if (refreshingLogs) return;
+    setRefreshingLogs(true);
+    try {
+      const idToken = await getVerifiedIdToken(false);
+      const res = await superAdminApi.listAuditLogs(idToken, 150);
+      setApiLogs(
+        res.logs.map((l) => ({
+          ...l,
+          timestamp: formatFirestoreTimestamp(l.timestamp),
+        })),
+      );
+      showToast('Audit history refreshed from server', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to refresh audit logs', 'error');
+    } finally {
+      setRefreshingLogs(false);
+    }
+  };
 
   const activeCount = admins.filter((a) => a.status === 'Active').length;
   const suspendedCount = admins.filter((a) => a.status === 'Suspended').length;
@@ -343,53 +401,94 @@ export function SuperAdminPortalPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
           {/* Login History & Activity Logs */}
           <section className="lg:col-span-7 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
-            <div className="p-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
-              <h2 className="font-title text-title-lg">
-                Administrator Login History &amp; Activity Logs
-              </h2>
+            <div className="p-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="font-title text-title-lg">
+                  Administrator Login History &amp; Activity Logs
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Immutable backend audit trail visible exclusively to Super Admin.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="search"
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
+                  placeholder="Filter admin, action, record..."
+                  className="px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background text-body-sm w-44 sm:w-52"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshAuditLogs()}
+                  disabled={refreshingLogs}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline font-label text-label-sm disabled:opacity-50"
+                >
+                  <span
+                    className={`material-symbols-outlined text-[15px] ${
+                      refreshingLogs ? 'animate-spin' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    refresh
+                  </span>
+                  <span>Refresh</span>
+                </button>
+              </div>
             </div>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
               <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <thead className="sticky top-0 z-10">
+                  <tr className="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     <th className="px-gutter-md py-gutter-sm">Timestamp</th>
-                    <th className="px-gutter-md py-gutter-sm">Admin ID</th>
-                    <th className="px-gutter-md py-gutter-sm">Event</th>
-                    <th className="px-gutter-md py-gutter-sm">Target / IP</th>
+                    <th className="px-gutter-md py-gutter-sm">Administrator</th>
+                    <th className="px-gutter-md py-gutter-sm">Action</th>
+                    <th className="px-gutter-md py-gutter-sm">Affected Record</th>
+                    <th className="px-gutter-md py-gutter-sm">IP</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-                  {auditLogsLoading && auditLogs.length === 0 ? (
+                  {auditLogsLoading && displayedLogs.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={4}
+                        colSpan={5}
                         className="px-gutter-md py-gutter-lg text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
                       >
-                        Loading audit logs from Firestore...
+                        Loading audit logs...
                       </td>
                     </tr>
-                  ) : auditLogs.length === 0 ? (
+                  ) : displayedLogs.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={4}
+                        colSpan={5}
                         className="px-gutter-md py-gutter-lg text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
                       >
-                        No administrative actions recorded yet.
+                        No matching administrative actions recorded.
                       </td>
                     </tr>
                   ) : (
-                    auditLogs.map((log) => (
+                    displayedLogs.map((log) => (
                       <tr key={log.id}>
-                        <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm whitespace-nowrap">
+                        <td className="px-gutter-md py-gutter-sm font-mono text-[11px] whitespace-nowrap">
                           {log.timestamp}
                         </td>
-                        <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-primary dark:text-dark-primary">
-                          {log.adminId}
+                        <td className="px-gutter-md py-gutter-sm">
+                          <div className="flex flex-col min-w-0">
+                            <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                              {log.adminName}
+                            </span>
+                            <span className="font-mono text-[10px] text-light-primary dark:text-dark-primary">
+                              {log.adminId}
+                            </span>
+                          </div>
                         </td>
                         <td className="px-gutter-md py-gutter-sm font-body text-body-sm">
                           {log.event}
                         </td>
-                        <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        <td className="px-gutter-md py-gutter-sm font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-[180px] truncate" title={log.targetRecord}>
+                          {log.targetRecord}
+                        </td>
+                        <td className="px-gutter-md py-gutter-sm font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
                           {log.targetIp}
                         </td>
                       </tr>

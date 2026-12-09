@@ -157,8 +157,10 @@ export interface AdminAuditLog {
   id: string;
   timestamp: string;
   adminId: string;
+  adminName?: string;
   actorUid?: string;
   event: string;
+  targetRecord?: string;
   targetIp: string;
 }
 

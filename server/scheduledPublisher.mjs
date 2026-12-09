@@ -105,7 +105,9 @@ export async function promoteDueScheduledEvents(adminDb, now = new Date()) {
     batch.set(logRef, {
       timestamp: now.toISOString(),
       adminId: 'SYSTEM-SCHEDULER',
+      adminName: 'IST Scheduler',
       event: `Auto-published scheduled event "${data.title || docSnap.id}" (IST)`,
+      targetRecord: `${data.title || docSnap.id} (${docSnap.id})`,
       targetIp: 'scheduler',
     });
   }
