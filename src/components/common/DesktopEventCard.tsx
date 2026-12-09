@@ -18,12 +18,12 @@ export function DesktopEventCard({ event }: DesktopEventCardProps) {
       <div className="flex flex-col">
         <Link
           to={`/events/${event.id}`}
-          className="relative aspect-[16/10] bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant block group"
+          className="relative aspect-[2/3] bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center group"
         >
           <EventPosterImage
             src={event.posterUrl}
             alt={event.title}
-            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-surface-enter"
+            className="w-full h-full object-contain group-hover:scale-[1.01] transition-transform duration-surface-enter"
           />
           <div className="absolute top-2.5 right-2.5">
             <OdBadge status={event.odStatus} compact overlay />

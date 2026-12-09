@@ -34,11 +34,11 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
         to={`/events/${event.id}`}
         className="block group focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none rounded-xl"
       >
-        <div className="relative aspect-video rounded-xl overflow-hidden bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+        <div className="relative aspect-[2/3] max-h-[460px] w-full rounded-xl overflow-hidden bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-center">
           <EventPosterImage
             src={event.posterUrl}
             alt={event.title}
-            className="w-full h-full object-cover group-active:scale-[0.99] transition-transform duration-state-change"
+            className="w-full h-full object-contain group-active:scale-[0.99] transition-transform duration-state-change"
           />
           <div className="absolute top-2.5 right-2.5">
             <OdBadge status={event.odStatus} compact overlay />

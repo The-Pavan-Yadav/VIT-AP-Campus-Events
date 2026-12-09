@@ -498,16 +498,16 @@ export function HomePage() {
               <div className="grid grid-cols-1 lg:grid-cols-12 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
                 <Link
                   to={`/events/${spotlight.id}`}
-                  className="lg:col-span-7 relative aspect-[16/10] lg:aspect-auto bg-light-surface-container dark:bg-dark-surface-container border-b lg:border-b-0 lg:border-r border-light-outline-variant dark:border-dark-outline-variant overflow-hidden"
+                  className="lg:col-span-5 relative aspect-[2/3] max-h-[540px] w-full flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container border-b lg:border-b-0 lg:border-r border-light-outline-variant dark:border-dark-outline-variant overflow-hidden"
                 >
                   <EventPosterImage
                     src={spotlight.posterUrl}
                     alt={spotlight.title}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 </Link>
 
-                <div className="lg:col-span-5 p-gutter-lg flex flex-col justify-between gap-gutter-lg">
+                <div className="lg:col-span-7 p-gutter-lg flex flex-col justify-between gap-gutter-lg">
                   <div className="flex flex-col gap-gutter-md">
                     <div className="flex flex-wrap items-center gap-gutter-sm">
                       <span className="font-label text-label-md text-light-primary dark:text-dark-primary">

@@ -13,6 +13,7 @@ import {
 } from '../server/cloudinaryService.mjs';
 import {
   buildCloudinaryTransformedUrl,
+  getOriginalCloudinaryUrl,
   getResponsivePosterProps,
 } from '../src/lib/cloudinaryUrl.ts';
 
@@ -176,6 +177,13 @@ test('cloudinaryUrl builds responsive f_auto,q_auto transformations and ignores 
   const resp = getResponsivePosterProps(raw);
   assert.match(resp.srcSet ?? '', /w_480.*480w/);
   assert.match(resp.srcSet ?? '', /w_1280.*1280w/);
+
+  const fullOrig = getOriginalCloudinaryUrl(raw);
+  assert.equal(
+    fullOrig,
+    'https://res.cloudinary.com/demo/image/upload/f_auto,q_auto:best/v17000/vitap-campus-events/posters/hack.webp',
+  );
+  assert.doesNotMatch(fullOrig, /c_fill|c_crop/);
 
   const external = 'https://example.com/poster.jpg';
   assert.equal(buildCloudinaryTransformedUrl(external, { width: 800 }), external);

@@ -470,7 +470,7 @@ export function CreateEventPage() {
               publicId={posterPublicId}
               altText={title || 'Event poster preview'}
               title="Drag & drop poster image or browse"
-              emptySubtitle="16:9 or 4:3 JPG, JPEG, PNG, or WebP"
+              emptySubtitle="2:3 portrait, landscape, or square JPG, JPEG, PNG, or WebP"
               onUploaded={(asset) => {
                 setPosterUrl(asset.url);
                 setPosterPublicId(asset.publicId);
@@ -918,12 +918,12 @@ export function CreateEventPage() {
               </button>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-12 gap-gutter-md border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container-low">
-              <div className="md:col-span-5 aspect-video bg-light-surface-container dark:bg-dark-surface-container relative">
+              <div className="md:col-span-5 aspect-[2/3] max-h-[420px] w-full bg-light-surface-container dark:bg-dark-surface-container relative flex items-center justify-center">
                 {posterUrl ? (
                   <EventPosterImage
                     src={posterUrl}
                     alt={title || 'Event poster'}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -977,11 +977,11 @@ export function CreateEventPage() {
         maxWidthClass="max-w-md"
       >
         <div className="border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
-          <div className="relative aspect-video bg-light-surface-container dark:bg-dark-surface-container">
+          <div className="relative aspect-[2/3] max-h-[440px] w-full bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-center">
             <EventPosterImage
               src={posterUrl}
               alt={title || 'Event preview'}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain"
             />
             <div className="absolute top-2.5 right-2.5">
               <OdBadge status={odStatus} compact overlay />

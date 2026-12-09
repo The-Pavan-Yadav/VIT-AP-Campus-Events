@@ -29,7 +29,7 @@ export function ImageUploadDropzone({
   publicId,
   altText = 'Uploaded image preview',
   title = 'Drag & drop image or browse',
-  emptySubtitle = '16:9 or 4:3 JPG, JPEG, PNG, or WebP',
+  emptySubtitle = '2:3 portrait, landscape, or square JPG, JPEG, PNG, or WebP',
   disabled = false,
   isPrivateAsset = false,
   onUploaded,
@@ -242,12 +242,12 @@ export function ImageUploadDropzone({
           )}
         </div>
 
-        <div className="md:col-span-5 aspect-video rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container relative">
+        <div className="md:col-span-5 aspect-[2/3] max-h-[320px] w-full mx-auto rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container relative flex items-center justify-center">
           {displayPreviewUrl ? (
             <EventPosterImage
               src={displayPreviewUrl}
               alt={altText}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain"
             />
           ) : isPrivateAsset && imageUrl ? (
             <div className="w-full h-full flex flex-col items-center justify-center gap-1 p-4 text-center text-light-primary dark:text-dark-primary">

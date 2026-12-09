@@ -4,6 +4,7 @@ import { EventPosterImage } from '../../components/common/EventPosterImage';
 import { LifecycleBadge } from '../../components/common/LifecycleBadge';
 import { Modal } from '../../components/common/Modal';
 import { OdBadge } from '../../components/common/OdBadge';
+import { PosterLightboxModal } from '../../components/common/PosterLightboxModal';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
 
@@ -21,6 +22,7 @@ export function EventDetailsPage() {
     showToast,
   } = useAppState();
   const [registerModalOpen, setRegisterModalOpen] = useState(false);
+  const [posterZoomOpen, setPosterZoomOpen] = useState(false);
 
   const event = [...events, ...pastEvents].find((e) => e.id === id);
   const eventId = event?.id ?? '';
@@ -121,13 +123,28 @@ export function EventDetailsPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
           {/* Left Column: Poster + Narrative + Schedule + OD Info */}
           <div className="lg:col-span-8 flex flex-col gap-gutter-lg">
-            <div className="relative aspect-[16/10] rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
+            <button
+              type="button"
+              onClick={() => event.posterUrl && setPosterZoomOpen(true)}
+              disabled={!event.posterUrl}
+              aria-label={event.posterUrl ? `View full-screen poster for ${event.title}` : event.title}
+              className="relative w-full aspect-[2/3] md:aspect-auto md:h-[540px] rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-center group disabled:cursor-default"
+            >
               <EventPosterImage
                 src={event.posterUrl}
                 alt={event.title}
-                className="w-full h-full object-cover"
+                sizes="(max-width: 768px) 100vw, 760px"
+                className="w-full h-full object-contain group-hover:scale-[1.01] transition-transform duration-surface-enter"
               />
-            </div>
+              {event.posterUrl && (
+                <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-black/70 text-white font-label text-[11px] inline-flex items-center gap-1 backdrop-blur-xs">
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    zoom_in
+                  </span>
+                  Tap to zoom
+                </span>
+              )}
+            </button>
 
             <div className="flex flex-col gap-gutter-sm">
               <div className="flex flex-wrap items-center gap-gutter-sm">
@@ -505,6 +522,13 @@ export function EventDetailsPage() {
           </div>
         </div>
       </Modal>
+
+      <PosterLightboxModal
+        open={posterZoomOpen}
+        src={event.posterUrl}
+        alt={event.title}
+        onClose={() => setPosterZoomOpen(false)}
+      />
     </PublicLayout>
   );
 }

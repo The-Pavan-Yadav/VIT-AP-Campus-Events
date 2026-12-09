@@ -290,7 +290,7 @@ export function SubmitEventPage() {
                 publicId={posterPublicId}
                 altText={title || 'Submission poster preview'}
                 title="Drag & drop event poster or browse"
-                emptySubtitle="16:9 or 4:3 JPG, JPEG, PNG, or WebP"
+                emptySubtitle="2:3 portrait, landscape, or square JPG, JPEG, PNG, or WebP"
                 disabled={submitting}
                 onUploaded={(asset) => {
                   setPosterUrl(asset.url);

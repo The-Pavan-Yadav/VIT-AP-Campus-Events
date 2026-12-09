@@ -13,7 +13,7 @@ export function isCloudinaryPublicUploadUrl(url: string): boolean {
 
 /**
  * Injects Cloudinary automatic format (`f_auto`), adaptive quality (`q_auto:good`),
- * and responsive width limiting (`c_limit,w_<px>`) while leaving external or local URLs intact.
+ * and non-cropping width limiting (`c_limit,w_<px>`) while leaving external or local URLs intact.
  */
 export function buildCloudinaryTransformedUrl(
   url: string,
@@ -37,6 +37,13 @@ export function buildCloudinaryTransformedUrl(
     parts.push('c_limit', `w_${Math.round(options.width)}`);
   }
   return `${prefix}${parts.join(',')}/${suffix}`;
+}
+
+/**
+ * Returns full-resolution uncropped Cloudinary URL (`f_auto,q_auto:good`) for zoom inspection.
+ */
+export function getOriginalCloudinaryUrl(url: string): string {
+  return buildCloudinaryTransformedUrl(url, { quality: 'auto:best' });
 }
 
 /**
