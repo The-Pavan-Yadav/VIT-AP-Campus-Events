@@ -1,6 +1,6 @@
 import { FirebaseApp, FirebaseOptions, getApp, getApps, initializeApp } from 'firebase/app';
 import { Analytics, getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/analytics';
-import { Auth, getAuth } from 'firebase/auth';
+import { Auth, browserLocalPersistence, getAuth, setPersistence } from 'firebase/auth';
 import { Firestore, doc, getDoc, getFirestore } from 'firebase/firestore';
 
 /**
@@ -38,6 +38,11 @@ validateFirebaseConfig(firebaseConfig);
 export const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth: Auth = getAuth(app);
 export const db: Firestore = getFirestore(app);
+
+export const authPersistenceReady: Promise<void> =
+  typeof window !== 'undefined'
+    ? setPersistence(auth, browserLocalPersistence).catch(() => undefined)
+    : Promise.resolve();
 
 let analyticsPromise: Promise<Analytics | null> | null = null;
 

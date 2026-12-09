@@ -11,6 +11,12 @@ import {
   normalizeRegNo,
   USER_ROLES,
 } from '../src/lib/authRoles.ts';
+import {
+  evaluateAdminProfileSnapshot,
+  isPermanentAuthError,
+  isTransientFirestoreError,
+  shouldRefreshIdToken,
+} from '../src/lib/authSession.ts';
 
 test('isAuthorizedSuperAdmin allows strictly UIrYD9I1iVdDxjgzsP04vUi8i1M2 with super_admin claim', () => {
   assert.equal(
@@ -85,4 +91,39 @@ test('student email and regNo validators enforce @vitapstudent.ac.in and clean f
   assert.equal(normalizeRegNo(' 24bce0001 '), '24BCE0001');
   assert.equal(isValidRegNo('24bce0001'), true);
   assert.equal(isValidRegNo('bad!'), false);
+});
+
+test('isPermanentAuthError separates revoked/disabled errors from network errors', () => {
+  assert.equal(isPermanentAuthError({ code: 'auth/user-disabled' }), true);
+  assert.equal(isPermanentAuthError({ code: 'auth/user-token-expired' }), true);
+  assert.equal(isPermanentAuthError({ code: 'auth/invalid-user-token' }), true);
+  assert.equal(isPermanentAuthError({ code: 'auth/network-request-failed' }), false);
+  assert.equal(isPermanentAuthError({ code: 'auth/too-many-requests' }), false);
+  assert.equal(isPermanentAuthError(new Error('offline')), false);
+});
+
+test('isTransientFirestoreError treats unavailable and resource-exhausted as transient', () => {
+  assert.equal(isTransientFirestoreError({ code: 'unavailable' }), true);
+  assert.equal(isTransientFirestoreError({ code: 'resource-exhausted' }), true);
+  assert.equal(isTransientFirestoreError({ code: 'deadline-exceeded' }), true);
+  assert.equal(isTransientFirestoreError({ code: 'permission-denied' }), false);
+  assert.equal(isTransientFirestoreError({ code: 'unauthenticated' }), false);
+});
+
+test('shouldRefreshIdToken triggers refresh only when token is near or past expiry', () => {
+  const now = Date.UTC(2026, 11, 10, 12, 0, 0);
+  const validLong = new Date(now + 45 * 60 * 1000).toUTCString();
+  const nearExpiry = new Date(now + 4 * 60 * 1000).toUTCString();
+  const expired = new Date(now - 60 * 1000).toUTCString();
+  assert.equal(shouldRefreshIdToken({ expirationTime: validLong }, now), false);
+  assert.equal(shouldRefreshIdToken({ expirationTime: nearExpiry }, now), true);
+  assert.equal(shouldRefreshIdToken({ expirationTime: expired }, now), true);
+  assert.equal(shouldRefreshIdToken(null, now), true);
+});
+
+test('evaluateAdminProfileSnapshot ignores offline cache misses and revokes only confirmed inactive/deleted', () => {
+  assert.deepEqual(evaluateAdminProfileSnapshot(true, false, 'Active'), { revoked: false });
+  assert.deepEqual(evaluateAdminProfileSnapshot(false, true, undefined), { revoked: false });
+  assert.equal(evaluateAdminProfileSnapshot(false, false, undefined).revoked, true);
+  assert.equal(evaluateAdminProfileSnapshot(true, false, 'Suspended').revoked, true);
 });

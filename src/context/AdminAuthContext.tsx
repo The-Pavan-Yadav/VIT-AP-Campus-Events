@@ -1,15 +1,21 @@
 import {
   browserLocalPersistence,
-  onAuthStateChanged,
+  onIdTokenChanged,
   setPersistence,
   signInWithEmailAndPassword,
   signOut,
   User,
 } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { isAuthorizedAdmin, isAuthorizedSuperAdmin } from '../lib/authRoles';
-import { auth, db } from '../lib/firebase';
+import {
+  evaluateAdminProfileSnapshot,
+  isPermanentAuthError,
+  isTransientFirestoreError,
+  shouldRefreshIdToken,
+} from '../lib/authSession';
+import { auth, authPersistenceReady, db } from '../lib/firebase';
 import { adminSessionApi } from '../lib/superAdminApi';
 import { AdminAccount } from '../types';
 
@@ -78,19 +84,38 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   const [adminProfile, setAdminProfile] = useState<ActiveAdminProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const adminProfileRef = useRef<ActiveAdminProfile | null>(null);
+  adminProfileRef.current = adminProfile;
 
   useEffect(() => {
     let active = true;
     let unsubscribeProfile: (() => void) | null = null;
+    let watchedUid: string | null = null;
 
-    const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
+    const clearProfileListener = () => {
       if (unsubscribeProfile) {
         unsubscribeProfile();
         unsubscribeProfile = null;
       }
+      watchedUid = null;
+    };
+
+    const revokeSession = async (message: string) => {
+      clearProfileListener();
+      if (!active) return;
+      setAuthError(message);
+      setUser(null);
+      setIsAdmin(false);
+      setAdminProfile(null);
+      setLoading(false);
+      await signOut(auth).catch(() => undefined);
+    };
+
+    const unsubscribeAuth = onIdTokenChanged(auth, async (firebaseUser) => {
       if (!active) return;
 
       if (!firebaseUser) {
+        clearProfileListener();
         setUser(null);
         setIsAdmin(false);
         setAdminProfile(null);
@@ -99,7 +124,18 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        const tokenResult = await firebaseUser.getIdTokenResult(false);
+        await authPersistenceReady;
+        let tokenResult = await firebaseUser.getIdTokenResult(false);
+        if (shouldRefreshIdToken(tokenResult)) {
+          try {
+            tokenResult = await firebaseUser.getIdTokenResult(true);
+          } catch (refreshErr) {
+            if (isPermanentAuthError(refreshErr)) {
+              throw refreshErr;
+            }
+            // Keep cached tokenResult when offline/transient network failure occurs.
+          }
+        }
         if (!active) return;
 
         const claims = tokenResult.claims as Record<string, unknown>;
@@ -107,6 +143,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         const authorized = isAuthorizedAdmin(firebaseUser.uid, claims);
 
         if (!authorized) {
+          clearProfileListener();
           setUser(firebaseUser);
           setIsAdmin(false);
           setAdminProfile(null);
@@ -115,6 +152,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (isSuper) {
+          clearProfileListener();
           const displayName = firebaseUser.displayName || 'Super Admin';
           setUser(firebaseUser);
           setIsAdmin(true);
@@ -133,58 +171,162 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        // Real-time watch ensures suspension or deletion immediately revokes client access.
+        // Keep existing authenticated user active during token refreshes for the same UID.
+        setUser(firebaseUser);
+        setIsAdmin(true);
+
+        if (watchedUid === firebaseUser.uid && unsubscribeProfile) {
+          setLoading(false);
+          return;
+        }
+
+        clearProfileListener();
+        watchedUid = firebaseUser.uid;
+
+        // Real-time watch ensures confirmed suspension or deletion revokes access
+        // without terminating sessions on transient Firestore errors or cache misses.
         unsubscribeProfile = onSnapshot(
           doc(db, 'admins', firebaseUser.uid),
           async (snap) => {
             if (!active) return;
-            const data = snap.exists() ? (snap.data() as Partial<AdminAccount>) : null;
-            if (!data || data.status !== 'Active') {
-              setAuthError('Your administrator account is suspended or no longer active.');
-              setUser(null);
-              setIsAdmin(false);
-              setAdminProfile(null);
+            const data = snap.exists() ? (snap.data() as Partial<AdminAccount>) : undefined;
+            const verdict = evaluateAdminProfileSnapshot(
+              snap.exists(),
+              snap.metadata.fromCache,
+              data?.status,
+            );
+            if (verdict.revoked) {
+              await revokeSession(
+                verdict.reason ?? 'Your administrator account is suspended or no longer active.',
+              );
+              return;
+            }
+            if (!snap.exists()) {
+              // Stale cache miss while offline/syncing: keep session alive and await server snapshot.
+              if (!adminProfileRef.current) {
+                const fallbackName = firebaseUser.displayName || 'Campus Administrator';
+                setAdminProfile({
+                  uid: firebaseUser.uid,
+                  id: firebaseUser.uid,
+                  name: fallbackName,
+                  email: firebaseUser.email || '',
+                  role: 'Events Moderator',
+                  department: 'Campus Events',
+                  status: 'Active',
+                  initials: computeInitials(fallbackName, 'AD'),
+                  isSuperAdmin: false,
+                });
+              }
               setLoading(false);
-              await signOut(auth).catch(() => undefined);
               return;
             }
 
-            const name = data.name || firebaseUser.displayName || 'Campus Administrator';
+            const name = data?.name || firebaseUser.displayName || 'Campus Administrator';
             setUser(firebaseUser);
             setIsAdmin(true);
             setAdminProfile({
               uid: firebaseUser.uid,
-              id: data.id || firebaseUser.uid,
+              id: data?.id || firebaseUser.uid,
               name,
-              email: data.email || firebaseUser.email || '',
-              role: data.role || 'Events Moderator',
-              department: data.department || 'Campus Events',
-              status: data.status,
+              email: data?.email || firebaseUser.email || '',
+              role: data?.role || 'Events Moderator',
+              department: data?.department || 'Campus Events',
+              status: 'Active',
               initials: computeInitials(name, 'AD'),
               isSuperAdmin: false,
             });
             setLoading(false);
           },
-          () => {
+          async (firestoreErr) => {
             if (!active) return;
-            setUser(null);
-            setIsAdmin(false);
-            setAdminProfile(null);
+            if (!isTransientFirestoreError(firestoreErr)) {
+              try {
+                const freshToken = await firebaseUser.getIdTokenResult(true);
+                if (!active) return;
+                if (
+                  !isAuthorizedAdmin(
+                    firebaseUser.uid,
+                    freshToken.claims as Record<string, unknown>,
+                  )
+                ) {
+                  await revokeSession('Your administrator access has been revoked.');
+                  return;
+                }
+              } catch (tokenErr) {
+                if (isPermanentAuthError(tokenErr)) {
+                  await revokeSession('Your administrator session expired or was revoked.');
+                  return;
+                }
+              }
+            }
+
+            // Preserve verified Firebase Auth session on transient Firestore errors (e.g. unavailable/quota).
+            if (!adminProfileRef.current) {
+              const fallbackName = firebaseUser.displayName || 'Campus Administrator';
+              setAdminProfile({
+                uid: firebaseUser.uid,
+                id: firebaseUser.uid,
+                name: fallbackName,
+                email: firebaseUser.email || '',
+                role: 'Events Moderator',
+                department: 'Campus Events',
+                status: 'Active',
+                initials: computeInitials(fallbackName, 'AD'),
+                isSuperAdmin: false,
+              });
+            }
+            setUser(firebaseUser);
+            setIsAdmin(true);
             setLoading(false);
           },
         );
-      } catch {
+      } catch (err) {
         if (!active) return;
-        setUser(null);
-        setIsAdmin(false);
-        setAdminProfile(null);
+        if (isPermanentAuthError(err)) {
+          await revokeSession('Your administrator session expired or was revoked. Sign in again.');
+          return;
+        }
+        // Transient network error reading token: preserve current session state and stop loading spinner.
         setLoading(false);
       }
     });
 
+    const refreshSessionIfNeeded = async () => {
+      const current = auth.currentUser;
+      if (!current || !active) return;
+      try {
+        const cached = await current.getIdTokenResult(false);
+        if (!shouldRefreshIdToken(cached)) return;
+        const fresh = await current.getIdTokenResult(true);
+        if (!active) return;
+        if (!isAuthorizedAdmin(current.uid, fresh.claims as Record<string, unknown>)) {
+          await revokeSession('Your administrator access is no longer authorized.');
+        }
+      } catch (err) {
+        if (isPermanentAuthError(err)) {
+          await revokeSession('Your administrator session expired or was revoked. Sign in again.');
+        }
+      }
+    };
+
+    const refreshTimer = window.setInterval(() => {
+      void refreshSessionIfNeeded();
+    }, 10 * 60 * 1000);
+
+    const handleVisibilityOrOnline = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshSessionIfNeeded();
+      }
+    };
+    window.addEventListener('online', handleVisibilityOrOnline);
+    document.addEventListener('visibilitychange', handleVisibilityOrOnline);
+
     return () => {
       active = false;
-      if (unsubscribeProfile) unsubscribeProfile();
+      window.clearInterval(refreshTimer);
+      window.removeEventListener('online', handleVisibilityOrOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
+      clearProfileListener();
       unsubscribeAuth();
     };
   }, []);
@@ -201,11 +343,10 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         msg.includes('403') ||
         msg.toLowerCase().includes('forbidden') ||
         msg.toLowerCase().includes('unauthorized');
-      if (isAuthRejection || !import.meta.env.DEV) {
+      if (isAuthRejection) {
         throw err;
       }
-      // In local Vite dev (`npm run dev` without companion `:8787`), Firebase Auth custom claims
-      // and Firestore `admins/{uid}.status === 'Active'` have already verified access.
+      // Transient backend/network/quota failures must not terminate an authenticated session.
     }
   };
 
@@ -213,6 +354,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
     setLoading(true);
     try {
+      await authPersistenceReady;
       await setPersistence(auth, browserLocalPersistence);
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       const tokenResult = await cred.user.getIdTokenResult(true);
@@ -251,32 +393,52 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         return true;
       }
 
-      const snap = await getDoc(doc(db, 'admins', cred.user.uid));
-      const data = snap.exists() ? (snap.data() as Partial<AdminAccount>) : null;
-      if (!data || data.status !== 'Active') {
-        await signOut(auth);
-        setUser(null);
-        setIsAdmin(false);
-        setAdminProfile(null);
-        setAuthError(
-          'Your administrator account is suspended or inactive. Contact the Super Admin.',
-        );
-        return false;
+      let data: Partial<AdminAccount> | null = null;
+      try {
+        const snap = await getDoc(doc(db, 'admins', cred.user.uid));
+        if (!snap.exists()) {
+          if (!snap.metadata.fromCache) {
+            await signOut(auth);
+            setUser(null);
+            setIsAdmin(false);
+            setAdminProfile(null);
+            setAuthError(
+              'Your administrator account is suspended or inactive. Contact the Super Admin.',
+            );
+            return false;
+          }
+        } else {
+          data = snap.data() as Partial<AdminAccount>;
+          if (data.status !== 'Active') {
+            await signOut(auth);
+            setUser(null);
+            setIsAdmin(false);
+            setAdminProfile(null);
+            setAuthError(
+              'Your administrator account is suspended or inactive. Contact the Super Admin.',
+            );
+            return false;
+          }
+        }
+      } catch (profileErr) {
+        if (!isTransientFirestoreError(profileErr)) {
+          throw profileErr;
+        }
       }
 
       const idToken = await cred.user.getIdToken(false);
       await recordAdminLoginAudit(idToken);
 
-      const name = data.name || cred.user.displayName || 'Campus Administrator';
+      const name = data?.name || cred.user.displayName || 'Campus Administrator';
       setUser(cred.user);
       setIsAdmin(true);
       setAdminProfile({
         uid: cred.user.uid,
-        id: data.id || cred.user.uid,
+        id: data?.id || cred.user.uid,
         name,
-        email: data.email || cred.user.email || email.trim(),
-        role: data.role || 'Events Moderator',
-        department: data.department || 'Campus Events',
+        email: data?.email || cred.user.email || email.trim(),
+        role: data?.role || 'Events Moderator',
+        department: data?.department || 'Campus Events',
         status: 'Active',
         initials: computeInitials(name, 'AD'),
         isSuperAdmin: false,

@@ -137,10 +137,26 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       }
 
       try {
-        const tokenResult = await firebaseUser.getIdTokenResult(false);
+        let tokenResult = await firebaseUser.getIdTokenResult(false);
         if (!active) return;
 
-        const claims = tokenResult.claims as Record<string, unknown>;
+        let claims = tokenResult.claims as Record<string, unknown>;
+        if (
+          !isAuthorizedSuperAdmin(firebaseUser.uid, claims) &&
+          !isAuthorizedAdmin(firebaseUser.uid, claims) &&
+          !isVitapStudentEmail(firebaseUser.email)
+        ) {
+          // Force-refresh claims once before assuming non-student so recently promoted
+          // or cached Admin/Super Admin sessions are never mistakenly signed out.
+          try {
+            tokenResult = await firebaseUser.getIdTokenResult(true);
+            claims = tokenResult.claims as Record<string, unknown>;
+          } catch {
+            // Ignore transient refresh failure; avoid terminating another portal's session.
+          }
+          if (!active) return;
+        }
+
         if (
           isAuthorizedSuperAdmin(firebaseUser.uid, claims) ||
           isAuthorizedAdmin(firebaseUser.uid, claims)
@@ -156,9 +172,15 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         }
 
         if (!isVitapStudentEmail(firebaseUser.email)) {
-          await signOut(auth).catch(() => undefined);
-          if (!active) return;
-          setAuthError('Access restricted to @vitapstudent.ac.in student accounts.');
+          const onPrivilegedRoute =
+            typeof window !== 'undefined' &&
+            (window.location.pathname.startsWith('/admin') ||
+              window.location.pathname.startsWith('/super-admin'));
+          if (!onPrivilegedRoute) {
+            await signOut(auth).catch(() => undefined);
+            if (!active) return;
+            setAuthError('Access restricted to @vitapstudent.ac.in student accounts.');
+          }
           setUser(null);
           setIsStudent(false);
           setEmailVerified(false);

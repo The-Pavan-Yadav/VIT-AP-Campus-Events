@@ -1,6 +1,6 @@
 import {
   browserLocalPersistence,
-  onAuthStateChanged,
+  onIdTokenChanged,
   setPersistence,
   signInWithEmailAndPassword,
   signOut,
@@ -8,7 +8,8 @@ import {
 } from 'firebase/auth';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { AUTHORIZED_SUPER_ADMIN_UID, isAuthorizedSuperAdmin } from '../lib/authRoles';
-import { auth } from '../lib/firebase';
+import { isPermanentAuthError, shouldRefreshIdToken } from '../lib/authSession';
+import { auth, authPersistenceReady } from '../lib/firebase';
 
 interface SuperAdminAuthContextValue {
   user: User | null;
@@ -56,7 +57,7 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
   useEffect(() => {
     let active = true;
 
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
       if (!active) return;
 
       if (!firebaseUser) {
@@ -67,7 +68,17 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
       }
 
       try {
-        const tokenResult = await firebaseUser.getIdTokenResult(false);
+        await authPersistenceReady;
+        let tokenResult = await firebaseUser.getIdTokenResult(false);
+        if (shouldRefreshIdToken(tokenResult)) {
+          try {
+            tokenResult = await firebaseUser.getIdTokenResult(true);
+          } catch (refreshErr) {
+            if (isPermanentAuthError(refreshErr)) {
+              throw refreshErr;
+            }
+          }
+        }
         if (!active) return;
 
         const authorized = isAuthorizedSuperAdmin(
@@ -77,17 +88,59 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
 
         setUser(firebaseUser);
         setIsSuperAdmin(authorized);
-      } catch {
+      } catch (err) {
         if (!active) return;
-        setUser(null);
-        setIsSuperAdmin(false);
+        if (isPermanentAuthError(err)) {
+          await signOut(auth).catch(() => undefined);
+          setUser(null);
+          setIsSuperAdmin(false);
+          setAuthError('Your Super Admin session expired or was revoked. Sign in again.');
+        }
       } finally {
         if (active) setLoading(false);
       }
     });
 
+    const refreshSessionIfNeeded = async () => {
+      const current = auth.currentUser;
+      if (!current || !active) return;
+      try {
+        const cached = await current.getIdTokenResult(false);
+        if (!shouldRefreshIdToken(cached)) return;
+        const fresh = await current.getIdTokenResult(true);
+        if (!active) return;
+        const authorized = isAuthorizedSuperAdmin(
+          current.uid,
+          fresh.claims as Record<string, unknown>,
+        );
+        setIsSuperAdmin(authorized);
+      } catch (err) {
+        if (isPermanentAuthError(err) && active) {
+          await signOut(auth).catch(() => undefined);
+          setUser(null);
+          setIsSuperAdmin(false);
+          setAuthError('Your Super Admin session expired or was revoked. Sign in again.');
+        }
+      }
+    };
+
+    const refreshTimer = window.setInterval(() => {
+      void refreshSessionIfNeeded();
+    }, 10 * 60 * 1000);
+
+    const handleVisibilityOrOnline = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshSessionIfNeeded();
+      }
+    };
+    window.addEventListener('online', handleVisibilityOrOnline);
+    document.addEventListener('visibilitychange', handleVisibilityOrOnline);
+
     return () => {
       active = false;
+      window.clearInterval(refreshTimer);
+      window.removeEventListener('online', handleVisibilityOrOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
       unsubscribe();
     };
   }, []);
@@ -98,6 +151,7 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
     setAuthError(null);
     setLoading(true);
     try {
+      await authPersistenceReady;
       await setPersistence(auth, browserLocalPersistence);
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       const tokenResult = await cred.user.getIdTokenResult(true);
