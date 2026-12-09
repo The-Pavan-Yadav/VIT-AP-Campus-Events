@@ -1,0 +1,749 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Authorization Model (Firebase Auth Custom Claims ONLY):
+    //   1. Super Admin:
+    //      - request.auth.uid == 'UIrYD9I1iVdDxjgzsP04vUi8i1M2'
+    //      - request.auth.token.role == 'super_admin'
+    //      - request.auth.token.super_admin == true
+    //   2. Admin:
+    //      - Super Admin OR (request.auth != null &&
+    //        (request.auth.token.role == 'admin' || request.auth.token.admin == true))
+    //   3. Verified VIT-AP Student:
+    //      - Authenticated non-admin with verified @vitapstudent.ac.in email
+    //        (and status == 'Active' if students/{uid} profile exists)
+    //
+    // Collection: events
+    // Document ID: eventId
+    // Fields:
+    //   - id: string (optional, 1..128, immutable if set)
+    //   - title: string (required, 1..200)
+    //   - organizer: string (required, 1..150)
+    //   - organizerInitials: string (required, 1..10)
+    //   - category: string (required, 1..60)
+    //   - tags: list (optional, max 20 items)
+    //   - shortDescription: string (optional, 0..500)
+    //   - dateLabel: string (required, 1..40)
+    //   - isoDate: string (required, YYYY-MM-DD)
+    //   - timeLabel: string (required, 1..40)
+    //   - startDateTime: string (optional, 0..40)
+    //   - endDateTime: string (optional, 0..40)
+    //   - mode: string (optional, 'Offline (On Campus)' | 'Online' | 'Hybrid')
+    //   - venue: string (required, 1..200)
+    //   - registrationDeadline: string (required, 1..80)
+    //   - registrationDeadlineIso: string (optional, 0..40)
+    //   - registrationFee: string (optional, 0..100)
+    //   - prizePool: string (optional, 0..100)
+    //   - capacity: int (optional, 0..100000)
+    //   - eligibility: string (optional, 0..500)
+    //   - minTeamSize: int (optional, 1..100)
+    //   - maxTeamSize: int (optional, 1..100)
+    //   - prizeOrFee: string (required, 1..120)
+    //   - odStatus: string (required, 'available' | 'pending' | 'not-confirmed' | 'none')
+    //   - odAuthority: string (optional, 0..200)
+    //   - odTimeSlots: string (optional, 0..200)
+    //   - odEligibilityConditions: string (optional, 0..500)
+    //   - odApplicationUrl: string (optional, empty or http(s) URL <= 2048)
+    //   - odApplicationDeadline: string (optional, 0..80)
+    //   - odConfirmationSource: string (optional, 0..300)
+    //   - odNotes: string (optional, 0..1000)
+    //   - organizerContactName: string (optional, 0..100)
+    //   - organizerPhone: string (optional, 0..30)
+    //   - organizerEmail: string (optional, empty or valid email <= 150)
+    //   - officialAnnouncementUrl: string (optional, empty or http(s) URL <= 2048)
+    //   - visibility: string (optional, enum)
+    //   - scheduledPublishTime: string (optional, 0..40)
+    //   - lifecycleStatus: string (required, 'Happening Today' | 'Closing Soon' | 'Upcoming' | 'Registration Closed' | 'Completed' | 'Cancelled')
+    //   - publishState: string (required, 'Published' | 'Draft' | 'Scheduled')
+    //   - featured: bool (required)
+    //   - posterUrl: string (required, empty or http(s) URL <= 2048)
+    //   - posterPublicId: string (optional, Cloudinary public ID)
+    //   - description: string (required, 1..10000)
+    //   - schedule: list (required, max 50 items)
+    //   - rules: list (required, max 50 items)
+    //   - registrationUrl: string (required, '#register' or valid route/http(s) URL)
+    //   - views: int (required, 0..100000000)
+    //   - clicks: int (required, 0..100000000)
+    //   - createdAt / updatedAt: timestamp or string (optional, 1..60)
+    //   - createdBy: string (optional, 1..128)
+    //
+    // Collection: event_submissions
+    // Document ID: submissionId
+    // Fields:
+    //   - id: string (optional, 1..128, immutable)
+    //   - title: string (required, 3..200)
+    //   - organizer: string (required, 2..150)
+    //   - submittedBy: string (required, 2..120, immutable)
+    //   - submitterEmail: string (required, valid email, immutable)
+    //   - submittedByUid: string (optional, must match auth.uid on create, immutable)
+    //   - category: string (required, 1..60)
+    //   - dateLabel: string (required, 1..40)
+    //   - timeLabel: string (required, 1..40)
+    //   - venue: string (required, 1..200)
+    //   - odRequested: string (required, 'available' | 'pending' | 'not-confirmed' | 'none')
+    //   - description: string (required, 10..5000)
+    //   - status: string (required, 'Pending Review' on create; 'Pending Review' | 'Approved' | 'Rejected')
+    //   - posterUrl: string (optional, empty or http(s) URL <= 2048)
+    //   - posterPublicId: string (optional, 0..300)
+    //   - submittedAt: timestamp or string (required, 1..60, immutable)
+    //   - reviewedAt: timestamp or string (optional, 1..60)
+    //   - reviewedBy: string (optional, 1..128)
+    //
+    // Collection: reported_issues
+    // Document ID: issueId
+    // Fields:
+    //   - id: string (optional, 1..128, immutable)
+    //   - eventTitle: string (required, 1..200)
+    //   - issueType: string (required, 1..100)
+    //   - description: string (required, 5..3000)
+    //   - reportedBy: string (required, 1..120, immutable)
+    //   - reportedByUid: string (optional, must match auth.uid on create, immutable)
+    //   - reportedAt: timestamp or string (required, 1..60, immutable)
+    //   - priority: string (required, 'High' | 'Medium' | 'Low')
+    //   - status: string (required, 'Open' on create; 'Open' | 'In Review' | 'Resolved')
+    //   - screenshotUrl: string (optional, empty or http(s) URL <= 2048)
+    //   - screenshotPublicId: string (optional, 0..300)
+    //
+    // Collection: contact_messages
+    // Document ID: messageId
+    // Fields:
+    //   - id: string (optional, 1..128, immutable)
+    //   - senderName: string (required, 2..120, immutable)
+    //   - senderEmail: string (required, valid email, immutable)
+    //   - senderUid: string (optional, must match auth.uid on create if authenticated, immutable)
+    //   - subject: string (required, 2..200, immutable)
+    //   - category: string (required, 2..80, immutable)
+    //   - message: string (required, 10..4000, immutable)
+    //   - receivedAt: timestamp or string (required, 1..60, immutable)
+    //   - status: string (required, 'Unread' on create; 'Unread' | 'Read' | 'Replied')
+    //
+    // Collection: students (Admin SDK create only; owner update for active verified students)
+    // Document ID: studentId (Firebase Auth UID)
+    // Fields:
+    //   - id: string (optional, 1..128, immutable)
+    //   - uid: string (optional, == studentId, immutable)
+    //   - name: string (required, 1..120)
+    //   - initials: string (required, 1..6)
+    //   - email: string (required, valid email, immutable for non-admins)
+    //   - regNo: string (required, 1..30, immutable for non-admins)
+    //   - branch: string (required, 1..120)
+    //   - year: string (required, 1..60)
+    //   - interests: list (required, max 11 valid EventCategory values)
+    //   - emailNotifications: bool (required)
+    //   - odAlerts: bool (required)
+    //   - status: string (required, 'Active' | 'Suspended', immutable for students)
+    //   - savedCount: int (required, 0..1000)
+    //   - savedEventIds: list (optional, max 200 strings, 1..128)
+    //   - createdAt / updatedAt: timestamp or string (optional, 1..60)
+    //
+    // Collection: student_reg_nos (Admin SDK transaction lock only; all client access denied)
+    // Document ID: regNo
+    //
+    // Collection: media_assets (Admin SDK Cloudinary upload/deletion registry only; all client access denied)
+    // Document ID: assetId
+    //
+    // Collection: categories
+    // Document ID: categoryId
+    // Fields:
+    //   - id: string (optional, 1..128, immutable)
+    //   - name: string (required, 2..60)
+    //   - description: string (required, 0..200)
+    //   - enabled: bool (required)
+    //   - createdAt / updatedAt: timestamp or string (optional, 1..60)
+    //
+    // Collection: admins
+    // Document ID: adminId
+    // Fields:
+    //   - id: string (optional, 1..128)
+    //   - name: string (required, 2..120)
+    //   - email: string (required, valid email)
+    //   - role: string (required, 'Platform Admin' | 'Events Moderator' | 'OD Coordinator')
+    //   - department: string (required, 2..120)
+    //   - status: string (required, 'Active' | 'Suspended')
+    //   - lastLogin: timestamp or string (required, 1..60)
+    //   - createdAt / updatedAt: timestamp or string (optional, 1..60)
+    //
+    // Collection: admin_logs (strictly append-only)
+    // Document ID: logId
+    // Fields:
+    //   - id: string (optional, 1..128)
+    //   - timestamp: timestamp or string (required, 1..60)
+    //   - adminId: string (required, 1..128)
+    //   - actorUid: string (optional, must match auth.uid on create)
+    //   - event: string (required, 1..500)
+    //   - targetIp: string (required, 1..100)
+    //
+    // Collection: platform_settings
+    // Document ID: settingId (e.g. 'global', or 'public_announcement', 'public_legal')
+    // Fields:
+    //   - bannerEnabled: bool (required)
+    //   - bannerText: string (required, 0..500)
+    //   - bannerLinkText: string (required, 0..100)
+    //   - bannerLinkHref: string (required, 0..300)
+    //   - maintenanceMode: bool (required)
+    //   - studentSubmissionsOpen: bool (required)
+    //   - odVerificationRequired: bool (required)
+    //   - privacySummary: string (required, 0..10000)
+    //   - termsSummary: string (required, 0..10000)
+    //   - cookieSummary / aboutSummary: string (optional, 0..10000)
+    //   - updatedAt / updatedBy: optional metadata
+    //
+    // Collection: public_config
+    // Document ID: docId (public announcement & legal summaries; NO PII)
+    // Fields:
+    //   - Same non-PII public banner/legal/toggle subset as platform_settings
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions (Expression-Budget Optimized)
+    // ===============================================================
+
+    function isSuperAdmin() {
+      return request.auth != null &&
+             request.auth.uid == 'UIrYD9I1iVdDxjgzsP04vUi8i1M2' &&
+             request.auth.token.get('role', '') == 'super_admin' &&
+             request.auth.token.get('super_admin', false) == true;
+    }
+
+    function isAdmin() {
+      return request.auth != null &&
+             (request.auth.token.get('role', '') == 'admin' ||
+              request.auth.token.get('admin', false) == true ||
+              (request.auth.uid == 'UIrYD9I1iVdDxjgzsP04vUi8i1M2' &&
+               request.auth.token.get('role', '') == 'super_admin' &&
+               request.auth.token.get('super_admin', false) == true));
+    }
+
+    function isVerifiedVitapStudent() {
+      return request.auth != null &&
+             !isAdmin() &&
+             request.auth.token.get('email_verified', false) == true &&
+             request.auth.token.get('email', '') is string &&
+             request.auth.token.get('email', '').lower().matches("^[^\\s@]+@vitapstudent\\.ac\\.in$");
+    }
+
+    function isActiveStudentDoc() {
+      return !exists(/databases/$(database)/documents/students/$(request.auth.uid)) ||
+             get(/databases/$(database)/documents/students/$(request.auth.uid)).data.get('status', '') == 'Active';
+    }
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidOptUrl(url) {
+      return url is string &&
+             (url == '' ||
+              (url.size() >= 10 &&
+               url.size() <= 2048 &&
+               url.matches("^https?://.*")));
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() <= 150 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidOptEmail(email) {
+      return email is string &&
+             (email == '' ||
+              (email.size() <= 150 &&
+               email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$")));
+    }
+
+    function isValidTsOrStr(val) {
+      return val is timestamp ||
+             (val is string && val != "" && val.size() <= 60);
+    }
+
+    function isValidAppRouteOrUrl(val) {
+      return val is string &&
+             val.size() <= 2048 &&
+             (val.matches("^(|/|#register|/[a-zA-Z0-9][a-zA-Z0-9/_.-]*)$") ||
+              (val.size() >= 10 && val.matches("^https?://.*")));
+    }
+
+    function isValidOdStatus(val) {
+      return val in ['available', 'pending', 'not-confirmed', 'none'];
+    }
+
+    function isValidEventCategoryList(listData) {
+      return listData is list &&
+             listData.size() <= 11 &&
+             listData.hasOnly([
+               'Hackathons',
+               'Workshops',
+               'Technical Events',
+               'Cultural',
+               'Cultural Events',
+               'Club Activities',
+               'Competitions',
+               'Clubs',
+               'Seminars',
+               'Career Opportunities',
+               'Sports'
+             ]);
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidEvent(d) {
+      let k = d.keys();
+      return k.hasAll([
+               'title', 'organizer', 'organizerInitials', 'category', 'dateLabel',
+               'isoDate', 'timeLabel', 'venue', 'registrationDeadline', 'prizeOrFee',
+               'odStatus', 'lifecycleStatus', 'publishState', 'featured', 'posterUrl',
+               'description', 'schedule', 'rules', 'registrationUrl', 'views', 'clicks'
+             ]) &&
+             k.hasOnly([
+               'id', 'title', 'organizer', 'organizerInitials', 'category', 'tags',
+               'shortDescription', 'dateLabel', 'isoDate', 'timeLabel', 'startDateTime',
+               'endDateTime', 'mode', 'venue', 'registrationDeadline',
+               'registrationDeadlineIso', 'registrationFee', 'prizePool', 'capacity',
+               'eligibility', 'minTeamSize', 'maxTeamSize', 'prizeOrFee', 'odStatus',
+               'odAuthority', 'odTimeSlots', 'odEligibilityConditions',
+               'odApplicationUrl', 'odApplicationDeadline', 'odConfirmationSource',
+               'odNotes', 'organizerContactName', 'organizerPhone', 'organizerEmail',
+               'officialAnnouncementUrl', 'visibility', 'scheduledPublishTime',
+               'lifecycleStatus', 'publishState', 'featured', 'posterUrl', 'posterPublicId',
+               'description', 'schedule', 'rules', 'registrationUrl', 'views',
+               'clicks', 'createdAt', 'updatedAt', 'createdBy'
+             ]) &&
+             (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
+             (d.title is string && d.title != '' && d.title.size() <= 200) &&
+             (d.organizer is string && d.organizer != '' && d.organizer.size() <= 150) &&
+             (d.organizerInitials is string && d.organizerInitials != '' && d.organizerInitials.size() <= 10) &&
+             (d.category is string && d.category != '' && d.category.size() <= 60) &&
+             (!('tags' in d) || (d.tags is list && d.tags.size() <= 20)) &&
+             d.get('shortDescription', '') is string &&
+             (d.dateLabel is string && d.dateLabel != '' && d.dateLabel.size() <= 40) &&
+             (d.isoDate is string && d.isoDate.matches("^\\d{4}-\\d{2}-\\d{2}$")) &&
+             (d.timeLabel is string && d.timeLabel != '' && d.timeLabel.size() <= 40) &&
+             d.get('startDateTime', '') is string &&
+             d.get('endDateTime', '') is string &&
+             d.get('mode', 'Online') in ['Offline (On Campus)', 'Online', 'Hybrid'] &&
+             (d.venue is string && d.venue != '' && d.venue.size() <= 200) &&
+             (d.registrationDeadline is string && d.registrationDeadline != '' && d.registrationDeadline.size() <= 80) &&
+             d.get('registrationDeadlineIso', '') is string &&
+             d.get('registrationFee', '') is string &&
+             d.get('prizePool', '') is string &&
+             (!('capacity' in d) || (d.capacity is int && d.capacity >= 0 && d.capacity <= 100000)) &&
+             d.get('eligibility', '') is string &&
+             (!('minTeamSize' in d) || (d.minTeamSize is int && d.minTeamSize >= 1 && d.minTeamSize <= 100)) &&
+             (!('maxTeamSize' in d) || (d.maxTeamSize is int && d.maxTeamSize >= 1 && d.maxTeamSize <= 100)) &&
+             (d.prizeOrFee is string && d.prizeOrFee != '' && d.prizeOrFee.size() <= 120) &&
+             isValidOdStatus(d.odStatus) &&
+             d.get('odAuthority', '') is string &&
+             d.get('odTimeSlots', '') is string &&
+             d.get('odEligibilityConditions', '') is string &&
+             isValidOptUrl(d.get('odApplicationUrl', '')) &&
+             d.get('odApplicationDeadline', '') is string &&
+             d.get('odConfirmationSource', '') is string &&
+             d.get('odNotes', '') is string &&
+             d.get('organizerContactName', '') is string &&
+             d.get('organizerPhone', '') is string &&
+             isValidOptEmail(d.get('organizerEmail', '')) &&
+             isValidOptUrl(d.get('officialAnnouncementUrl', '')) &&
+             d.get('visibility', 'Unlisted (Direct Link Only)') in [
+               'Public (All Visitors & Students)',
+               'VIT-AP Logged-in Students Only',
+               'Unlisted (Direct Link Only)'
+             ] &&
+             d.get('scheduledPublishTime', '') is string &&
+             d.lifecycleStatus in [
+               'Happening Today',
+               'Closing Soon',
+               'Upcoming',
+               'Registration Closed',
+               'Completed',
+               'Cancelled'
+             ] &&
+             d.publishState in ['Published', 'Draft', 'Scheduled'] &&
+             d.featured is bool &&
+             isValidOptUrl(d.posterUrl) &&
+             d.get('posterPublicId', '') is string &&
+             (d.description is string && d.description != '' && d.description.size() <= 10000) &&
+             (d.schedule is list && d.schedule.size() <= 50) &&
+             (d.rules is list && d.rules.size() <= 50) &&
+             (d.registrationUrl != '' && isValidAppRouteOrUrl(d.registrationUrl)) &&
+             (d.views is int && d.views >= 0 && d.views <= 100000000) &&
+             (d.clicks is int && d.clicks >= 0 && d.clicks <= 100000000) &&
+             (!('createdAt' in d) || isValidTsOrStr(d.createdAt)) &&
+             (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt)) &&
+             d.get('createdBy', '') is string;
+    }
+
+    function isValidEventSubmission(d) {
+      let k = d.keys();
+      return k.hasAll([
+               'title', 'organizer', 'submittedBy', 'submitterEmail', 'category',
+               'dateLabel', 'timeLabel', 'venue', 'odRequested', 'description',
+               'status', 'submittedAt'
+             ]) &&
+             k.hasOnly([
+               'id', 'title', 'organizer', 'submittedBy', 'submitterEmail',
+               'submittedByUid', 'category', 'dateLabel', 'timeLabel', 'venue',
+               'odRequested', 'description', 'status', 'posterUrl', 'posterPublicId',
+               'submittedAt', 'reviewedAt', 'reviewedBy'
+             ]) &&
+             (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
+             (d.title is string && d.title.size() >= 3 && d.title.size() <= 200) &&
+             (d.organizer is string && d.organizer.size() >= 2 && d.organizer.size() <= 150) &&
+             (d.submittedBy is string && d.submittedBy.size() >= 2 && d.submittedBy.size() <= 120) &&
+             isValidEmail(d.submitterEmail) &&
+             (!('submittedByUid' in d) || (d.submittedByUid is string && d.submittedByUid != '' && d.submittedByUid.size() <= 128)) &&
+             (d.category is string && d.category != '' && d.category.size() <= 60) &&
+             (d.dateLabel is string && d.dateLabel != '' && d.dateLabel.size() <= 40) &&
+             (d.timeLabel is string && d.timeLabel != '' && d.timeLabel.size() <= 40) &&
+             (d.venue is string && d.venue != '' && d.venue.size() <= 200) &&
+             isValidOdStatus(d.odRequested) &&
+             (d.description is string && d.description.size() >= 10 && d.description.size() <= 5000) &&
+             d.status in ['Pending Review', 'Approved', 'Rejected'] &&
+             isValidOptUrl(d.get('posterUrl', '')) &&
+             d.get('posterPublicId', '') is string &&
+             d.get('posterPublicId', '').size() <= 300 &&
+             isValidTsOrStr(d.submittedAt) &&
+             (!('reviewedAt' in d) || isValidTsOrStr(d.reviewedAt)) &&
+             (!('reviewedBy' in d) || (d.reviewedBy is string && d.reviewedBy != '' && d.reviewedBy.size() <= 128));
+    }
+
+    function isValidReportedIssue(d) {
+      let k = d.keys();
+      return k.hasAll([
+               'eventTitle', 'issueType', 'description', 'reportedBy',
+               'reportedAt', 'priority', 'status'
+             ]) &&
+             k.hasOnly([
+               'id', 'eventTitle', 'issueType', 'description', 'reportedBy',
+               'reportedByUid', 'reportedAt', 'priority', 'status',
+               'screenshotUrl', 'screenshotPublicId'
+             ]) &&
+             (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
+             (d.eventTitle is string && d.eventTitle != '' && d.eventTitle.size() <= 200) &&
+             (d.issueType is string && d.issueType != '' && d.issueType.size() <= 100) &&
+             (d.description is string && d.description.size() >= 5 && d.description.size() <= 3000) &&
+             (d.reportedBy is string && d.reportedBy != '' && d.reportedBy.size() <= 120) &&
+             (!('reportedByUid' in d) || (d.reportedByUid is string && d.reportedByUid != '' && d.reportedByUid.size() <= 128)) &&
+             isValidTsOrStr(d.reportedAt) &&
+             d.priority in ['High', 'Medium', 'Low'] &&
+             d.status in ['Open', 'In Review', 'Resolved'] &&
+             isValidOptUrl(d.get('screenshotUrl', '')) &&
+             d.get('screenshotPublicId', '') is string &&
+             d.get('screenshotPublicId', '').size() <= 300;
+    }
+
+    function isValidContactMessage(d) {
+      let k = d.keys();
+      return k.hasAll([
+               'senderName', 'senderEmail', 'subject', 'category',
+               'message', 'receivedAt', 'status'
+             ]) &&
+             k.hasOnly([
+               'id', 'senderName', 'senderEmail', 'senderUid', 'subject',
+               'category', 'message', 'receivedAt', 'status'
+             ]) &&
+             (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
+             (d.senderName is string && d.senderName.size() >= 2 && d.senderName.size() <= 120) &&
+             isValidEmail(d.senderEmail) &&
+             (!('senderUid' in d) || (d.senderUid is string && d.senderUid != '' && d.senderUid.size() <= 128)) &&
+             (d.subject is string && d.subject.size() >= 2 && d.subject.size() <= 200) &&
+             (d.category is string && d.category.size() >= 2 && d.category.size() <= 80) &&
+             (d.message is string && d.message.size() >= 10 && d.message.size() <= 4000) &&
+             isValidTsOrStr(d.receivedAt) &&
+             d.status in ['Unread', 'Read', 'Replied'];
+    }
+
+    function isValidStudent(d) {
+      let k = d.keys();
+      return k.hasAll([
+               'name', 'initials', 'email', 'regNo', 'branch', 'year',
+               'interests', 'emailNotifications', 'odAlerts', 'status', 'savedCount'
+             ]) &&
+             k.hasOnly([
+               'id', 'uid', 'name', 'initials', 'email', 'regNo', 'branch', 'year',
+               'interests', 'emailNotifications', 'odAlerts', 'status', 'savedCount',
+               'savedEventIds', 'createdAt', 'updatedAt'
+             ]) &&
+             (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
+             (!('uid' in d) || (d.uid is string && d.uid != '' && d.uid.size() <= 128)) &&
+             (d.name is string && d.name != '' && d.name.size() <= 120) &&
+             (d.initials is string && d.initials != '' && d.initials.size() <= 6) &&
+             isValidEmail(d.email) &&
+             (d.regNo is string && d.regNo != '' && d.regNo.size() <= 30) &&
+             (d.branch is string && d.branch != '' && d.branch.size() <= 120) &&
+             (d.year is string && d.year != '' && d.year.size() <= 60) &&
+             isValidEventCategoryList(d.interests) &&
+             d.emailNotifications is bool &&
+             d.odAlerts is bool &&
+             d.status in ['Active', 'Suspended'] &&
+             (d.savedCount is int && d.savedCount >= 0 && d.savedCount <= 1000) &&
+             (!('savedEventIds' in d) ||
+              (d.savedEventIds is list &&
+               d.savedEventIds.size() <= 200 &&
+               (d.savedEventIds.size() == 0 ||
+                (d.savedEventIds[0] is string &&
+                 d.savedEventIds[0] != '' &&
+                 d.savedEventIds[0].size() <= 128)))) &&
+             (!('createdAt' in d) || isValidTsOrStr(d.createdAt)) &&
+             (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt));
+    }
+
+    function isValidCategory(d) {
+      let k = d.keys();
+      return k.hasAll(['name', 'description', 'enabled']) &&
+             k.hasOnly(['id', 'name', 'description', 'enabled', 'createdAt', 'updatedAt']) &&
+             (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
+             (d.name is string && d.name.size() >= 2 && d.name.size() <= 60) &&
+             (d.description is string && d.description.size() <= 200) &&
+             d.enabled is bool &&
+             (!('createdAt' in d) || isValidTsOrStr(d.createdAt)) &&
+             (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt));
+    }
+
+    function isValidAdminAccount(d) {
+      let k = d.keys();
+      return k.hasAll(['name', 'email', 'role', 'department', 'status', 'lastLogin']) &&
+             k.hasOnly(['id', 'name', 'email', 'role', 'department', 'status', 'lastLogin', 'createdAt', 'updatedAt']) &&
+             (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
+             (d.name is string && d.name.size() >= 2 && d.name.size() <= 120) &&
+             isValidEmail(d.email) &&
+             d.role in ['Platform Admin', 'Events Moderator', 'OD Coordinator'] &&
+             (d.department is string && d.department.size() >= 2 && d.department.size() <= 120) &&
+             d.status in ['Active', 'Suspended'] &&
+             isValidTsOrStr(d.lastLogin) &&
+             (!('createdAt' in d) || isValidTsOrStr(d.createdAt)) &&
+             (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt));
+    }
+
+    function isValidAdminAuditLog(d) {
+      let k = d.keys();
+      return k.hasAll(['timestamp', 'adminId', 'event', 'targetIp']) &&
+             k.hasOnly(['id', 'timestamp', 'adminId', 'actorUid', 'event', 'targetIp']) &&
+             (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
+             isValidTsOrStr(d.timestamp) &&
+             (d.adminId is string && d.adminId != '' && d.adminId.size() <= 128) &&
+             (!('actorUid' in d) || (d.actorUid is string && d.actorUid != '' && d.actorUid.size() <= 128)) &&
+             (d.event is string && d.event != '' && d.event.size() <= 500) &&
+             (d.targetIp is string && d.targetIp != '' && d.targetIp.size() <= 100);
+    }
+
+    function isValidPlatformSettings(d) {
+      let k = d.keys();
+      return k.hasAll([
+               'bannerEnabled', 'bannerText', 'bannerLinkText', 'bannerLinkHref',
+               'maintenanceMode', 'studentSubmissionsOpen', 'odVerificationRequired',
+               'privacySummary', 'termsSummary'
+             ]) &&
+             k.hasOnly([
+               'bannerEnabled', 'bannerText', 'bannerLinkText', 'bannerLinkHref',
+               'maintenanceMode', 'studentSubmissionsOpen', 'odVerificationRequired',
+               'privacySummary', 'termsSummary', 'cookieSummary', 'aboutSummary',
+               'updatedAt', 'updatedBy'
+             ]) &&
+             d.bannerEnabled is bool &&
+             (d.bannerText is string && d.bannerText.size() <= 500) &&
+             (d.bannerLinkText is string && d.bannerLinkText.size() <= 100) &&
+             (isValidAppRouteOrUrl(d.bannerLinkHref) && d.bannerLinkHref.size() <= 300) &&
+             d.maintenanceMode is bool &&
+             d.studentSubmissionsOpen is bool &&
+             d.odVerificationRequired is bool &&
+             (d.privacySummary is string && d.privacySummary.size() <= 10000) &&
+             (d.termsSummary is string && d.termsSummary.size() <= 10000) &&
+             (!('cookieSummary' in d) || (d.cookieSummary is string && d.cookieSummary.size() <= 10000)) &&
+             (!('aboutSummary' in d) || (d.aboutSummary is string && d.aboutSummary.size() <= 10000)) &&
+             (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt)) &&
+             (!('updatedBy' in d) || (d.updatedBy is string && d.updatedBy != '' && d.updatedBy.size() <= 128));
+    }
+
+    function isValidPublicConfig(d) {
+      let k = d.keys();
+      return k.size() > 0 &&
+             k.hasOnly([
+               'bannerEnabled', 'bannerText', 'bannerLinkText', 'bannerLinkHref',
+               'maintenanceMode', 'studentSubmissionsOpen',
+               'privacySummary', 'termsSummary', 'cookieSummary', 'aboutSummary',
+               'updatedAt'
+             ]) &&
+             (!('bannerEnabled' in d) || d.bannerEnabled is bool) &&
+             (!('bannerText' in d) || (d.bannerText is string && d.bannerText.size() <= 500)) &&
+             (!('bannerLinkText' in d) || (d.bannerLinkText is string && d.bannerLinkText.size() <= 100)) &&
+             (!('bannerLinkHref' in d) || (isValidAppRouteOrUrl(d.bannerLinkHref) && d.bannerLinkHref.size() <= 300)) &&
+             (!('maintenanceMode' in d) || d.maintenanceMode is bool) &&
+             (!('studentSubmissionsOpen' in d) || d.studentSubmissionsOpen is bool) &&
+             (!('privacySummary' in d) || (d.privacySummary is string && d.privacySummary.size() <= 10000)) &&
+             (!('termsSummary' in d) || (d.termsSummary is string && d.termsSummary.size() <= 10000)) &&
+             (!('cookieSummary' in d) || (d.cookieSummary is string && d.cookieSummary.size() <= 10000)) &&
+             (!('aboutSummary' in d) || (d.aboutSummary is string && d.aboutSummary.size() <= 10000)) &&
+             (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Public published events; admins/super_admin can read drafts/scheduled and write
+    match /events/{eventId} {
+      allow read: if isAdmin() || resource.data.publishState == 'Published';
+      allow create: if isAdmin() &&
+                       (!('id' in request.resource.data) || request.resource.data.id == eventId) &&
+                       isValidEvent(request.resource.data);
+      allow update: if isAdmin() &&
+                       (!('id' in request.resource.data) || request.resource.data.id == eventId) &&
+                       areImmutableFieldsUnchanged(['id', 'createdAt', 'createdBy']) &&
+                       isValidEvent(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Verified active student or admin event submissions; strict Pending Review intake
+    match /event_submissions/{submissionId} {
+      allow read: if isAdmin();
+      allow create: if (isAdmin() || (isVerifiedVitapStudent() && isActiveStudentDoc())) &&
+                       request.resource.data.get('status', '') == 'Pending Review' &&
+                       (!('id' in request.resource.data) || request.resource.data.id == submissionId) &&
+                       (!('submittedByUid' in request.resource.data) ||
+                        request.resource.data.submittedByUid == request.auth.uid) &&
+                       isValidEventSubmission(request.resource.data);
+      allow update: if isAdmin() &&
+                       areImmutableFieldsUnchanged([
+                         'id', 'submittedBy', 'submitterEmail',
+                         'submittedByUid', 'submittedAt'
+                       ]) &&
+                       isValidEventSubmission(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Verified active student or admin issue reporting; admin/super_admin moderation (no delete)
+    match /reported_issues/{issueId} {
+      allow read: if isAdmin();
+      allow create: if (isAdmin() || (isVerifiedVitapStudent() && isActiveStudentDoc())) &&
+                       request.resource.data.get('status', '') == 'Open' &&
+                       (!('id' in request.resource.data) || request.resource.data.id == issueId) &&
+                       (!('reportedByUid' in request.resource.data) ||
+                        request.resource.data.reportedByUid == request.auth.uid) &&
+                       isValidReportedIssue(request.resource.data);
+      allow update: if isAdmin() &&
+                       areImmutableFieldsUnchanged([
+                         'id', 'reportedBy', 'reportedByUid', 'reportedAt'
+                       ]) &&
+                       isValidReportedIssue(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Contact inbox: validated create (public or authenticated) with strict size limits; admin read/update
+    match /contact_messages/{messageId} {
+      allow read: if isAdmin();
+      allow create: if request.resource.data.get('status', '') == 'Unread' &&
+                       (!('id' in request.resource.data) || request.resource.data.id == messageId) &&
+                       (!('senderUid' in request.resource.data) ||
+                        (request.auth != null && request.resource.data.senderUid == request.auth.uid)) &&
+                       isValidContactMessage(request.resource.data);
+      allow update: if isAdmin() &&
+                       areImmutableFieldsUnchanged([
+                         'id', 'senderName', 'senderEmail', 'senderUid',
+                         'subject', 'category', 'message', 'receivedAt'
+                       ]) &&
+                       isValidContactMessage(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Student profiles (PII-protected; onboarding create via Admin SDK only; active verified owner or admin update)
+    match /students/{studentId} {
+      allow read: if isOwner(studentId) || isAdmin();
+      allow create: if isAdmin() &&
+                       (!('id' in request.resource.data) || request.resource.data.id == studentId) &&
+                       (!('uid' in request.resource.data) || request.resource.data.uid == studentId) &&
+                       isValidStudent(request.resource.data);
+      allow update: if (
+                         isAdmin() ||
+                         (isOwner(studentId) &&
+                          isVerifiedVitapStudent() &&
+                          resource.data.get('status', '') == 'Active' &&
+                          areImmutableFieldsUnchanged(['id', 'uid', 'email', 'regNo', 'status', 'createdAt']))
+                       ) &&
+                       (!('id' in request.resource.data) || request.resource.data.id == studentId) &&
+                       (!('uid' in request.resource.data) || request.resource.data.uid == studentId) &&
+                       isValidStudent(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Registration number uniqueness locks (backend Admin SDK transaction only)
+    match /student_reg_nos/{regNo} {
+      allow read, write: if false;
+    }
+
+    // Cloudinary media asset registry (backend Admin SDK upload/deletion tracking only)
+    match /media_assets/{assetId} {
+      allow read, write: if false;
+    }
+
+    // Public event categories (public read; Admin CMS create/update/delete)
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create: if isAdmin() &&
+                       (!('id' in request.resource.data) || request.resource.data.id == categoryId) &&
+                       isValidCategory(request.resource.data);
+      allow update: if isAdmin() &&
+                       (!('id' in request.resource.data) || request.resource.data.id == categoryId) &&
+                       areImmutableFieldsUnchanged(['id', 'createdAt']) &&
+                       isValidCategory(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Administrator directory (Super Admin writes; Super Admin or self-admin read)
+    match /admins/{adminId} {
+      allow read: if isSuperAdmin() || (isAdmin() && request.auth.uid == adminId);
+      allow create: if isSuperAdmin() &&
+                       (!('id' in request.resource.data) || request.resource.data.id == adminId) &&
+                       isValidAdminAccount(request.resource.data);
+      allow update: if isSuperAdmin() &&
+                       areImmutableFieldsUnchanged(['id', 'createdAt']) &&
+                       isValidAdminAccount(request.resource.data);
+      allow delete: if isSuperAdmin();
+    }
+
+    // Audit logs (strictly append-only; admin & super_admin read/create; no update/delete)
+    match /admin_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() &&
+                       (!('id' in request.resource.data) || request.resource.data.id == logId) &&
+                       (!('actorUid' in request.resource.data) ||
+                        request.resource.data.actorUid == request.auth.uid) &&
+                       isValidAdminAuditLog(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Platform settings (admin read/write; separated public docs readable; no delete)
+    match /platform_settings/{settingId} {
+      allow get: if isAdmin() || settingId in ['public', 'public_announcement', 'public_legal'];
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidPlatformSettings(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Public non-PII configuration (announcements, legal summaries, public flags; admin write, super_admin delete)
+    match /public_config/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidPublicConfig(request.resource.data);
+      allow delete: if isSuperAdmin();
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,162 @@
+import type { CampusEvent, EventLifecycleStatus } from '../types';
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Returns current wall-clock components in IST (Asia/Kolkata, UTC+05:30).
+ */
+export function getNowIst(now: Date = new Date()): {
+  nowMs: number;
+  todayIso: string;
+  nowIstLocal: string;
+} {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+
+  const map: Record<string, string> = {};
+  for (const p of parts) {
+    if (p.type !== 'literal') map[p.type] = p.value;
+  }
+
+  const hh = map.hour === '24' ? '00' : map.hour;
+  const todayIso = `${map.year}-${map.month}-${map.day}`;
+  const nowIstLocal = `${todayIso}T${hh}:${map.minute}`;
+  return {
+    nowMs: now.getTime(),
+    todayIso,
+    nowIstLocal,
+  };
+}
+
+/**
+ * Parses a date (`YYYY-MM-DD`) or datetime (`YYYY-MM-DDTHH:mm`) strictly as IST (+05:30)
+ * unless an explicit timezone offset (`Z` or `+HH:MM` / `-HH:MM`) is already present.
+ */
+export function parseIstDateTime(value: string | undefined): number {
+  if (!value || typeof value !== 'string') return NaN;
+  const trimmed = value.trim();
+  if (!trimmed) return NaN;
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return Date.parse(`${trimmed}T00:00:00+05:30`);
+  }
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+    const withSeconds = trimmed.length === 16 ? `${trimmed}:00` : trimmed;
+    return Date.parse(`${withSeconds}+05:30`);
+  }
+  return Date.parse(trimmed);
+}
+
+export function formatIstDisplayDate(dtLocal: string): {
+  dateLabel: string;
+  timeLabel: string;
+  isoDate: string;
+} {
+  if (!dtLocal) {
+    const { todayIso } = getNowIst();
+    return { dateLabel: 'TBD', timeLabel: 'TBD', isoDate: todayIso };
+  }
+  const [datePart, timePart = '09:00'] = dtLocal.split('T');
+  const [yStr, mStr, dStr] = datePart.split('-');
+  const mIdx = Math.max(0, Math.min(11, Number(mStr) - 1));
+  const dateLabel = `${(dStr ?? '01').padStart(2, '0')} ${MONTHS[mIdx]} ${yStr}`;
+
+  const [hhStr, mmStr = '00'] = timePart.split(':');
+  const hh = Number(hhStr);
+  const ampm = hh >= 12 ? 'PM' : 'AM';
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  const timeLabel = `${String(h12).padStart(2, '0')}:${mmStr.padStart(2, '0')} ${ampm}`;
+
+  return { dateLabel, timeLabel, isoDate: datePart };
+}
+
+export function formatIstDateTimeDisplay(dtLocal: string): string {
+  if (!dtLocal) return 'TBD';
+  const { dateLabel, timeLabel } = formatIstDisplayDate(dtLocal);
+  return `${dateLabel} · ${timeLabel}`;
+}
+
+export function formatIstShortBannerDate(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'Asia/Kolkata',
+  }).format(now);
+}
+
+/**
+ * Computes authoritative event lifecycle status in IST (Asia/Kolkata).
+ */
+export function calculateEventLifecycleStatus(
+  params: {
+    startDateTime?: string;
+    endDateTime?: string;
+    isoDate?: string;
+    registrationDeadlineIso?: string;
+    lifecycleStatus?: EventLifecycleStatus;
+  },
+  now: Date = new Date(),
+): EventLifecycleStatus {
+  if (params.lifecycleStatus === 'Cancelled') {
+    return 'Cancelled';
+  }
+
+  const { nowMs, todayIso } = getNowIst(now);
+
+  const effectiveStartStr =
+    params.startDateTime || (params.isoDate ? `${params.isoDate}T00:00` : '');
+  const effectiveEndStr =
+    params.endDateTime || (params.isoDate ? `${params.isoDate}T23:59` : '');
+
+  const startMs = parseIstDateTime(effectiveStartStr);
+  const endMs = parseIstDateTime(effectiveEndStr);
+  const deadlineMs = parseIstDateTime(params.registrationDeadlineIso);
+
+  if (!Number.isNaN(endMs) && endMs < nowMs) {
+    return 'Completed';
+  }
+
+  const startDay = effectiveStartStr ? effectiveStartStr.split('T')[0] : params.isoDate;
+  if (
+    startDay === todayIso ||
+    (!Number.isNaN(startMs) && startMs <= nowMs && (Number.isNaN(endMs) || endMs >= nowMs))
+  ) {
+    return 'Happening Today';
+  }
+
+  if (!Number.isNaN(deadlineMs)) {
+    if (deadlineMs < nowMs) {
+      return 'Registration Closed';
+    }
+    if (deadlineMs - nowMs <= 48 * 3600 * 1000) {
+      return 'Closing Soon';
+    }
+  }
+
+  return 'Upcoming';
+}
+
+export function isScheduledPublishDue(
+  publishState: string,
+  scheduledPublishTime?: string,
+  now: Date = new Date(),
+): boolean {
+  if (publishState !== 'Scheduled' || !scheduledPublishTime) return false;
+  const scheduledMs = parseIstDateTime(scheduledPublishTime);
+  if (Number.isNaN(scheduledMs)) return false;
+  return scheduledMs <= now.getTime();
+}
+
+export function withComputedIstLifecycle(event: CampusEvent, now: Date = new Date()): CampusEvent {
+  const lifecycleStatus = calculateEventLifecycleStatus(event, now);
+  if (lifecycleStatus === event.lifecycleStatus) return event;
+  return { ...event, lifecycleStatus };
+}

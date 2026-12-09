@@ -1,0 +1,222 @@
+/*
+ * VIT AP Campus Events — Design Tokens (Light & Dark Themes)
+ * Source: Stitch Design System (assets/canvas_node_node_1605344029271179088)
+ * Project: projects/15254726632537303586 (VIT-AP-Campus-Events)
+ * Preserved verbatim from Stitch designMd and manifestJson.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Brand & Semantic Shared Accents */
+  --color-burgundy: #7C1D2E;
+  --color-burgundy-soft: #9E2A3F;
+  --color-success: #15803D;
+  --color-on-success: #FFFFFF;
+  --color-warning: #B45309;
+  --color-on-warning: #FFFFFF;
+  --color-info: #1D4ED8;
+  --color-on-info: #FFFFFF;
+
+  /* Light Theme Palette */
+  --color-primary: #7C1D2E;
+  --color-on-primary: #FFFFFF;
+  --color-primary-container: #FDF2F4;
+  --color-on-primary-container: #5D031A;
+
+  --color-secondary: #18181B;
+  --color-on-secondary: #FFFFFF;
+  --color-secondary-container: #F4F4F5;
+  --color-on-secondary-container: #18181B;
+
+  --color-tertiary: #52525B;
+  --color-on-tertiary: #FFFFFF;
+
+  --color-error: #BA1A1A;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #FEE2E2;
+  --color-on-error-container: #7F1D1D;
+
+  --color-success-container: #DCFCE7;
+  --color-on-success-container: #14532D;
+
+  --color-warning-container: #FEF3C7;
+  --color-on-warning-container: #78350F;
+
+  --color-background: #FAF9F6;
+  --color-on-background: #18181B;
+
+  --color-surface: #FFFFFF;
+  --color-surface-dim: #F3F1EC;
+  --color-surface-bright: #FFFFFF;
+  --color-surface-container-lowest: #FFFFFF;
+  --color-surface-container-low: #FAF9F6;
+  --color-surface-container: #F3F1EC;
+  --color-surface-container-high: #E7E4DD;
+  --color-surface-container-highest: #D8D4CB;
+  --color-on-surface: #18181B;
+  --color-surface-variant: #F3F1EC;
+  --color-on-surface-variant: #52525B;
+
+  --color-outline: #71717A;
+  --color-outline-variant: #E5E2DA;
+  --color-inverse-surface: #18181B;
+  --color-inverse-on-surface: #FAF9F6;
+
+  /* Typography Families */
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Typography Scale */
+  --text-display-lg-size: 48px;
+  --text-display-lg-weight: 600;
+  --text-display-lg-line-height: 54px;
+  --text-display-lg-tracking: -1.2px;
+
+  --text-display-lg-mobile-size: 32px;
+  --text-display-lg-mobile-weight: 600;
+  --text-display-lg-mobile-line-height: 38px;
+  --text-display-lg-mobile-tracking: -0.8px;
+
+  --text-headline-lg-size: 32px;
+  --text-headline-lg-weight: 600;
+  --text-headline-lg-line-height: 40px;
+  --text-headline-lg-tracking: -0.6px;
+
+  --text-headline-lg-mobile-size: 24px;
+  --text-headline-lg-mobile-weight: 600;
+  --text-headline-lg-mobile-line-height: 30px;
+  --text-headline-lg-mobile-tracking: -0.4px;
+
+  --text-headline-md-size: 24px;
+  --text-headline-md-weight: 600;
+  --text-headline-md-line-height: 32px;
+  --text-headline-md-tracking: -0.4px;
+
+  --text-title-lg-size: 18px;
+  --text-title-lg-weight: 600;
+  --text-title-lg-line-height: 26px;
+  --text-title-lg-tracking: -0.2px;
+
+  --text-title-md-size: 16px;
+  --text-title-md-weight: 600;
+  --text-title-md-line-height: 24px;
+  --text-title-md-tracking: -0.1px;
+
+  --text-body-lg-size: 16px;
+  --text-body-lg-weight: 400;
+  --text-body-lg-line-height: 24px;
+  --text-body-lg-tracking: 0px;
+
+  --text-body-md-size: 14px;
+  --text-body-md-weight: 400;
+  --text-body-md-line-height: 21px;
+  --text-body-md-tracking: 0px;
+
+  --text-body-sm-size: 13px;
+  --text-body-sm-weight: 400;
+  --text-body-sm-line-height: 18px;
+  --text-body-sm-tracking: 0px;
+
+  --text-label-lg-size: 14px;
+  --text-label-lg-weight: 500;
+  --text-label-lg-line-height: 20px;
+  --text-label-lg-tracking: 0px;
+
+  --text-label-md-size: 12px;
+  --text-label-md-weight: 500;
+  --text-label-md-line-height: 16px;
+  --text-label-md-tracking: 0.1px;
+
+  --text-label-sm-size: 12px;
+  --text-label-sm-weight: 500;
+  --text-label-sm-line-height: 16px;
+  --text-label-sm-tracking: 0.2px;
+
+  --text-mono-md-size: 13px;
+  --text-mono-md-weight: 500;
+  --text-mono-md-line-height: 18px;
+  --text-mono-md-tracking: 0px;
+
+  --text-mono-sm-size: 12px;
+  --text-mono-sm-weight: 500;
+  --text-mono-sm-line-height: 16px;
+  --text-mono-sm-tracking: 0.2px;
+
+  /* Spacing Scale */
+  --space-gutter-xs: 4px;
+  --space-gutter-sm: 8px;
+  --space-gutter-md: 16px;
+  --space-gutter-lg: 24px;
+  --space-gutter-xl: 32px;
+  --space-section: 48px;
+  --space-page-margin: 24px;
+
+  /* Border Radii */
+  --radius-sm: 6px;
+  --radius-default: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  /* Motion */
+  --motion-state-change-duration: 120ms;
+  --motion-state-change-delay: 0ms;
+  --motion-state-change-easing: ease-out;
+
+  --motion-surface-enter-duration: 200ms;
+  --motion-surface-enter-delay: 0ms;
+  --motion-surface-enter-easing: cubic-bezier(0.2, 0, 0, 1);
+
+  --motion-surface-exit-duration: 150ms;
+  --motion-surface-exit-delay: 0ms;
+  --motion-surface-exit-easing: cubic-bezier(0.3, 0, 1, 1);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --color-primary: #E26B78;
+  --color-on-primary: #3B0611;
+  --color-primary-container: #4C101B;
+  --color-on-primary-container: #FFDADB;
+
+  --color-secondary: #FAFAFA;
+  --color-on-secondary: #121214;
+  --color-secondary-container: #242428;
+  --color-on-secondary-container: #FAFAFA;
+
+  --color-tertiary: #A1A1AA;
+  --color-on-tertiary: #121214;
+
+  --color-error: #FCA5A5;
+  --color-on-error: #450A0A;
+  --color-error-container: #7F1D1D;
+  --color-on-error-container: #FEE2E2;
+
+  --color-success-container: #052E16;
+  --color-on-success-container: #86EFAC;
+
+  --color-warning-container: #451A03;
+  --color-on-warning-container: #FCD34D;
+
+  --color-background: #121214;
+  --color-on-background: #F4F4F5;
+
+  --color-surface: #18181B;
+  --color-surface-dim: #121214;
+  --color-surface-bright: #27272A;
+  --color-surface-container-lowest: #121214;
+  --color-surface-container-low: #18181B;
+  --color-surface-container: #1F1F23;
+  --color-surface-container-high: #27272A;
+  --color-surface-container-highest: #3F3F46;
+  --color-on-surface: #F4F4F5;
+  --color-surface-variant: #1F1F23;
+  --color-on-surface-variant: #A1A1AA;
+
+  --color-outline: #71717A;
+  --color-outline-variant: #27272A;
+  --color-inverse-surface: #FAF9F6;
+  --color-inverse-on-surface: #18181B;
+}

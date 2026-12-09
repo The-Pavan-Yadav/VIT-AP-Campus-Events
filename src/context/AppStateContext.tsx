@@ -1,0 +1,855 @@
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { isScheduledPublishDue } from '../lib/eventLifecycle';
+import { auth, db } from '../lib/firebase';
+import {
+  DEFAULT_PLATFORM_SETTINGS,
+  formatFirestoreTimestamp,
+  mapDocToCampusEvent,
+  mapDocToCategory,
+  mapDocToIssue,
+  mapDocToMessage,
+  mapDocToSubmission,
+  stripUndefined,
+} from '../lib/firestoreData';
+import { mediaApi, publicMetricsApi } from '../lib/superAdminApi';
+import {
+  AdminAccount,
+  AdminAuditLog,
+  AdminCategoryConfig,
+  CampusEvent,
+  ContactMessage,
+  EventCategory,
+  EventSubmission,
+  OdStatus,
+  PlatformSettings,
+  ReportedIssue,
+  StudentProfileData,
+} from '../types';
+import { useAdminAuth } from './AdminAuthContext';
+import { useStudentAuth } from './StudentAuthContext';
+import { useSuperAdminAuth } from './SuperAdminAuthContext';
+
+interface ToastState {
+  id: number;
+  message: string;
+  tone?: 'default' | 'success' | 'error';
+}
+
+interface AppStateContextValue {
+  events: CampusEvent[];
+  pastEvents: CampusEvent[];
+  eventsLoading: boolean;
+  eventsError: string | null;
+  categories: AdminCategoryConfig[];
+  savedEventIds: string[];
+  studentsDirectory: StudentProfileData[];
+  studentsLoading: boolean;
+  submissions: EventSubmission[];
+  submissionsLoading: boolean;
+  issues: ReportedIssue[];
+  issuesLoading: boolean;
+  messages: ContactMessage[];
+  messagesLoading: boolean;
+  admins: AdminAccount[];
+  adminsLoading: boolean;
+  auditLogs: AdminAuditLog[];
+  auditLogsLoading: boolean;
+  platformSettings: PlatformSettings;
+  toast: ToastState | null;
+  showToast: (message: string, tone?: 'default' | 'success' | 'error') => void;
+  toggleBookmark: (eventId: string) => Promise<void>;
+  trackEventView: (eventId: string) => void;
+  trackRegistrationClick: (eventId: string) => void;
+  addEvent: (event: Omit<CampusEvent, 'id' | 'views' | 'clicks'>) => Promise<CampusEvent>;
+  updateEvent: (id: string, patch: Partial<CampusEvent>) => Promise<void>;
+  cancelEvent: (id: string) => Promise<void>;
+  deleteEvent: (id: string) => Promise<void>;
+  updateEventOdStatus: (
+    id: string,
+    odStatus: OdStatus,
+    authority?: string,
+    source?: string,
+  ) => Promise<void>;
+  submitPublicEvent: (
+    sub: Omit<EventSubmission, 'id' | 'status' | 'submittedAt'>,
+  ) => Promise<void>;
+  reviewSubmission: (id: string, decision: 'Approved' | 'Rejected') => Promise<void>;
+  reportIssue: (
+    issue: Omit<ReportedIssue, 'id' | 'status' | 'reportedAt' | 'priority'>,
+  ) => Promise<void>;
+  updateIssueStatus: (id: string, status: ReportedIssue['status']) => Promise<void>;
+  sendContactMessage: (
+    msg: Omit<ContactMessage, 'id' | 'status' | 'receivedAt'>,
+  ) => Promise<void>;
+  updateMessageStatus: (id: string, status: ContactMessage['status']) => Promise<void>;
+  toggleCategory: (id: string) => Promise<void>;
+  addCategory: (name: string, description: string) => Promise<void>;
+  updatePlatformSettings: (patch: Partial<PlatformSettings>) => Promise<void>;
+}
+
+const AppStateContext = createContext<AppStateContextValue | undefined>(undefined);
+
+const PUBLIC_CONFIG_KEYS = new Set<keyof PlatformSettings>([
+  'bannerEnabled',
+  'bannerText',
+  'bannerLinkText',
+  'bannerLinkHref',
+  'maintenanceMode',
+  'studentSubmissionsOpen',
+  'privacySummary',
+  'termsSummary',
+  'cookieSummary',
+  'aboutSummary',
+]);
+
+export function AppStateProvider({ children }: { children: React.ReactNode }) {
+  const { isSuperAdmin } = useSuperAdminAuth();
+  const { isAdmin, adminProfile } = useAdminAuth();
+  const { user: studentUser, isStudent, emailVerified, studentProfile } = useStudentAuth();
+  const hasPrivilegedSession = isSuperAdmin || isAdmin;
+
+  const [rawEvents, setRawEvents] = useState<CampusEvent[]>([]);
+  const [eventsLoading, setEventsLoading] = useState<boolean>(true);
+  const [eventsError, setEventsError] = useState<string | null>(null);
+
+  const [categories, setCategories] = useState<AdminCategoryConfig[]>([]);
+  const [visitorSavedIds, setVisitorSavedIds] = useState<string[]>([]);
+
+  const [studentsDirectory, setStudentsDirectory] = useState<StudentProfileData[]>([]);
+  const [studentsLoading, setStudentsLoading] = useState<boolean>(false);
+
+  const [submissions, setSubmissions] = useState<EventSubmission[]>([]);
+  const [submissionsLoading, setSubmissionsLoading] = useState<boolean>(false);
+
+  const [issues, setIssues] = useState<ReportedIssue[]>([]);
+  const [issuesLoading, setIssuesLoading] = useState<boolean>(false);
+
+  const [messages, setMessages] = useState<ContactMessage[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState<boolean>(false);
+
+  const [admins, setAdmins] = useState<AdminAccount[]>([]);
+  const [adminsLoading, setAdminsLoading] = useState<boolean>(false);
+
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
+  const [auditLogsLoading, setAuditLogsLoading] = useState<boolean>(false);
+
+  const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(
+    DEFAULT_PLATFORM_SETTINGS,
+  );
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  // Clean up deprecated mock localStorage keys once.
+  useEffect(() => {
+    try {
+      localStorage.removeItem('vitap_admin_demo_session');
+      localStorage.removeItem('vitap_student_logged_in');
+      localStorage.removeItem('vitap_student_profile');
+      localStorage.removeItem('vitap_saved_events');
+      localStorage.removeItem('vitap_registered_events');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const showToast = (
+    message: string,
+    tone: 'default' | 'success' | 'error' = 'default',
+  ) => {
+    const id = Date.now();
+    setToast({ id, message, tone });
+    window.setTimeout(() => {
+      setToast((curr) => (curr?.id === id ? null : curr));
+    }, 3200);
+  };
+
+  const logAdminAction = async (eventText: string) => {
+    const current = auth.currentUser;
+    if (!current || !hasPrivilegedSession) return;
+    try {
+      await addDoc(collection(db, 'admin_logs'), {
+        timestamp: new Date().toISOString(),
+        adminId: adminProfile?.id ?? (isSuperAdmin ? 'SUPER-ADMIN' : current.uid),
+        actorUid: current.uid,
+        event: eventText.slice(0, 500),
+        targetIp: 'web-cms',
+      });
+    } catch {
+      // ignore non-critical audit write error
+    }
+  };
+
+  // 1. Live Firestore Events Subscription (Admin sees all; Visitors/Students see Published only)
+  useEffect(() => {
+    void publicMetricsApi.syncDueScheduledEvents();
+    setEventsLoading(true);
+    setEventsError(null);
+    const eventsRef = collection(db, 'events');
+    const q = hasPrivilegedSession
+      ? eventsRef
+      : query(eventsRef, where('publishState', '==', 'Published'));
+
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const mapped = snapshot.docs.map((docSnap) =>
+          mapDocToCampusEvent(docSnap.id, docSnap.data() as Record<string, unknown>),
+        );
+        mapped.sort((a, b) => a.isoDate.localeCompare(b.isoDate));
+        setRawEvents(mapped);
+        setEventsLoading(false);
+
+        if (hasPrivilegedSession) {
+          for (const ev of mapped) {
+            if (isScheduledPublishDue(ev.publishState, ev.scheduledPublishTime)) {
+              void updateDoc(doc(db, 'events', ev.id), {
+                publishState: 'Published',
+                updatedAt: serverTimestamp(),
+              }).then(() => logAdminAction(`Auto-published scheduled event: ${ev.title}`));
+            }
+          }
+        }
+      },
+      (err) => {
+        setEventsError(err.message || 'Unable to load events from Cloud Firestore.');
+        setEventsLoading(false);
+      },
+    );
+
+    return () => unsub();
+  }, [hasPrivilegedSession]);
+
+  // Periodic IST lifecycle refresh every 60s so badges & scheduled events stay current.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setRawEvents((prev) =>
+        prev.map((ev) => {
+          const updated = mapDocToCampusEvent(ev.id, ev as unknown as Record<string, unknown>);
+          if (
+            hasPrivilegedSession &&
+            isScheduledPublishDue(updated.publishState, updated.scheduledPublishTime)
+          ) {
+            void updateDoc(doc(db, 'events', updated.id), {
+              publishState: 'Published',
+              updatedAt: serverTimestamp(),
+            });
+          }
+          return updated;
+        }),
+      );
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [hasPrivilegedSession]);
+
+  const events = useMemo(
+    () =>
+      rawEvents.filter(
+        (ev) => !(ev.publishState === 'Published' && ev.lifecycleStatus === 'Completed'),
+      ),
+    [rawEvents],
+  );
+
+  const pastEvents = useMemo(
+    () =>
+      rawEvents
+        .filter((ev) => ev.publishState === 'Published' && ev.lifecycleStatus === 'Completed')
+        .sort((a, b) => b.isoDate.localeCompare(a.isoDate)),
+    [rawEvents],
+  );
+
+  // 2. Public Categories & Public Config (readable by visitors, students, and admins)
+  useEffect(() => {
+    const unsubCategories = onSnapshot(
+      collection(db, 'categories'),
+      (snapshot) => {
+        const list = snapshot.docs
+          .map((d) => mapDocToCategory(d.id, d.data() as Record<string, unknown>))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        setCategories(list);
+      },
+      () => undefined,
+    );
+
+    const unsubPublicConfig = onSnapshot(
+      doc(db, 'public_config', 'global'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Partial<PlatformSettings>;
+          setPlatformSettings((prev) => ({ ...prev, ...data }));
+        }
+      },
+      () => undefined,
+    );
+
+    return () => {
+      unsubCategories();
+      unsubPublicConfig();
+    };
+  }, []);
+
+  // 3. Super Admin directory & privileged platform settings
+  useEffect(() => {
+    if (!isSuperAdmin) {
+      setAdmins([]);
+      setAdminsLoading(false);
+    } else {
+      setAdminsLoading(true);
+      const adminsQuery = query(collection(db, 'admins'), orderBy('createdAt', 'desc'));
+      const unsubAdmins = onSnapshot(
+        adminsQuery,
+        (snapshot) => {
+          const list: AdminAccount[] = snapshot.docs.map((docSnap) => {
+            const data = docSnap.data();
+            return {
+              uid: docSnap.id,
+              id: typeof data.id === 'string' && data.id ? data.id : docSnap.id,
+              name: String(data.name ?? ''),
+              email: String(data.email ?? ''),
+              role: (data.role as AdminAccount['role']) ?? 'Events Moderator',
+              department: String(data.department ?? ''),
+              status: data.status === 'Suspended' ? 'Suspended' : 'Active',
+              lastLogin: String(data.lastLogin ?? 'Never'),
+            };
+          });
+          setAdmins(list);
+          setAdminsLoading(false);
+        },
+        () => setAdminsLoading(false),
+      );
+      return () => unsubAdmins();
+    }
+  }, [isSuperAdmin]);
+
+  // 4. Admin & Super Admin operational collections (logs, students, submissions, issues, messages, settings)
+  useEffect(() => {
+    if (!hasPrivilegedSession) {
+      setAuditLogs([]);
+      setAuditLogsLoading(false);
+      setStudentsDirectory([]);
+      setStudentsLoading(false);
+      setSubmissions([]);
+      setSubmissionsLoading(false);
+      setIssues([]);
+      setIssuesLoading(false);
+      setMessages([]);
+      setMessagesLoading(false);
+      return;
+    }
+
+    setAuditLogsLoading(true);
+    setStudentsLoading(true);
+    setSubmissionsLoading(true);
+    setIssuesLoading(true);
+    setMessagesLoading(true);
+
+    const unsubSettings = onSnapshot(
+      doc(db, 'platform_settings', 'global'),
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() as Partial<PlatformSettings>;
+          setPlatformSettings((prev) => ({ ...prev, ...data }));
+        }
+      },
+      () => undefined,
+    );
+
+    const unsubLogs = onSnapshot(
+      query(collection(db, 'admin_logs'), orderBy('timestamp', 'desc'), limit(100)),
+      (snapshot) => {
+        setAuditLogs(
+          snapshot.docs.map((docSnap) => {
+            const data = docSnap.data();
+            return {
+              id: docSnap.id,
+              timestamp: formatFirestoreTimestamp(data.timestamp),
+              adminId: String(data.adminId ?? 'SYSTEM'),
+              actorUid: typeof data.actorUid === 'string' ? data.actorUid : undefined,
+              event: String(data.event ?? ''),
+              targetIp: String(data.targetIp ?? 'unknown'),
+            };
+          }),
+        );
+        setAuditLogsLoading(false);
+      },
+      () => setAuditLogsLoading(false),
+    );
+
+    const unsubStudents = onSnapshot(
+      collection(db, 'students'),
+      (snapshot) => {
+        const list: StudentProfileData[] = snapshot.docs.map((docSnap) => {
+          const data = docSnap.data();
+          return {
+            id: docSnap.id,
+            name: String(data.name ?? ''),
+            initials: String(data.initials ?? 'ST'),
+            email: String(data.email ?? ''),
+            regNo: String(data.regNo ?? ''),
+            branch: String(data.branch ?? ''),
+            year: String(data.year ?? ''),
+            interests: Array.isArray(data.interests)
+              ? (data.interests as EventCategory[])
+              : [],
+            emailNotifications: Boolean(data.emailNotifications),
+            odAlerts: Boolean(data.odAlerts),
+            status: data.status === 'Suspended' ? 'Suspended' : 'Active',
+            savedCount: typeof data.savedCount === 'number' ? data.savedCount : 0,
+            savedEventIds: Array.isArray(data.savedEventIds)
+              ? data.savedEventIds.map(String)
+              : [],
+          };
+        });
+        list.sort((a, b) => a.regNo.localeCompare(b.regNo));
+        setStudentsDirectory(list);
+        setStudentsLoading(false);
+      },
+      () => setStudentsLoading(false),
+    );
+
+    const unsubSubs = onSnapshot(
+      query(collection(db, 'event_submissions'), orderBy('submittedAt', 'desc'), limit(100)),
+      (snapshot) => {
+        setSubmissions(
+          snapshot.docs.map((d) =>
+            mapDocToSubmission(d.id, d.data() as Record<string, unknown>),
+          ),
+        );
+        setSubmissionsLoading(false);
+      },
+      () => setSubmissionsLoading(false),
+    );
+
+    const unsubIssues = onSnapshot(
+      query(collection(db, 'reported_issues'), orderBy('reportedAt', 'desc'), limit(100)),
+      (snapshot) => {
+        setIssues(
+          snapshot.docs.map((d) => mapDocToIssue(d.id, d.data() as Record<string, unknown>)),
+        );
+        setIssuesLoading(false);
+      },
+      () => setIssuesLoading(false),
+    );
+
+    const unsubMessages = onSnapshot(
+      query(collection(db, 'contact_messages'), orderBy('receivedAt', 'desc'), limit(100)),
+      (snapshot) => {
+        setMessages(
+          snapshot.docs.map((d) =>
+            mapDocToMessage(d.id, d.data() as Record<string, unknown>),
+          ),
+        );
+        setMessagesLoading(false);
+      },
+      () => setMessagesLoading(false),
+    );
+
+    return () => {
+      unsubSettings();
+      unsubLogs();
+      unsubStudents();
+      unsubSubs();
+      unsubIssues();
+      unsubMessages();
+    };
+  }, [hasPrivilegedSession]);
+
+  const savedEventIds = useMemo(() => {
+    if (studentUser && isStudent && emailVerified && studentProfile) {
+      return studentProfile.savedEventIds ?? [];
+    }
+    return visitorSavedIds;
+  }, [studentUser, isStudent, emailVerified, studentProfile, visitorSavedIds]);
+
+  const toggleBookmark = async (eventId: string) => {
+    if (studentUser && isStudent && emailVerified && studentProfile) {
+      const current = studentProfile.savedEventIds ?? [];
+      const exists = current.includes(eventId);
+      const next = exists ? current.filter((id) => id !== eventId) : [...current, eventId];
+      try {
+        await updateDoc(doc(db, 'students', studentUser.uid), {
+          savedEventIds: next.slice(0, 200),
+          savedCount: next.length,
+          updatedAt: serverTimestamp(),
+        });
+        showToast(exists ? 'Removed from Saved Events' : 'Saved across your devices', 'success');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Unable to sync bookmark', 'error');
+      }
+      return;
+    }
+
+    setVisitorSavedIds((prev) => {
+      const exists = prev.includes(eventId);
+      const next = exists ? prev.filter((id) => id !== eventId) : [...prev, eventId];
+      showToast(
+        exists
+          ? 'Removed from session shortlist'
+          : 'Saved for this session · Sign in to sync across devices',
+        'success',
+      );
+      return next;
+    });
+  };
+
+  const trackEventView = (eventId: string) => {
+    void publicMetricsApi.trackEventEngagement(eventId, 'view');
+  };
+
+  const trackRegistrationClick = (eventId: string) => {
+    void publicMetricsApi.trackEventEngagement(eventId, 'click');
+    setRawEvents((prev) =>
+      prev.map((ev) => (ev.id === eventId ? { ...ev, clicks: ev.clicks + 1 } : ev)),
+    );
+  };
+
+  const addEvent = async (
+    eventInput: Omit<CampusEvent, 'id' | 'views' | 'clicks'>,
+  ): Promise<CampusEvent> => {
+    const ref = doc(collection(db, 'events'));
+    const sanitizedPoster =
+      eventInput.posterUrl && eventInput.posterUrl.startsWith('http')
+        ? eventInput.posterUrl
+        : '';
+
+    const docPayload = stripUndefined({
+      ...eventInput,
+      id: ref.id,
+      posterUrl: sanitizedPoster,
+      views: 0,
+      clicks: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: auth.currentUser?.uid,
+    });
+
+    await setDoc(ref, docPayload);
+    await logAdminAction(
+      `${eventInput.publishState === 'Published' ? 'Published' : eventInput.publishState === 'Scheduled' ? 'Scheduled' : 'Saved Draft'} Event: ${eventInput.title}`,
+    );
+    showToast(`Event "${eventInput.title}" ${eventInput.publishState.toLowerCase()}`, 'success');
+    return {
+      ...eventInput,
+      id: ref.id,
+      posterUrl: sanitizedPoster,
+      views: 0,
+      clicks: 0,
+    };
+  };
+
+  const cleanupUnusedMedia = async (publicId?: string) => {
+    if (!publicId || !auth.currentUser) return;
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      await mediaApi.deleteIfUnreferenced(idToken, { publicId });
+    } catch {
+      // Non-blocking cleanup: never interrupt saved Firestore state
+    }
+  };
+
+  const updateEvent = async (id: string, patch: Partial<CampusEvent>) => {
+    const previous = rawEvents.find((e) => e.id === id);
+    const cleanPatch: Partial<CampusEvent> = { ...patch };
+    if (typeof cleanPatch.posterUrl === 'string' && cleanPatch.posterUrl && !cleanPatch.posterUrl.startsWith('http')) {
+      cleanPatch.posterUrl = '';
+    }
+    delete cleanPatch.id;
+
+    await updateDoc(
+      doc(db, 'events', id),
+      stripUndefined({
+        ...cleanPatch,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    if (
+      previous?.posterPublicId &&
+      cleanPatch.posterPublicId !== undefined &&
+      cleanPatch.posterPublicId !== previous.posterPublicId
+    ) {
+      void cleanupUnusedMedia(previous.posterPublicId);
+    }
+
+    await logAdminAction(`Updated Event ${cleanPatch.title ? `"${cleanPatch.title}"` : id}`);
+    showToast('Event updated', 'success');
+  };
+
+  const cancelEvent = async (id: string) => {
+    const target = rawEvents.find((e) => e.id === id);
+    await updateDoc(doc(db, 'events', id), {
+      lifecycleStatus: 'Cancelled',
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAction(`Cancelled Event: ${target?.title ?? id}`);
+    showToast('Event marked Cancelled');
+  };
+
+  const deleteEvent = async (id: string) => {
+    const target = rawEvents.find((e) => e.id === id);
+    await deleteDoc(doc(db, 'events', id));
+    if (target?.posterPublicId) {
+      void cleanupUnusedMedia(target.posterPublicId);
+    }
+    await logAdminAction(`Deleted Event: ${target?.title ?? id}`);
+    showToast('Event deleted');
+  };
+
+  const updateEventOdStatus = async (
+    id: string,
+    odStatus: OdStatus,
+    authority?: string,
+    source?: string,
+  ) => {
+    const target = rawEvents.find((e) => e.id === id);
+    await updateDoc(
+      doc(db, 'events', id),
+      stripUndefined({
+        odStatus,
+        odAuthority: authority ?? target?.odAuthority,
+        odConfirmationSource: source ?? target?.odConfirmationSource,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await logAdminAction(`Updated OD Status -> ${odStatus} (${target?.title ?? id})`);
+    showToast('OD status updated', 'success');
+  };
+
+  const submitPublicEvent = async (
+    sub: Omit<EventSubmission, 'id' | 'status' | 'submittedAt'>,
+  ) => {
+    const ref = doc(collection(db, 'event_submissions'));
+    const submittedAt = new Date().toISOString();
+    await setDoc(
+      ref,
+      stripUndefined({
+        ...sub,
+        id: ref.id,
+        submittedByUid: auth.currentUser?.uid,
+        status: 'Pending Review',
+        submittedAt,
+      }),
+    );
+    showToast('Event submitted for admin review', 'success');
+  };
+
+  const reviewSubmission = async (id: string, decision: 'Approved' | 'Rejected') => {
+    const target = submissions.find((s) => s.id === id);
+    await updateDoc(
+      doc(db, 'event_submissions', id),
+      stripUndefined({
+        status: decision,
+        reviewedAt: new Date().toISOString(),
+        reviewedBy: auth.currentUser?.uid,
+      }),
+    );
+
+    if (decision === 'Approved' && target) {
+      const initials = target.organizer
+        .split(' ')
+        .map((w) => w[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+
+      await addEvent({
+        title: target.title,
+        organizer: target.organizer,
+        organizerInitials: initials || 'VA',
+        category: target.category,
+        dateLabel: target.dateLabel,
+        isoDate: new Date().toISOString().slice(0, 10),
+        timeLabel: target.timeLabel,
+        venue: target.venue,
+        registrationDeadline: `${target.dateLabel} · 12:00 PM`,
+        prizeOrFee: 'Free Entry',
+        odStatus: target.odRequested,
+        odAuthority: 'Student Organizer Cell',
+        odConfirmationSource: 'Approved via Admin Submissions',
+        lifecycleStatus: 'Upcoming',
+        publishState: 'Published',
+        featured: false,
+        posterUrl: target.posterUrl ?? '',
+        posterPublicId: target.posterPublicId,
+        description: target.description,
+        schedule: [{ time: target.timeLabel, title: 'Main Session', detail: target.venue }],
+        rules: ['Carry VIT-AP Student ID card.'],
+        registrationUrl: '#register',
+      });
+      await logAdminAction(`Approved submission: ${target.title}`);
+    } else {
+      if (target?.posterPublicId) {
+        void cleanupUnusedMedia(target.posterPublicId);
+      }
+      await logAdminAction(`Rejected submission: ${target?.title ?? id}`);
+      showToast('Submission rejected');
+    }
+  };
+
+  const reportIssue = async (
+    issue: Omit<ReportedIssue, 'id' | 'status' | 'reportedAt' | 'priority'>,
+  ) => {
+    const ref = doc(collection(db, 'reported_issues'));
+    await setDoc(
+      ref,
+      stripUndefined({
+        ...issue,
+        id: ref.id,
+        reportedByUid: auth.currentUser?.uid,
+        priority: 'Medium',
+        status: 'Open',
+        reportedAt: new Date().toISOString(),
+      }),
+    );
+    showToast('Issue report logged for moderators', 'success');
+  };
+
+  const updateIssueStatus = async (id: string, status: ReportedIssue['status']) => {
+    await updateDoc(doc(db, 'reported_issues', id), { status });
+    await logAdminAction(`Updated Issue ${id} -> ${status}`);
+    showToast(`Issue marked ${status}`, 'success');
+  };
+
+  const sendContactMessage = async (
+    msg: Omit<ContactMessage, 'id' | 'status' | 'receivedAt'>,
+  ) => {
+    const ref = doc(collection(db, 'contact_messages'));
+    await setDoc(
+      ref,
+      stripUndefined({
+        ...msg,
+        id: ref.id,
+        senderUid: auth.currentUser?.uid,
+        status: 'Unread',
+        receivedAt: new Date().toISOString(),
+      }),
+    );
+    showToast('Message sent to the Campus Events team', 'success');
+  };
+
+  const updateMessageStatus = async (id: string, status: ContactMessage['status']) => {
+    await updateDoc(doc(db, 'contact_messages', id), { status });
+  };
+
+  const toggleCategory = async (id: string) => {
+    const target = categories.find((c) => c.id === id);
+    if (!target) return;
+    await updateDoc(doc(db, 'categories', id), {
+      enabled: !target.enabled,
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAction(
+      `${!target.enabled ? 'Enabled' : 'Disabled'} category: ${target.name}`,
+    );
+    showToast('Category visibility updated');
+  };
+
+  const addCategory = async (name: string, description: string) => {
+    if (!name.trim()) return;
+    const ref = doc(collection(db, 'categories'));
+    await setDoc(ref, {
+      id: ref.id,
+      name: name.trim(),
+      description: description.trim() || 'Campus event category',
+      enabled: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await logAdminAction(`Added category: ${name.trim()}`);
+    showToast(`Added category "${name.trim()}"`, 'success');
+  };
+
+  const updatePlatformSettings = async (patch: Partial<PlatformSettings>) => {
+    const merged: PlatformSettings = {
+      ...platformSettings,
+      ...patch,
+    };
+
+    const publicPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    for (const key of PUBLIC_CONFIG_KEYS) {
+      if (merged[key] !== undefined) {
+        publicPatch[key] = merged[key];
+      }
+    }
+
+    await setDoc(doc(db, 'public_config', 'global'), publicPatch, { merge: true });
+    await setDoc(
+      doc(db, 'platform_settings', 'global'),
+      stripUndefined({
+        ...merged,
+        updatedAt: serverTimestamp(),
+        updatedBy: auth.currentUser?.uid,
+      }),
+      { merge: true },
+    );
+
+    setPlatformSettings(merged);
+    await logAdminAction(`Updated platform settings (${Object.keys(patch).join(', ')})`);
+    showToast('Platform settings saved', 'success');
+  };
+
+  return (
+    <AppStateContext.Provider
+      value={{
+        events,
+        pastEvents,
+        eventsLoading,
+        eventsError,
+        categories,
+        savedEventIds,
+        studentsDirectory,
+        studentsLoading,
+        submissions,
+        submissionsLoading,
+        issues,
+        issuesLoading,
+        messages,
+        messagesLoading,
+        admins,
+        adminsLoading,
+        auditLogs,
+        auditLogsLoading,
+        platformSettings,
+        toast,
+        showToast,
+        toggleBookmark,
+        trackEventView,
+        trackRegistrationClick,
+        addEvent,
+        updateEvent,
+        cancelEvent,
+        deleteEvent,
+        updateEventOdStatus,
+        submitPublicEvent,
+        reviewSubmission,
+        reportIssue,
+        updateIssueStatus,
+        sendContactMessage,
+        updateMessageStatus,
+        toggleCategory,
+        addCategory,
+        updatePlatformSettings,
+      }}
+    >
+      {children}
+    </AppStateContext.Provider>
+  );
+}
+
+export function useAppState() {
+  const ctx = useContext(AppStateContext);
+  if (!ctx) throw new Error('useAppState must be used within AppStateProvider');
+  return ctx;
+}

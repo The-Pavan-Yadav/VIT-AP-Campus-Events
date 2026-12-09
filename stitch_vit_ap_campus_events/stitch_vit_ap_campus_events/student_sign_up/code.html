@@ -1,0 +1,292 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create Account — VIT AP Campus Events</title>
+  <link rel="icon" type="image/png" href="../../uploads/a_polished_high_quality_white_mode_promo-2aee7d.png">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'burgundy': '#7C1D2E',
+        'burgundy-soft': '#9E2A3F',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'info': '#1D4ED8',
+        'on-info': '#FFFFFF',
+        'light-primary': '#7C1D2E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FDF2F4',
+        'light-on-primary-container': '#5D031A',
+        'light-secondary': '#18181B',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#F4F4F5',
+        'light-on-secondary-container': '#18181B',
+        'light-tertiary': '#52525B',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#7F1D1D',
+        'light-success-container': '#DCFCE7',
+        'light-on-success-container': '#14532D',
+        'light-warning-container': '#FEF3C7',
+        'light-on-warning-container': '#78350F',
+        'light-background': '#FAF9F6',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F3F1EC',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FAF9F6',
+        'light-surface-container': '#F3F1EC',
+        'light-surface-container-high': '#E7E4DD',
+        'light-surface-container-highest': '#D8D4CB',
+        'light-on-surface': '#18181B',
+        'light-surface-variant': '#F3F1EC',
+        'light-on-surface-variant': '#52525B',
+        'light-outline': '#71717A',
+        'light-outline-variant': '#E5E2DA',
+        'light-inverse-surface': '#18181B',
+        'light-inverse-on-surface': '#FAF9F6',
+        'dark-primary': '#E26B78',
+        'dark-on-primary': '#3B0611',
+        'dark-primary-container': '#4C101B',
+        'dark-on-primary-container': '#FFDADB',
+        'dark-secondary': '#FAFAFA',
+        'dark-on-secondary': '#121214',
+        'dark-secondary-container': '#242428',
+        'dark-on-secondary-container': '#FAFAFA',
+        'dark-tertiary': '#A1A1AA',
+        'dark-on-tertiary': '#121214',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+        'dark-error-container': '#7F1D1D',
+        'dark-on-error-container': '#FEE2E2',
+        'dark-success-container': '#052E16',
+        'dark-on-success-container': '#86EFAC',
+        'dark-warning-container': '#451A03',
+        'dark-on-warning-container': '#FCD34D',
+        'dark-background': '#121214',
+        'dark-on-background': '#F4F4F5',
+        'dark-surface': '#18181B',
+        'dark-surface-dim': '#121214',
+        'dark-surface-bright': '#27272A',
+        'dark-surface-container-lowest': '#121214',
+        'dark-surface-container-low': '#18181B',
+        'dark-surface-container': '#1F1F23',
+        'dark-surface-container-high': '#27272A',
+        'dark-surface-container-highest': '#3F3F46',
+        'dark-on-surface': '#F4F4F5',
+        'dark-surface-variant': '#1F1F23',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#71717A',
+        'dark-outline-variant': '#27272A',
+        'dark-inverse-surface': '#FAF9F6',
+        'dark-inverse-on-surface': '#18181B',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Geist"', 'sans-serif'],
+        'headline': ['"Geist"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-1.2px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.8px', fontWeight: '600' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.6px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+  <main class="min-h-[1024px] flex flex-col items-center justify-center px-gutter-md py-gutter-lg" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="w-full max-w-sm flex flex-col gap-gutter-md">
+      <!-- Top Bar -->
+      <div class="flex items-center justify-between">
+        <a href="../public-homepage/PublicHomepage.html" class="inline-flex items-center gap-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAk8muEKX1ZVXRCvcrcrWf0jGNJ6T7581rUVvOizJVOR_Ige59DpZnzCt3QJEIXI7aZGzHemDxZpdl3ixBPeYny8ty2cQ3w6AdYqroFd7DJNYcaneOg9cEHG2zVdAfwlod6A0CiPGqF9WJ87aR1bW3Zj04GfUK_r5yIOnY39pXTzh3DPK_z5BOp1XhY654UaejOXqEmT9rLtONQHErmKNvcQWCpc03MVunmrAR6xWyGlb4sKMRfVQ6kzf3F" alt="VIT AP Campus Events" class="w-6 h-6 shrink-0 rounded object-cover block dark:hidden">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBXRq4WkhlwWqGAEWlXJyM4V1oIfLwkYnc3wm_HmnorP9JW7ue6Wy3G_5OvmHOC6IPMzRK7I-6ChjbeNNZisFMdUUCtrLCewWvICbBvlLFQY75if-R1Lmkc1Qz12lYEPY6gTGw0oe8_LxDL7Ip3UjtiYMhKSA-q8rmyO1MLgih0BpzG-ISxqiWUzxxGNEfbL_Cfs4bnTbcJkWpaWo4UyxMfkqXrkFaMB_l6UhM9kXEVayKuSNWV2Q2hoqnS" alt="VIT AP Campus Events" class="w-6 h-6 shrink-0 rounded object-cover hidden dark:block">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">VIT AP Campus Events</span>
+        </a>
+        <button type="button" onclick="toggleTheme()" aria-label="Toggle theme" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <span id="theme-icon" class="material-symbols-outlined text-[16px]" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+
+      <!-- Compact Sign-Up Card -->
+      <section data-firebase-auth="signup" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+        <header class="flex flex-col gap-gutter-xs">
+          <h1 class="font-headline text-headline-lg-mobile sm:text-headline-md text-light-on-surface dark:text-dark-on-surface">Create student account</h1>
+          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Use your VIT-AP university email to register for events and save schedules.
+          </p>
+        </header>
+
+        <!-- Continue with Google -->
+        <button type="button" onclick="window.location.href=&#39;../student-onboarding/StudentOnboarding.html&#39;" class="w-full h-10 inline-flex items-center justify-center gap-gutter-sm px-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"></path>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"></path>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"></path>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"></path>
+          </svg>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Continue with Google</span>
+        </button>
+
+        <div class="flex items-center gap-gutter-sm">
+          <div class="h-px flex-1 bg-light-outline-variant dark:bg-dark-outline-variant"></div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">or</span>
+          <div class="h-px flex-1 bg-light-outline-variant dark:bg-dark-outline-variant"></div>
+        </div>
+
+        <!-- Email Sign-Up Form -->
+        <form id="signup-form" onsubmit="handleSignUp(event)" class="flex flex-col gap-gutter-sm">
+          <label class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">University email address</span>
+            <input id="signup-email" type="email" required placeholder="name.22bce7145@vitapstudent.ac.in" class="w-full h-10 px-gutter-md rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none">
+          </label>
+
+          <label class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Password</span>
+            <div class="relative flex items-center">
+              <input id="signup-password" type="password" required minlength="8" placeholder="Minimum 8 characters" class="w-full h-10 pl-gutter-md pr-10 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none">
+              <button type="button" onclick="togglePwd(&#39;signup-password&#39;, &#39;pwd-icon-1&#39;)" aria-label="Show password" class="absolute right-gutter-sm text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                <span id="pwd-icon-1" class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </label>
+
+          <label class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Confirm password</span>
+            <div class="relative flex items-center">
+              <input id="signup-confirm" type="password" required minlength="8" placeholder="Re-enter password" class="w-full h-10 pl-gutter-md pr-10 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none">
+              <button type="button" onclick="togglePwd(&#39;signup-confirm&#39;, &#39;pwd-icon-2&#39;)" aria-label="Show confirm password" class="absolute right-gutter-sm text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                <span id="pwd-icon-2" class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </label>
+
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full h-10 mt-gutter-xs inline-flex items-center justify-center gap-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Create Account</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+          </button>
+        </form>
+
+        <!-- Email Verification State (revealed after sign-up submit) -->
+        <div id="verify-panel" class="hidden p-gutter-md rounded bg-light-primary-container dark:bg-dark-primary-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-sm">
+          <div class="flex items-start gap-gutter-sm">
+            <span class="material-symbols-outlined text-[20px] text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">mark_email_read</span>
+            <div class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-primary-container dark:text-dark-on-primary-container">Verify your university email</span>
+              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-primary-container dark:text-dark-on-primary-container">
+                We sent a verification link to <span id="verify-email-text" class="font-mono">your email</span>. Confirm it to continue.
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-gutter-sm pt-gutter-xs">
+            <button type="button" onclick="resendVerification()" class="font-label text-label-md text-light-primary dark:text-dark-primary hover:underline">Resend email</button>
+            <a href="../student-onboarding/StudentOnboarding.html" class="px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">Continue to Setup</a>
+          </div>
+        </div>
+
+        <footer class="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center gap-gutter-xs">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Existing account?</span>
+          <a href="../student-login/StudentLogin.html" class="text-light-primary dark:text-dark-primary hover:underline">
+            <span data-design-text-token="label-md" class="font-label text-label-md">Sign in</span>
+          </a>
+        </footer>
+      </section>
+
+      <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-center text-balance text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        VIT-AP Student Community · Protected by Firebase Auth
+      </p>
+    </div>
+  </main>
+
+  <script>
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      const icon = document.getElementById('theme-icon');
+      if (icon) icon.textContent = isDark ? 'light_mode' : 'dark_mode';
+    }
+    function togglePwd(inputId, iconId) {
+      const input = document.getElementById(inputId);
+      const icon = document.getElementById(iconId);
+      const isPwd = input.type === 'password';
+      input.type = isPwd ? 'text' : 'password';
+      icon.textContent = isPwd ? 'visibility_off' : 'visibility';
+    }
+    function handleSignUp(e) {
+      e.preventDefault();
+      const email = document.getElementById('signup-email').value;
+      document.getElementById('verify-email-text').textContent = email;
+      document.getElementById('verify-panel').classList.remove('hidden');
+    }
+    function resendVerification() {
+      const el = document.getElementById('verify-email-text');
+      if (el) el.textContent = el.textContent + ' (resent)';
+    }
+  </script>
+
+
+</body></html>

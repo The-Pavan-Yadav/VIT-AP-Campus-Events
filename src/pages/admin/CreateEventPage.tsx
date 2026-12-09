@@ -1,0 +1,1050 @@
+import { useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { EventPosterImage } from '../../components/common/EventPosterImage';
+import { ImageUploadDropzone } from '../../components/common/ImageUploadDropzone';
+import { LifecycleBadge } from '../../components/common/LifecycleBadge';
+import { Modal } from '../../components/common/Modal';
+import { OdBadge } from '../../components/common/OdBadge';
+import { useAppState } from '../../context/AppStateContext';
+import { useTheme } from '../../context/ThemeContext';
+import {
+  calculateEventLifecycleStatus,
+  formatIstDateTimeDisplay,
+  formatIstDisplayDate,
+  getNowIst,
+} from '../../lib/eventLifecycle';
+import { auth } from '../../lib/firebase';
+import { mediaApi } from '../../lib/superAdminApi';
+import {
+  CampusEvent,
+  EventCategory,
+  OdStatus,
+  PublishState,
+} from '../../types';
+
+const CATEGORY_OPTIONS: EventCategory[] = [
+  'Hackathons',
+  'Workshops',
+  'Technical Events',
+  'Cultural',
+  'Cultural Events',
+  'Club Activities',
+  'Competitions',
+  'Clubs',
+  'Seminars',
+  'Career Opportunities',
+  'Sports',
+];
+
+export function CreateEventPage() {
+  const { id } = useParams<{ id: string }>();
+  const { events, pastEvents, addEvent, updateEvent, showToast } = useAppState();
+  const { theme, toggleTheme } = useTheme();
+  const navigate = useNavigate();
+
+  const existing = id ? [...events, ...pastEvents].find((e) => e.id === id) : undefined;
+  const isEdit = Boolean(existing);
+  const { todayIso } = getNowIst();
+
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // 1. Basic Event Information
+  const [title, setTitle] = useState(existing?.title ?? '');
+  const [category, setCategory] = useState<EventCategory>(existing?.category ?? 'Hackathons');
+  const [tagsInput, setTagsInput] = useState(existing?.tags?.join(', ') ?? '');
+  const [shortDescription, setShortDescription] = useState(
+    existing?.shortDescription ?? existing?.description.slice(0, 140) ?? '',
+  );
+  const [description, setDescription] = useState(existing?.description ?? '');
+
+  // 2. Poster Upload & Preview (Cloudinary)
+  const [posterUrl, setPosterUrl] = useState(existing?.posterUrl ?? '');
+  const [posterPublicId, setPosterPublicId] = useState(existing?.posterPublicId ?? '');
+
+  // 3. Schedule & Venue
+  const [startDateTime, setStartDateTime] = useState(
+    existing?.startDateTime ?? `${existing?.isoDate ?? todayIso}T09:00`,
+  );
+  const [endDateTime, setEndDateTime] = useState(
+    existing?.endDateTime ?? `${existing?.isoDate ?? todayIso}T17:00`,
+  );
+  const [mode, setMode] = useState<'Offline (On Campus)' | 'Online' | 'Hybrid'>(
+    existing?.mode ?? 'Offline (On Campus)',
+  );
+  const [venue, setVenue] = useState(existing?.venue ?? '');
+
+  // 4. Registration Details
+  const [registrationUrl, setRegistrationUrl] = useState(
+    existing?.registrationUrl && existing.registrationUrl !== '#register'
+      ? existing.registrationUrl
+      : '',
+  );
+  const [registrationDeadlineIso, setRegistrationDeadlineIso] = useState(
+    existing?.registrationDeadlineIso ?? `${todayIso}T23:59`,
+  );
+  const [registrationFee, setRegistrationFee] = useState(
+    existing?.registrationFee ?? 'Free',
+  );
+  const [capacity, setCapacity] = useState<string>(
+    existing?.capacity ? String(existing.capacity) : '120',
+  );
+
+  // 5. Eligibility, Team Size & Prizes
+  const [eligibility, setEligibility] = useState(
+    existing?.eligibility ?? 'All VIT-AP B.Tech / M.Tech students',
+  );
+  const [prizePool, setPrizePool] = useState(existing?.prizePool ?? '');
+  const [minTeamSize, setMinTeamSize] = useState<string>(
+    existing?.minTeamSize ? String(existing.minTeamSize) : '1',
+  );
+  const [maxTeamSize, setMaxTeamSize] = useState<string>(
+    existing?.maxTeamSize ? String(existing.maxTeamSize) : '4',
+  );
+
+  // 6. On Duty (OD) Information (defaults to Not Confirmed on create)
+  const [odStatus, setOdStatus] = useState<OdStatus>(
+    existing ? existing.odStatus : 'not-confirmed',
+  );
+  const [odAuthority, setOdAuthority] = useState(existing?.odAuthority ?? '');
+  const [odTimeSlots, setOdTimeSlots] = useState(existing?.odTimeSlots ?? '');
+  const [odEligibilityConditions, setOdEligibilityConditions] = useState(
+    existing?.odEligibilityConditions ?? '',
+  );
+  const [odApplicationUrl, setOdApplicationUrl] = useState(
+    existing?.odApplicationUrl ?? '',
+  );
+  const [odApplicationDeadline, setOdApplicationDeadline] = useState(
+    existing?.odApplicationDeadline ?? '',
+  );
+  const [odConfirmationSource, setOdConfirmationSource] = useState(
+    existing?.odConfirmationSource ?? '',
+  );
+  const [odNotes, setOdNotes] = useState(existing?.odNotes ?? '');
+
+  // 7. Organizer & Contact Details
+  const [organizer, setOrganizer] = useState(existing?.organizer ?? '');
+  const [organizerContactName, setOrganizerContactName] = useState(
+    existing?.organizerContactName ?? '',
+  );
+  const [organizerPhone, setOrganizerPhone] = useState(existing?.organizerPhone ?? '');
+  const [organizerEmail, setOrganizerEmail] = useState(existing?.organizerEmail ?? '');
+  const [officialAnnouncementUrl, setOfficialAnnouncementUrl] = useState(
+    existing?.officialAnnouncementUrl ?? '',
+  );
+
+  // 8. Visibility & Publishing Settings
+  const [featured, setFeatured] = useState(existing?.featured ?? false);
+  const [visibility, setVisibility] = useState<
+    NonNullable<CampusEvent['visibility']>
+  >(existing?.visibility ?? 'Public (All Visitors & Students)');
+  const [scheduledPublishTime, setScheduledPublishTime] = useState(
+    existing?.scheduledPublishTime ?? '',
+  );
+
+  // Modals
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+
+  const formattedSchedule = useMemo(() => {
+    const startFmt = formatIstDisplayDate(startDateTime);
+    const endFmt = formatIstDisplayDate(endDateTime);
+    const deadlineFmt = formatIstDateTimeDisplay(registrationDeadlineIso);
+    const lifecycle = calculateEventLifecycleStatus({
+      startDateTime,
+      endDateTime,
+      isoDate: startFmt.isoDate,
+      registrationDeadlineIso,
+      lifecycleStatus: existing?.lifecycleStatus,
+    });
+    return { startFmt, endFmt, deadlineFmt, lifecycle };
+  }, [startDateTime, endDateTime, registrationDeadlineIso, existing?.lifecycleStatus]);
+
+  const handleDiscardUnusedPoster = async (targetPublicId?: string) => {
+    if (targetPublicId === posterPublicId) {
+      setPosterUrl('');
+      setPosterPublicId('');
+    }
+    if (!targetPublicId || !auth.currentUser) return;
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      await mediaApi.deleteIfUnreferenced(idToken, { publicId: targetPublicId });
+    } catch {
+      // If still referenced by saved doc, AppStateContext cleans it up upon saving changes
+    }
+  };
+
+  const prizeOrFeeSummary = useMemo(() => {
+    if (prizePool.trim() && registrationFee.trim()) {
+      return `${prizePool.trim()} · ${registrationFee.trim()}`;
+    }
+    return prizePool.trim() || registrationFee.trim() || 'Free Entry';
+  }, [prizePool, registrationFee]);
+
+  const submitWithState = async (publishState: PublishState, overrideScheduleTime?: string) => {
+    if (publishState === 'Published' && formRef.current && !formRef.current.reportValidity()) {
+      return;
+    }
+
+    const tags = tagsInput
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    const orgLabel = organizer.trim() || 'VIT-AP Student Chapter';
+    const initials = orgLabel
+      .split(' ')
+      .map((w) => w[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase();
+
+    const showOdFields = odStatus === 'available' || odStatus === 'pending';
+
+    const persistedPosterUrl =
+      posterUrl && posterUrl.startsWith('http') ? posterUrl : '';
+
+    const payload: Omit<CampusEvent, 'id' | 'views' | 'clicks'> = {
+      title: title.trim() || 'Untitled Campus Event',
+      organizer: orgLabel,
+      organizerInitials: initials || 'VA',
+      category,
+      tags,
+      shortDescription: shortDescription.trim(),
+      dateLabel: formattedSchedule.startFmt.dateLabel,
+      isoDate: formattedSchedule.startFmt.isoDate,
+      timeLabel: formattedSchedule.startFmt.timeLabel,
+      startDateTime,
+      endDateTime,
+      mode,
+      venue: venue.trim() || (mode === 'Online' ? 'Online Session' : 'VIT-AP Campus'),
+      registrationDeadline: formattedSchedule.deadlineFmt,
+      registrationDeadlineIso,
+      registrationFee: registrationFee.trim() || 'Free',
+      prizePool: prizePool.trim() || undefined,
+      capacity: capacity ? Number(capacity) : undefined,
+      eligibility: eligibility.trim() || undefined,
+      minTeamSize: minTeamSize ? Number(minTeamSize) : 1,
+      maxTeamSize: maxTeamSize ? Number(maxTeamSize) : 4,
+      prizeOrFee: prizeOrFeeSummary,
+      odStatus,
+      odAuthority: showOdFields ? odAuthority.trim() || undefined : undefined,
+      odTimeSlots: showOdFields ? odTimeSlots.trim() || undefined : undefined,
+      odEligibilityConditions: showOdFields
+        ? odEligibilityConditions.trim() || undefined
+        : undefined,
+      odApplicationUrl: showOdFields ? odApplicationUrl.trim() || undefined : undefined,
+      odApplicationDeadline: showOdFields
+        ? odApplicationDeadline || undefined
+        : undefined,
+      odConfirmationSource: showOdFields
+        ? odConfirmationSource.trim() || undefined
+        : odStatus === 'none'
+        ? 'No OD issued'
+        : 'Pending official confirmation',
+      odNotes: showOdFields ? odNotes.trim() || undefined : undefined,
+      organizerContactName: organizerContactName.trim() || undefined,
+      organizerPhone: organizerPhone.trim() || undefined,
+      organizerEmail: organizerEmail.trim() || undefined,
+      officialAnnouncementUrl: officialAnnouncementUrl.trim() || undefined,
+      visibility,
+      scheduledPublishTime: overrideScheduleTime ?? (scheduledPublishTime || undefined),
+      lifecycleStatus: formattedSchedule.lifecycle,
+      publishState,
+      featured,
+      posterUrl: persistedPosterUrl,
+      posterPublicId: posterPublicId || undefined,
+      description: description.trim() || shortDescription.trim(),
+      schedule: existing?.schedule ?? [
+        {
+          time: formattedSchedule.startFmt.timeLabel,
+          title: 'Event Begins',
+          detail: venue.trim() || mode,
+        },
+        {
+          time: formattedSchedule.endFmt.timeLabel,
+          title: 'Scheduled Wrap-Up',
+          detail: formattedSchedule.endFmt.dateLabel,
+        },
+      ],
+      rules:
+        existing?.rules ??
+        [
+          eligibility.trim() ? `Eligibility: ${eligibility.trim()}` : 'Open to VIT-AP students.',
+          `Team size: ${minTeamSize || 1}–${maxTeamSize || 4} member(s).`,
+        ],
+      registrationUrl: registrationUrl.trim() || '#register',
+    };
+
+    try {
+      if (existing) {
+        await updateEvent(existing.id, payload);
+      } else {
+        await addEvent(payload);
+      }
+
+      if (publishState === 'Draft') navigate('/admin/drafts');
+      else if (publishState === 'Scheduled') navigate('/admin/future-events');
+      else navigate('/admin/published-events');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to save event to Firestore', 'error');
+    }
+  };
+
+  const odBadgeLabel =
+    odStatus === 'available'
+      ? 'OD Available'
+      : odStatus === 'pending'
+      ? 'OD Pending'
+      : odStatus === 'none'
+      ? 'No OD'
+      : 'Not Confirmed';
+
+  const odBadgeClass =
+    odStatus === 'available'
+      ? 'bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container'
+      : odStatus === 'pending'
+      ? 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container'
+      : odStatus === 'none'
+      ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant'
+      : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant';
+
+  const showOdDetails = odStatus === 'available' || odStatus === 'pending';
+
+  return (
+    <div className="min-h-screen flex flex-col bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
+      {/* Task Flow Header */}
+      <header className="sticky top-0 z-30 h-14 sm:h-16 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
+        <div className="max-w-5xl mx-auto h-full px-gutter-md sm:px-gutter-lg flex items-center justify-between gap-gutter-sm sm:gap-gutter-md">
+          <Link
+            to="/admin"
+            className="inline-flex items-center gap-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              arrow_back
+            </span>
+            <span className="font-label text-label-md sm:text-label-lg">Back</span>
+            <span className="hidden sm:inline font-label text-label-lg">to Admin CMS</span>
+          </Link>
+
+          <div className="flex items-center gap-gutter-xs sm:gap-gutter-sm">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle color theme"
+              className="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                {theme === 'dark' ? 'light_mode' : 'dark_mode'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => submitWithState('Draft')}
+              className="px-gutter-sm sm:px-gutter-md py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline"
+            >
+              <span className="font-label text-label-sm sm:text-label-md">Save Draft</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreviewOpen(true)}
+              className="inline-flex px-gutter-sm sm:px-gutter-md py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline"
+            >
+              <span className="font-label text-label-sm sm:text-label-md">Preview</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setScheduleModalOpen(true)}
+              className="hidden sm:inline-flex px-gutter-md py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline"
+            >
+              <span className="font-label text-label-md">Schedule</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => submitWithState('Published')}
+              className="px-gutter-sm sm:px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90"
+            >
+              <span className="font-label text-label-sm sm:text-label-md">
+                {isEdit ? 'Update' : 'Publish'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-5xl w-full mx-auto px-gutter-md sm:px-gutter-lg py-gutter-md sm:py-gutter-xl flex flex-col gap-gutter-md sm:gap-gutter-lg">
+        <div className="flex flex-col gap-gutter-xs">
+          <h1 className="font-headline text-headline-lg-mobile sm:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+            {isEdit ? 'Edit Campus Event' : 'Create & Publish Campus Event'}
+          </h1>
+          <p className="font-body text-body-sm sm:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Structured 8-section publishing workflow synced to Cloud Firestore with IST lifecycle automation and Cloudinary poster storage.
+          </p>
+        </div>
+
+        <form
+          ref={formRef}
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitWithState('Published');
+          }}
+          className="flex flex-col gap-gutter-md sm:gap-gutter-lg"
+        >
+          {/* 1. Basic Event Information */}
+          <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-md">
+            <h2 className="font-title text-title-md sm:text-title-lg text-light-on-surface dark:text-dark-on-surface">
+              1. Basic Event Information
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <label className="md:col-span-2 flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Event title *</span>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. VTAPP National Hackathon 2026"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Event category *</span>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as EventCategory)}
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                >
+                  {CATEGORY_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Tags (comma separated)</span>
+                <input
+                  type="text"
+                  value={tagsInput}
+                  onChange={(e) => setTagsInput(e.target.value)}
+                  placeholder="AI, Systems, 36-hour, Inter-University"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                />
+              </label>
+
+              <label className="md:col-span-2 flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Short description *</span>
+                <input
+                  type="text"
+                  required
+                  value={shortDescription}
+                  onChange={(e) => setShortDescription(e.target.value)}
+                  placeholder="One-sentence summary shown on event cards"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                />
+              </label>
+
+              <label className="md:col-span-2 flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Detailed description *</span>
+                <textarea
+                  rows={4}
+                  required
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Tracks, agenda, judging criteria, and prerequisites..."
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* 2. Poster Upload and Preview */}
+          <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-md">
+            <h2 className="font-title text-title-md sm:text-title-lg text-light-on-surface dark:text-dark-on-surface">
+              2. Poster Upload &amp; Preview
+            </h2>
+            <ImageUploadDropzone
+              purpose="event_poster"
+              imageUrl={posterUrl}
+              publicId={posterPublicId}
+              altText={title || 'Event poster preview'}
+              title="Drag & drop poster image or browse"
+              emptySubtitle="16:9 or 4:3 JPG, JPEG, PNG, or WebP"
+              onUploaded={(asset) => {
+                setPosterUrl(asset.url);
+                setPosterPublicId(asset.publicId);
+              }}
+              onRemoveRequested={handleDiscardUnusedPoster}
+              onToast={showToast}
+            />
+          </section>
+
+          {/* 3. Schedule and Venue */}
+          <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-md">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-title text-title-md sm:text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                3. Schedule &amp; Venue
+              </h2>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {formattedSchedule.startFmt.dateLabel} · {formattedSchedule.startFmt.timeLabel}
+                </span>
+                <LifecycleBadge status={formattedSchedule.lifecycle} />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Start date &amp; time *</span>
+                <input
+                  type="datetime-local"
+                  required
+                  value={startDateTime}
+                  onChange={(e) => setStartDateTime(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">End date &amp; time *</span>
+                <input
+                  type="datetime-local"
+                  required
+                  value={endDateTime}
+                  onChange={(e) => setEndDateTime(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Mode</span>
+                <select
+                  value={mode}
+                  onChange={(e) =>
+                    setMode(e.target.value as 'Offline (On Campus)' | 'Online' | 'Hybrid')
+                  }
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                >
+                  <option>Offline (On Campus)</option>
+                  <option>Online</option>
+                  <option>Hybrid</option>
+                </select>
+              </label>
+
+              <label className="md:col-span-3 flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">
+                  Campus venue or meeting link *
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={venue}
+                  onChange={(e) => setVenue(e.target.value)}
+                  placeholder="e.g. AB-1 Auditorium, VIT-AP"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* 4. Registration Details */}
+          <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-md">
+            <h2 className="font-title text-title-md sm:text-title-lg text-light-on-surface dark:text-dark-on-surface">
+              4. Registration Details
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+              <label className="md:col-span-2 flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Registration form URL *</span>
+                <input
+                  type="url"
+                  required
+                  value={registrationUrl}
+                  onChange={(e) => setRegistrationUrl(e.target.value)}
+                  placeholder="https://forms.vitap.ac.in/vtapp-2026"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Registration deadline *</span>
+                <input
+                  type="datetime-local"
+                  required
+                  value={registrationDeadlineIso}
+                  onChange={(e) => setRegistrationDeadlineIso(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Registration fee</span>
+                <input
+                  type="text"
+                  value={registrationFee}
+                  onChange={(e) => setRegistrationFee(e.target.value)}
+                  placeholder="₹250 / Team or Free"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Seat / Team capacity</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={capacity}
+                  onChange={(e) => setCapacity(e.target.value)}
+                  placeholder="120"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* 5. Eligibility, Team Size and Prizes */}
+          <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-md">
+            <h2 className="font-title text-title-md sm:text-title-lg text-light-on-surface dark:text-dark-on-surface">
+              5. Eligibility, Team Size &amp; Prizes
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Eligibility</span>
+                <input
+                  type="text"
+                  value={eligibility}
+                  onChange={(e) => setEligibility(e.target.value)}
+                  placeholder="e.g. All VIT-AP B.Tech / M.Tech students"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Prize pool (optional)</span>
+                <input
+                  type="text"
+                  value={prizePool}
+                  onChange={(e) => setPrizePool(e.target.value)}
+                  placeholder="₹75,000 + Certificates"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Min team size</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={minTeamSize}
+                  onChange={(e) => setMinTeamSize(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Max team size</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={maxTeamSize}
+                  onChange={(e) => setMaxTeamSize(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* 6. On Duty (OD) Information */}
+          <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-md">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+              <div>
+                <h2 className="font-title text-title-md sm:text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                  6. On Duty (OD) Information
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  New events default to Not Confirmed until official OD approval is verified.
+                </p>
+              </div>
+              <span
+                className={`self-start sm:self-auto shrink-0 font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full whitespace-nowrap ${odBadgeClass}`}
+              >
+                {odBadgeLabel}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">OD status *</span>
+                <select
+                  value={odStatus}
+                  onChange={(e) => setOdStatus(e.target.value as OdStatus)}
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                >
+                  <option value="not-confirmed">Not Confirmed (Default)</option>
+                  <option value="available">OD Available</option>
+                  <option value="pending">OD Pending</option>
+                  <option value="none">No OD</option>
+                </select>
+              </label>
+
+              {showOdDetails && (
+                <label className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-md">OD approval authority</span>
+                  <input
+                    type="text"
+                    value={odAuthority}
+                    onChange={(e) => setOdAuthority(e.target.value)}
+                    placeholder="e.g. Dean, SCOPE / Office of Student Welfare"
+                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                  />
+                </label>
+              )}
+            </div>
+
+            {!showOdDetails ? (
+              <div className="p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {odStatus === 'none'
+                  ? 'Students will see a "No OD" badge on this event.'
+                  : 'OD status is set to Not Confirmed. Switch to OD Available or OD Pending to enter approval authority, slots, and application links.'}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <label className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-md">
+                    Applicable dates &amp; time slots
+                  </span>
+                  <input
+                    type="text"
+                    value={odTimeSlots}
+                    onChange={(e) => setOdTimeSlots(e.target.value)}
+                    placeholder="e.g. 14 Dec (08:30 AM – 06:00 PM)"
+                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-md">OD eligibility conditions</span>
+                  <input
+                    type="text"
+                    value={odEligibilityConditions}
+                    onChange={(e) => setOdEligibilityConditions(e.target.value)}
+                    placeholder="e.g. Verified venue check-in required"
+                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-md">OD application form URL</span>
+                  <input
+                    type="url"
+                    value={odApplicationUrl}
+                    onChange={(e) => setOdApplicationUrl(e.target.value)}
+                    placeholder="https://vtop.vitap.ac.in/od-requests/vtapp-2026"
+                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-md">OD application deadline</span>
+                  <input
+                    type="datetime-local"
+                    value={odApplicationDeadline}
+                    onChange={(e) => setOdApplicationDeadline(e.target.value)}
+                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
+                  />
+                </label>
+
+                <label className="md:col-span-2 flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-md">
+                    Official confirmation or source link
+                  </span>
+                  <input
+                    type="text"
+                    value={odConfirmationSource}
+                    onChange={(e) => setOdConfirmationSource(e.target.value)}
+                    placeholder="https://vitap.ac.in/notices/od-approval-vtapp-2026 or Circular #"
+                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                  />
+                </label>
+
+                <label className="md:col-span-2 flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-md">Additional instructions</span>
+                  <textarea
+                    rows={2}
+                    value={odNotes}
+                    onChange={(e) => setOdNotes(e.target.value)}
+                    placeholder="Carry physical VIT-AP ID card for morning and afternoon QR verification..."
+                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                  />
+                </label>
+              </div>
+            )}
+          </section>
+
+          {/* 7. Organizer and Contact Details */}
+          <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-md">
+            <h2 className="font-title text-title-md sm:text-title-lg text-light-on-surface dark:text-dark-on-surface">
+              7. Organizer &amp; Contact Details
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">
+                  Organizing club or department *
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={organizer}
+                  onChange={(e) => setOrganizer(e.target.value)}
+                  placeholder="e.g. SCOPE & Microsoft Student Chapter"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Organizer name *</span>
+                <input
+                  type="text"
+                  required
+                  value={organizerContactName}
+                  onChange={(e) => setOrganizerContactName(e.target.value)}
+                  placeholder="e.g. Ananya Rao"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Contact number *</span>
+                <input
+                  type="tel"
+                  required
+                  value={organizerPhone}
+                  onChange={(e) => setOrganizerPhone(e.target.value)}
+                  placeholder="+91 98490 21450"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Email address *</span>
+                <input
+                  type="email"
+                  required
+                  value={organizerEmail}
+                  onChange={(e) => setOrganizerEmail(e.target.value)}
+                  placeholder="vtapp.hack@vitap.ac.in"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                />
+              </label>
+
+              <label className="md:col-span-2 flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Official announcement link</span>
+                <input
+                  type="url"
+                  value={officialAnnouncementUrl}
+                  onChange={(e) => setOfficialAnnouncementUrl(e.target.value)}
+                  placeholder="https://vitap.ac.in/notices/vtapp-2026"
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* 8. Visibility and Publishing Settings */}
+          <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-md">
+            <h2 className="font-title text-title-md sm:text-title-lg text-light-on-surface dark:text-dark-on-surface">
+              8. Visibility &amp; Publishing Settings
+            </h2>
+
+            <div className="flex items-center justify-between gap-gutter-md pb-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <div>
+                <span className="font-label text-label-lg block">
+                  Feature on Homepage Showcase
+                </span>
+                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Pin this event to the large editorial hero showcase on VIT AP Campus Events.
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={featured}
+                onChange={(e) => setFeatured(e.target.checked)}
+                aria-label="Feature on Homepage Showcase"
+                className="w-5 h-5 rounded border-light-outline dark:border-dark-outline text-light-primary dark:text-dark-primary"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">Visibility</span>
+                <select
+                  value={visibility}
+                  onChange={(e) =>
+                    setVisibility(
+                      e.target.value as NonNullable<CampusEvent['visibility']>,
+                    )
+                  }
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                >
+                  <option>Public (All Visitors &amp; Students)</option>
+                  <option>VIT-AP Logged-in Students Only</option>
+                  <option>Unlisted (Direct Link Only)</option>
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md">
+                  Scheduled publish time (optional)
+                </span>
+                <input
+                  type="datetime-local"
+                  value={scheduledPublishTime}
+                  onChange={(e) => setScheduledPublishTime(e.target.value)}
+                  className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* Live Event Preview Summary */}
+          <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-md">
+            <div className="flex items-center justify-between">
+              <h2 className="font-title text-title-md sm:text-title-lg">Live Event Preview</h2>
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(true)}
+                className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+              >
+                Open Card Modal
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-gutter-md border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container-low">
+              <div className="md:col-span-5 aspect-video bg-light-surface-container dark:bg-dark-surface-container relative">
+                {posterUrl ? (
+                  <EventPosterImage
+                    src={posterUrl}
+                    alt={title || 'Event poster'}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Upload poster to preview
+                  </div>
+                )}
+                <div className="absolute top-2.5 right-2.5">
+                  <OdBadge status={odStatus} compact overlay />
+                </div>
+              </div>
+              <div className="md:col-span-7 p-gutter-md flex flex-col justify-between gap-2">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-label text-label-sm text-light-primary dark:text-dark-primary">
+                      {category}
+                    </span>
+                    <LifecycleBadge status={formattedSchedule.lifecycle} />
+                    <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {mode}
+                    </span>
+                  </div>
+                  <h3 className="font-title text-title-lg">
+                    {title || 'Untitled Campus Event'}
+                  </h3>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {shortDescription || 'Short summary will appear on event discovery cards.'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+                  <span>
+                    {formattedSchedule.startFmt.dateLabel} · {formattedSchedule.startFmt.timeLabel}
+                  </span>
+                  <span>{venue || 'Venue TBD'}</span>
+                  <span>{prizeOrFeeSummary}</span>
+                  <span>
+                    Team {minTeamSize || 1}–{maxTeamSize || 4}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+        </form>
+      </main>
+
+      {/* Preview Modal */}
+      <Modal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title="Card Preview"
+        subtitle={`${category} · ${formattedSchedule.lifecycle}`}
+        maxWidthClass="max-w-md"
+      >
+        <div className="border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
+          <div className="relative aspect-video bg-light-surface-container dark:bg-dark-surface-container">
+            <EventPosterImage
+              src={posterUrl}
+              alt={title || 'Event preview'}
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute top-2.5 right-2.5">
+              <OdBadge status={odStatus} compact overlay />
+            </div>
+          </div>
+          <div className="p-gutter-md space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-label text-[11px] text-light-primary dark:text-dark-primary">
+                {category}
+              </span>
+              <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {mode}
+              </span>
+            </div>
+            <h3 className="font-title text-title-md">
+              {title || 'VTAPP National Hackathon 2026'}
+            </h3>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {formattedSchedule.startFmt.dateLabel} · {venue || 'AB-1 Auditorium'}
+            </p>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {organizer || 'Organizer'} · {prizeOrFeeSummary}
+            </p>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Schedule Modal */}
+      <Modal
+        open={scheduleModalOpen}
+        onClose={() => setScheduleModalOpen(false)}
+        title="Schedule Publication"
+        subtitle="Choose when this event should go live automatically."
+        maxWidthClass="max-w-sm"
+      >
+        <div className="space-y-gutter-md">
+          <input
+            type="datetime-local"
+            value={scheduledPublishTime}
+            onChange={(e) => setScheduledPublishTime(e.target.value)}
+            className="w-full px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-sm font-mono"
+          />
+          <div className="flex justify-end gap-gutter-xs">
+            <button
+              type="button"
+              onClick={() => setScheduleModalOpen(false)}
+              className="px-gutter-md py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setScheduleModalOpen(false);
+                submitWithState('Scheduled', scheduledPublishTime || startDateTime);
+              }}
+              className="px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
+            >
+              Confirm Schedule
+            </button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

@@ -1,0 +1,424 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Saved Events — VIT AP Campus Events</title>
+  <link rel="icon" type="image/png" href="../../uploads/a_polished_high_quality_white_mode_promo-2aee7d.png">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'burgundy': '#7C1D2E',
+        'burgundy-soft': '#9E2A3F',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'info': '#1D4ED8',
+        'on-info': '#FFFFFF',
+        'light-primary': '#7C1D2E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FDF2F4',
+        'light-on-primary-container': '#5D031A',
+        'light-secondary': '#18181B',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#F4F4F5',
+        'light-on-secondary-container': '#18181B',
+        'light-tertiary': '#52525B',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#7F1D1D',
+        'light-success-container': '#DCFCE7',
+        'light-on-success-container': '#14532D',
+        'light-warning-container': '#FEF3C7',
+        'light-on-warning-container': '#78350F',
+        'light-background': '#FAF9F6',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F3F1EC',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FAF9F6',
+        'light-surface-container': '#F3F1EC',
+        'light-surface-container-high': '#E7E4DD',
+        'light-surface-container-highest': '#D8D4CB',
+        'light-on-surface': '#18181B',
+        'light-surface-variant': '#F3F1EC',
+        'light-on-surface-variant': '#52525B',
+        'light-outline': '#71717A',
+        'light-outline-variant': '#E5E2DA',
+        'light-inverse-surface': '#18181B',
+        'light-inverse-on-surface': '#FAF9F6',
+        'dark-primary': '#E26B78',
+        'dark-on-primary': '#3B0611',
+        'dark-primary-container': '#4C101B',
+        'dark-on-primary-container': '#FFDADB',
+        'dark-secondary': '#FAFAFA',
+        'dark-on-secondary': '#121214',
+        'dark-secondary-container': '#242428',
+        'dark-on-secondary-container': '#FAFAFA',
+        'dark-tertiary': '#A1A1AA',
+        'dark-on-tertiary': '#121214',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+        'dark-error-container': '#7F1D1D',
+        'dark-on-error-container': '#FEE2E2',
+        'dark-success-container': '#052E16',
+        'dark-on-success-container': '#86EFAC',
+        'dark-warning-container': '#451A03',
+        'dark-on-warning-container': '#FCD34D',
+        'dark-background': '#121214',
+        'dark-on-background': '#F4F4F5',
+        'dark-surface': '#18181B',
+        'dark-surface-dim': '#121214',
+        'dark-surface-bright': '#27272A',
+        'dark-surface-container-lowest': '#121214',
+        'dark-surface-container-low': '#18181B',
+        'dark-surface-container': '#1F1F23',
+        'dark-surface-container-high': '#27272A',
+        'dark-surface-container-highest': '#3F3F46',
+        'dark-on-surface': '#F4F4F5',
+        'dark-surface-variant': '#1F1F23',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#71717A',
+        'dark-outline-variant': '#27272A',
+        'dark-inverse-surface': '#FAF9F6',
+        'dark-inverse-on-surface': '#18181B',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Geist"', 'sans-serif'],
+        'headline': ['"Geist"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-1.2px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.8px', fontWeight: '600' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.6px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Shared Public Navigation Shell -->
+    <header class="sticky top-0 z-30 h-16 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <div class="max-w-7xl mx-auto h-full px-gutter-lg flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-gutter-xl">
+          <a href="../public-homepage/PublicHomepage.html" class="flex items-center gap-gutter-sm shrink-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBkTSE8bjrHOVtjvlInkp5Nup2NeOExizs-Ick9IpJh-0vlPTSv1A_woAqJ0GBliPag-B1qZqagXu4SG6O6WHma5nFN52UZ5qTAKGwiCNGmVUoNQSVl8sWNW0pqzdZgSit3_2c5gWGuKC5pOL4ypHusj773dri3QrbwUR80_mULPS7wSInhvCDVo5YVOzvOCetFY9aZuV8KElxe0xtjVfou96bh05yQWob1b27z5NkECvhJCxQ1FWe-9Ku_" alt="VIT AP Campus Events" class="w-7 h-7 shrink-0 rounded object-cover block dark:hidden">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBXRq4WkhlwWqGAEWlXJyM4V1oIfLwkYnc3wm_HmnorP9JW7ue6Wy3G_5OvmHOC6IPMzRK7I-6ChjbeNNZisFMdUUCtrLCewWvICbBvlLFQY75if-R1Lmkc1Qz12lYEPY6gTGw0oe8_LxDL7Ip3UjtiYMhKSA-q8rmyO1MLgih0BpzG-ISxqiWUzxxGNEfbL_Cfs4bnTbcJkWpaWo4UyxMfkqXrkFaMB_l6UhM9kXEVayKuSNWV2Q2hoqnS" alt="VIT AP Campus Events" class="w-7 h-7 shrink-0 rounded object-cover hidden dark:block">
+            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">VIT AP Campus Events</span>
+          </a>
+          <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-gutter-lg">
+            <a href="../public-homepage/PublicHomepage.html" class="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface py-gutter-md transition-colors duration-state-change">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Discover</span>
+            </a>
+            <a href="../calendar/Calendar.html" class="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface py-gutter-md transition-colors duration-state-change">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Calendar</span>
+            </a>
+            <a href="#" aria-current="page" class="text-light-on-surface dark:text-dark-on-surface border-b-2 border-light-primary dark:border-dark-primary py-gutter-md">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Saved Events</span>
+            </a>
+          </nav>
+        </div>
+        <div class="flex items-center gap-gutter-sm">
+          <button type="button" onclick="toggleTheme()" aria-label="Toggle theme" class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span id="theme-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+          </button>
+          <a id="header-login-btn" href="../student-login/StudentLogin.html" class="inline-flex items-center justify-center h-9 px-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline transition-colors duration-state-change whitespace-nowrap">
+            <span class="font-label text-label-md">Log in</span>
+          </a>
+          <a id="header-avatar-btn" href="../student-profile/StudentProfile.html" aria-label="Student Profile" class="hidden inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary-container dark:bg-dark-primary-container border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change">
+            <span class="font-label text-label-md">SK</span>
+          </a>
+        </div>
+      </div>
+    </header>
+    <script>
+      try {
+        if (localStorage.getItem('vitap_student_logged_in') === 'true') {
+          document.getElementById('header-login-btn')?.classList.add('hidden');
+          document.getElementById('header-avatar-btn')?.classList.remove('hidden');
+        }
+      } catch (e) {}
+    </script>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-gutter-lg py-gutter-md sm:py-gutter-xl pb-20 md:pb-gutter-xl flex flex-col gap-gutter-md sm:gap-gutter-xl">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-xs sm:gap-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm sm:pb-gutter-lg">
+        <div class="flex flex-col gap-gutter-xs">
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile sm:text-headline-lg text-light-on-surface dark:text-dark-on-surface">Saved Events</h1>
+          <p data-design-text-token="body-md" class="font-body text-body-sm sm:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Your bookmarked VIT-AP events, sorted by upcoming registration deadlines.</p>
+        </div>
+        <span class="font-mono text-mono-sm sm:text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">3 Saved Events</span>
+      </div>
+
+      <!-- Mobile 3-Column Compact Poster Grid -->
+      <div class="grid grid-cols-3 gap-2 md:hidden">
+        <article class="relative bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded overflow-hidden flex flex-col active:scale-[0.98] transition-transform duration-state-change">
+          <a href="../event-details/EventDetails.html" class="flex flex-col flex-1 focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none">
+            <div class="aspect-video bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDK0C3QT99G1ptI4fhs5DyWn5AB1i68lkmuw7Iwkq3Af-1QiwhcGD_qn-VsJEEkkT6UD-EHR17jnhj2A08TGR4LwJwY87fyeQDJh9sM4QPoRqc8WRk7mhJhcXE05atxx4aZ6bln6aWyhAY1wpFt9OR6HM7i5-EVXQ0OW_UT0r-pxRmEmGS35uh8XdE9TchqK8x7EIoY55WnZvBHCHMAbrRgYEXqNf4AlRNtWT6w_-gfICRMw8VTsUbJpuozXf0kPY4h" alt="VTAPP Hackathon" class="w-full h-full object-cover">
+            </div>
+            <div class="p-1.5 flex flex-col gap-0.5 flex-1 justify-between">
+              <h2 class="font-title text-[11px] leading-tight font-semibold text-light-on-surface dark:text-dark-on-surface line-clamp-2">VTAPP Hackathon</h2>
+              <div class="flex flex-col gap-0.5 pt-0.5">
+                <span class="font-mono text-[10px] leading-none text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">12 Dec</span>
+                <span class="self-start font-label text-[9px] leading-3 px-1.5 py-0.5 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container">Closing</span>
+              </div>
+            </div>
+          </a>
+        </article>
+
+        <article class="relative bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded overflow-hidden flex flex-col active:scale-[0.98] transition-transform duration-state-change">
+          <a href="../event-details/EventDetails.html" class="flex flex-col flex-1 focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none">
+            <div class="aspect-video bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBOfawkx518NMeVRJJq1VZ9SYCOvE-Efp59Jj_TL6m_OvsZLM5H0jY4YqDM4dIMlYLmSDlK7FHZXEWxmJPgPBtQ9LDxvVb06r2HmJL01H1TxBXkpoVG9Xj93OOZuOSAjue_ccnchLn8ZCTK1ZoRL-mqlGm7Ut-YV5k_wXO3t5gBAF6qeDzs9-TbYkk-D8kZo4-3CPz-wKMUo85qBtBoC_Rs_0_iBlkj0o5wP2cQrl-icbnFa3BetFgSbtI08e3N" alt="Figma Sprint" class="w-full h-full object-cover">
+            </div>
+            <div class="p-1.5 flex flex-col gap-0.5 flex-1 justify-between">
+              <h2 class="font-title text-[11px] leading-tight font-semibold text-light-on-surface dark:text-dark-on-surface line-clamp-2">Figma Sprint</h2>
+              <div class="flex flex-col gap-0.5 pt-0.5">
+                <span class="font-mono text-[10px] leading-none text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">10 Dec</span>
+                <span class="self-start font-label text-[9px] leading-3 px-1.5 py-0.5 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container">Closing</span>
+              </div>
+            </div>
+          </a>
+        </article>
+
+        <article class="relative bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded overflow-hidden flex flex-col active:scale-[0.98] transition-transform duration-state-change">
+          <a href="../event-details/EventDetails.html" class="flex flex-col flex-1 focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none">
+            <div class="aspect-video bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBfqi-ARV08ro5OdejipiVq_IyidmyUrwmutZH2ecs5qqiMXJ3aCHt7bcIMBaW6lolWbHolAwYb-5ewCKLjlnymoUA9pBREgJjeX8GCdVKuA2PWOz-84bDB9zCuCrufngK5O0jy86gGo0g_u-X2Xud1-jggAWhnbWiAIP0dtmAF6ldNuQBiLxyzl0QrIDSMrRXY-ONvpJp56HYR5ngjNUrEv1b0IHbXxs7A5V9ORFnszn41lNKElUIYtx9Xi1SpeTSS-g" alt="VITOPIA Prelims" class="w-full h-full object-cover">
+            </div>
+            <div class="p-1.5 flex flex-col gap-0.5 flex-1 justify-between">
+              <h2 class="font-title text-[11px] leading-tight font-semibold text-light-on-surface dark:text-dark-on-surface line-clamp-2">VITOPIA Prelims</h2>
+              <div class="flex flex-col gap-0.5 pt-0.5">
+                <span class="font-mono text-[10px] leading-none text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">16 Dec</span>
+                <span class="self-start font-label text-[9px] leading-3 px-1.5 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant">Upcoming</span>
+              </div>
+            </div>
+          </a>
+        </article>
+      </div>
+
+      <div class="hidden md:grid md:grid-cols-2 lg:grid-cols-3 gap-gutter-lg items-stretch">
+        <!-- Saved Card 1 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden flex flex-col justify-between">
+          <div class="flex flex-col">
+            <div class="aspect-video bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDK0C3QT99G1ptI4fhs5DyWn5AB1i68lkmuw7Iwkq3Af-1QiwhcGD_qn-VsJEEkkT6UD-EHR17jnhj2A08TGR4LwJwY87fyeQDJh9sM4QPoRqc8WRk7mhJhcXE05atxx4aZ6bln6aWyhAY1wpFt9OR6HM7i5-EVXQ0OW_UT0r-pxRmEmGS35uh8XdE9TchqK8x7EIoY55WnZvBHCHMAbrRgYEXqNf4AlRNtWT6w_-gfICRMw8VTsUbJpuozXf0kPY4h" alt="VTAPP National Hackathon 2026 poster" class="w-full h-full object-cover">
+            </div>
+            <div class="p-gutter-md flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary dark:text-dark-primary">Hackathons</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container">Closing Soon</span>
+              </div>
+              <header class="flex flex-col gap-gutter-xs">
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">VTAPP National Hackathon 2026</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">SCOPE &amp; Microsoft Student Chapter</p>
+              </header>
+              <div class="flex flex-col gap-gutter-xs pt-gutter-xs">
+                <div class="flex items-center gap-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_today</span>
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums">14 Dec 2026 · 09:00 AM</span>
+                </div>
+                <div class="flex items-center gap-gutter-sm text-light-primary dark:text-dark-primary">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">schedule</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">Deadline: 12 Dec 2026</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <footer class="px-gutter-md py-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm bg-light-surface-container-low dark:bg-dark-surface-container-low">
+            <button type="button" aria-label="Remove bookmark" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-primary dark:text-dark-primary">
+              <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bookmark</span>
+            </button>
+            <a href="../event-details/EventDetails.html" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary">
+              <span data-design-text-token="label-md" class="font-label text-label-md">View Details</span>
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+            </a>
+          </footer>
+        </article>
+
+        <!-- Saved Card 2 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden flex flex-col justify-between">
+          <div class="flex flex-col">
+            <div class="aspect-video bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBOfawkx518NMeVRJJq1VZ9SYCOvE-Efp59Jj_TL6m_OvsZLM5H0jY4YqDM4dIMlYLmSDlK7FHZXEWxmJPgPBtQ9LDxvVb06r2HmJL01H1TxBXkpoVG9Xj93OOZuOSAjue_ccnchLn8ZCTK1ZoRL-mqlGm7Ut-YV5k_wXO3t5gBAF6qeDzs9-TbYkk-D8kZo4-3CPz-wKMUo85qBtBoC_Rs_0_iBlkj0o5wP2cQrl-icbnFa3BetFgSbtI08e3N" alt="Product Design &amp; Figma Sprint poster" class="w-full h-full object-cover">
+            </div>
+            <div class="p-gutter-md flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary dark:text-dark-primary">Technical Events</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container">Closing Soon</span>
+              </div>
+              <header class="flex flex-col gap-gutter-xs">
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Product Design &amp; Figma Sprint</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">ACM-W &amp; Design Guild</p>
+              </header>
+              <div class="flex flex-col gap-gutter-xs pt-gutter-xs">
+                <div class="flex items-center gap-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_today</span>
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums">11 Dec 2026 · 10:00 AM</span>
+                </div>
+                <div class="flex items-center gap-gutter-sm text-light-primary dark:text-dark-primary">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">schedule</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">Deadline: 10 Dec 2026</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <footer class="px-gutter-md py-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm bg-light-surface-container-low dark:bg-dark-surface-container-low">
+            <button type="button" aria-label="Remove bookmark" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-primary dark:text-dark-primary">
+              <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bookmark</span>
+            </button>
+            <a href="../event-details/EventDetails.html" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary">
+              <span data-design-text-token="label-md" class="font-label text-label-md">View Details</span>
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+            </a>
+          </footer>
+        </article>
+
+        <!-- Saved Card 3 -->
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden flex flex-col justify-between">
+          <div class="flex flex-col">
+            <div class="aspect-video bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBfqi-ARV08ro5OdejipiVq_IyidmyUrwmutZH2ecs5qqiMXJ3aCHt7bcIMBaW6lolWbHolAwYb-5ewCKLjlnymoUA9pBREgJjeX8GCdVKuA2PWOz-84bDB9zCuCrufngK5O0jy86gGo0g_u-X2Xud1-jggAWhnbWiAIP0dtmAF6ldNuQBiLxyzl0QrIDSMrRXY-ONvpJp56HYR5ngjNUrEv1b0IHbXxs7A5V9ORFnszn41lNKElUIYtx9Xi1SpeTSS-g" alt="VITOPIA Prelims poster" class="w-full h-full object-cover">
+            </div>
+            <div class="p-gutter-md flex flex-col gap-gutter-sm">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span data-design-text-token="label-md" class="font-label text-label-md text-light-primary dark:text-dark-primary">Cultural Events</span>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant">Upcoming</span>
+              </div>
+              <header class="flex flex-col gap-gutter-xs">
+                <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">VITOPIA Prelims: Indie &amp; Acoustic</h2>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Cultural &amp; Music Club</p>
+              </header>
+              <div class="flex flex-col gap-gutter-xs pt-gutter-xs">
+                <div class="flex items-center gap-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">calendar_today</span>
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md tabular-nums">19 Dec 2026 · 05:30 PM</span>
+                </div>
+                <div class="flex items-center gap-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span class="material-symbols-outlined text-[16px]" aria-hidden="true">schedule</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums">Deadline: 16 Dec 2026</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <footer class="px-gutter-md py-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm bg-light-surface-container-low dark:bg-dark-surface-container-low">
+            <button type="button" aria-label="Remove bookmark" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-primary dark:text-dark-primary">
+              <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bookmark</span>
+            </button>
+            <a href="../event-details/EventDetails.html" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary">
+              <span data-design-text-token="label-md" class="font-label text-label-md">View Details</span>
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_forward</span>
+            </a>
+          </footer>
+        </article>
+      </div>
+    </main>
+
+    <!-- Shared Footer -->
+    <footer class="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface mb-14 md:mb-0">
+      <div class="max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg py-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-md">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-center sm:text-left">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">VIT AP Campus Events</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm">An independent student-built platform for the VIT-AP community.</span>
+        </div>
+        <div class="flex items-center gap-gutter-md">
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Your campus. Your opportunities.</span>
+          <a href="../admin-login/AdminLogin.html" aria-label="Admin Portal" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">shield</span>
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav aria-label="Mobile navigation" class="fixed bottom-0 inset-x-0 z-40 h-14 md:hidden bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant grid grid-cols-4">
+      <a href="../public-homepage-mobile/PublicHomepageMobile.html" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[19px]" aria-hidden="true">explore</span>
+        <span class="font-label text-[10px] leading-3">Discover</span>
+      </a>
+      <a href="../calendar/Calendar.html" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[19px]" aria-hidden="true">calendar_month</span>
+        <span class="font-label text-[10px] leading-3">Calendar</span>
+      </a>
+      <a href="#" aria-current="page" class="flex flex-col items-center justify-center gap-0.5 text-light-primary dark:text-dark-primary">
+        <span class="material-symbols-outlined text-[19px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bookmark</span>
+        <span class="font-label text-[10px] leading-3">Saved</span>
+      </a>
+      <a href="../student-profile/StudentProfile.html" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span class="material-symbols-outlined text-[19px]" aria-hidden="true">person</span>
+        <span class="font-label text-[10px] leading-3">Profile</span>
+      </a>
+    </nav>
+
+  </div>
+  <script>
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      const icon = document.getElementById('theme-icon');
+      if (icon) icon.textContent = isDark ? 'light_mode' : 'dark_mode';
+    }
+  </script>
+
+
+</body></html>

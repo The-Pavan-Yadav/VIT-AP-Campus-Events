@@ -1,0 +1,63 @@
+export const MAX_POSTER_BYTES = 1024 * 1024; // 1 MB strict cap
+export const TARGET_OPTIMIZED_POSTER_BYTES = 180 * 1024; // ~100-200 KB optimization target
+
+const CLOUDINARY_UPLOAD_MARKER = '/image/upload/';
+
+export function isCloudinaryPublicUploadUrl(url: string): boolean {
+  return (
+    typeof url === 'string' &&
+    url.startsWith('https://res.cloudinary.com/') &&
+    url.includes(CLOUDINARY_UPLOAD_MARKER)
+  );
+}
+
+/**
+ * Injects Cloudinary automatic format (`f_auto`), adaptive quality (`q_auto:good`),
+ * and responsive width limiting (`c_limit,w_<px>`) while leaving external or local URLs intact.
+ */
+export function buildCloudinaryTransformedUrl(
+  url: string,
+  options: { width?: number; quality?: string; format?: string } = {},
+): string {
+  if (!isCloudinaryPublicUploadUrl(url)) return url;
+
+  const idx = url.indexOf(CLOUDINARY_UPLOAD_MARKER);
+  if (idx === -1) return url;
+  const prefix = url.slice(0, idx + CLOUDINARY_UPLOAD_MARKER.length);
+  const suffix = url.slice(idx + CLOUDINARY_UPLOAD_MARKER.length);
+
+  // Skip if URL already defines explicit delivery transforms before version/public_id
+  const firstSegment = suffix.split('/')[0] ?? '';
+  if (firstSegment && !/^v\d+$/.test(firstSegment) && (firstSegment.includes(',') || firstSegment.includes('_'))) {
+    return url;
+  }
+
+  const parts = [`f_${options.format ?? 'auto'}`, `q_${options.quality ?? 'auto:good'}`];
+  if (options.width && options.width > 0) {
+    parts.push('c_limit', `w_${Math.round(options.width)}`);
+  }
+  return `${prefix}${parts.join(',')}/${suffix}`;
+}
+
+/**
+ * Returns `src`, `srcSet`, and `sizes` for fast cached responsive delivery across web viewports.
+ */
+export function getResponsivePosterProps(
+  url: string,
+  sizes = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 420px',
+): { src: string; srcSet?: string; sizes?: string } {
+  if (!isCloudinaryPublicUploadUrl(url)) {
+    return { src: url };
+  }
+
+  const widths = [480, 800, 1280];
+  const srcSet = widths
+    .map((w) => `${buildCloudinaryTransformedUrl(url, { width: w })} ${w}w`)
+    .join(', ');
+
+  return {
+    src: buildCloudinaryTransformedUrl(url, { width: 800 }),
+    srcSet,
+    sizes,
+  };
+}

@@ -1,0 +1,1354 @@
+/**
+ * Trusted server-side Firebase Admin SDK HTTP API for Super Admin & Admin operations.
+ *
+ * Requires:
+ *   - GOOGLE_APPLICATION_CREDENTIALS pointing to Firebase service account JSON
+ *   - `firebase-admin` installed in server environment
+ *   - All privileged requests verified via Firebase ID token (with revocation check) + custom claims
+ */
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import process from 'node:process';
+import { pathToFileURL } from 'node:url';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { promoteDueScheduledEvents } from './scheduledPublisher.mjs';
+import {
+  ALLOWED_MEDIA_PURPOSES,
+  buildPrivateDownloadUrl,
+  countFirestoreAssetReferences,
+  createRateLimiter,
+  decodeAndValidateBase64Image,
+  destroyCloudinaryAsset,
+  loadServerEnvFile,
+  uploadImageToCloudinary,
+} from './cloudinaryService.mjs';
+import {
+  ALLOWED_ADMIN_JOB_TITLES,
+  assertAdminClaims,
+  assertStudentClaims,
+  assertSuperAdminClaims,
+  AUTHORIZED_SUPER_ADMIN_UID,
+  extractBearerToken,
+  isStrongAdminPassword,
+  isValidRegNo,
+  normalizeRegNo,
+} from './superAdminAuthGuard.mjs';
+
+loadServerEnvFile();
+
+const EXPECTED_PROJECT_ID = 'vit-ap-campus-events';
+const PORT = Number(process.env.PORT ?? 8787);
+const ALLOWED_EVENT_CATEGORIES = new Set([
+  'Hackathons',
+  'Workshops',
+  'Technical Events',
+  'Cultural',
+  'Cultural Events',
+  'Club Activities',
+  'Competitions',
+  'Clubs',
+  'Seminars',
+  'Career Opportunities',
+  'Sports',
+]);
+
+function computeInitials(name, fallback = 'ST') {
+  const parts = String(name ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return fallback;
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function sanitizeInterests(rawInterests) {
+  if (!Array.isArray(rawInterests)) return [];
+  const unique = [];
+  for (const cat of rawInterests) {
+    if (typeof cat === 'string' && ALLOWED_EVENT_CATEGORIES.has(cat) && !unique.includes(cat)) {
+      unique.push(cat);
+    }
+    if (unique.length >= 11) break;
+  }
+  return unique;
+}
+
+function initAdminSdk() {
+  if (getApps().length > 0) return;
+
+  const rawJson =
+    process.env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+    process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON;
+  if (rawJson && rawJson.trim().startsWith('{')) {
+    const serviceAccount = JSON.parse(rawJson);
+    initializeApp({
+      credential: cert(serviceAccount),
+      projectId: EXPECTED_PROJECT_ID,
+    });
+    return;
+  }
+
+  if (
+    process.env.FIREBASE_PROJECT_ID &&
+    process.env.FIREBASE_CLIENT_EMAIL &&
+    process.env.FIREBASE_PRIVATE_KEY
+  ) {
+    initializeApp({
+      credential: cert({
+        projectId: process.env.FIREBASE_PROJECT_ID,
+        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+        privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+      }),
+      projectId: EXPECTED_PROJECT_ID,
+    });
+    return;
+  }
+
+  const credPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  if (!credPath) {
+    throw new Error(
+      'Firebase Admin credentials missing. Set FIREBASE_SERVICE_ACCOUNT_JSON (Vercel/cloud) or GOOGLE_APPLICATION_CREDENTIALS (local file path).',
+    );
+  }
+  const serviceAccount = JSON.parse(fs.readFileSync(path.resolve(credPath), 'utf8'));
+  initializeApp({
+    credential: cert(serviceAccount),
+    projectId: EXPECTED_PROJECT_ID,
+  });
+}
+
+async function verifyBearerToken(req) {
+  const token = extractBearerToken(req.headers.authorization);
+  if (!token) {
+    const err = new Error('Unauthorized: Missing Bearer Firebase ID token.');
+    err.statusCode = 401;
+    throw err;
+  }
+  try {
+    return await getAuth().verifyIdToken(token, true);
+  } catch {
+    const err = new Error('Unauthorized: Invalid, expired, or revoked Firebase ID token.');
+    err.statusCode = 401;
+    throw err;
+  }
+}
+
+async function verifySuperAdminRequest(req) {
+  const decoded = await verifyBearerToken(req);
+  return assertSuperAdminClaims(decoded);
+}
+
+async function verifyAdminRequest(req) {
+  const decoded = await verifyBearerToken(req);
+  return assertAdminClaims(decoded);
+}
+
+async function verifyStudentRequest(req) {
+  const decoded = await verifyBearerToken(req);
+  return assertStudentClaims(decoded);
+}
+
+const mediaUploadLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 15 });
+const mediaDeleteLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 40 });
+let lastPublicScheduleSyncMs = 0;
+
+function mediaAssetDocId(publicId) {
+  return crypto.createHash('sha256').update(String(publicId)).digest('hex').slice(0, 40);
+}
+
+async function resolveMediaUploader(req, adminDb, purpose) {
+  const decoded = await verifyBearerToken(req);
+  const spec = ALLOWED_MEDIA_PURPOSES[purpose];
+  if (!spec) {
+    const err = new Error('Unsupported upload purpose.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const looksLikePrivileged =
+    decoded.uid === AUTHORIZED_SUPER_ADMIN_UID ||
+    decoded.role === 'super_admin' ||
+    decoded.super_admin === true ||
+    decoded.role === 'admin' ||
+    decoded.admin === true;
+
+  if (looksLikePrivileged) {
+    const { isSuper } = assertAdminClaims(decoded);
+    if (!isSuper) {
+      const adminSnap = await adminDb.collection('admins').doc(decoded.uid).get();
+      if (!adminSnap.exists || adminSnap.data().status !== 'Active') {
+        const err = new Error('Forbidden: Active administrator account required.');
+        err.statusCode = 403;
+        throw err;
+      }
+    }
+    return {
+      uid: decoded.uid,
+      role: isSuper ? 'super_admin' : 'admin',
+      isAdmin: true,
+    };
+  }
+
+  if (!spec.roles.includes('student')) {
+    const err = new Error('Forbidden: Only administrators may upload event posters.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  assertStudentClaims(decoded);
+  const studentSnap = await adminDb.collection('students').doc(decoded.uid).get();
+  if (studentSnap.exists && studentSnap.data().status === 'Suspended') {
+    const err = new Error('Forbidden: Suspended student accounts cannot upload media.');
+    err.statusCode = 403;
+    throw err;
+  }
+
+  return {
+    uid: decoded.uid,
+    role: 'student',
+    isAdmin: false,
+  };
+}
+
+async function readJsonBody(req, maxBytes = 128 * 1024) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > maxBytes) {
+      const err = new Error('Request payload exceeds maximum allowed size.');
+      err.statusCode = 413;
+      throw err;
+    }
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8');
+  return raw ? JSON.parse(raw) : {};
+}
+
+function getAllowedCorsOrigin(req) {
+  const reqOrigin = typeof req?.headers?.origin === 'string' ? req.headers.origin.trim() : '';
+  const allowSet = new Set();
+
+  const rawAllowed = process.env.ALLOWED_ORIGIN ?? '';
+  for (const entry of rawAllowed.split(',')) {
+    const trimmed = entry.trim().replace(/\/$/, '');
+    if (trimmed) allowSet.add(trimmed);
+  }
+
+  if (process.env.VERCEL_URL) {
+    allowSet.add(`https://${process.env.VERCEL_URL.replace(/^https?:\/\//, '')}`);
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    allowSet.add(
+      `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/^https?:\/\//, '')}`,
+    );
+  }
+
+  if (!process.env.VERCEL && process.env.NODE_ENV !== 'production') {
+    allowSet.add('http://localhost:5173');
+    allowSet.add('http://127.0.0.1:5173');
+  }
+
+  if (reqOrigin && allowSet.has(reqOrigin)) {
+    return reqOrigin;
+  }
+  const first = allowSet.values().next().value;
+  return first ?? '';
+}
+
+function buildCorsHeaders(req) {
+  const origin = getAllowedCorsOrigin(req);
+  const headers = {
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+    Vary: 'Origin',
+  };
+  if (origin) {
+    headers['Access-Control-Allow-Origin'] = origin;
+  }
+  return headers;
+}
+
+function sendJson(res, req, statusCode, payload) {
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json',
+    ...buildCorsHeaders(req),
+  });
+  res.end(JSON.stringify(payload));
+}
+
+function getClientIp(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim().slice(0, 100);
+  }
+  const addr = req.socket?.remoteAddress ?? 'unknown';
+  return (addr === '::1' || addr === '::ffff:127.0.0.1' ? '127.0.0.1' : addr).slice(0, 100);
+}
+
+function formatDisplayTimestamp(date = new Date()) {
+  const formatted = new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  }).format(date);
+  return formatted.replace(',', ' ·');
+}
+
+async function generateUniqueAdminId(adminDb) {
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const num = crypto.randomInt(1000, 9999);
+    const candidate = `ADM-${num}`;
+    const existing = await adminDb
+      .collection('admins')
+      .where('id', '==', candidate)
+      .limit(1)
+      .get();
+    if (existing.empty) {
+      return candidate;
+    }
+  }
+  return `ADM-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+async function recordAuditLog(adminDb, { adminId, actorUid, event, targetIp }) {
+  await adminDb.collection('admin_logs').add({
+    timestamp: new Date().toISOString(),
+    adminId: String(adminId).slice(0, 128),
+    actorUid: String(actorUid).slice(0, 128),
+    event: String(event).slice(0, 500),
+    targetIp: String(targetIp || 'unknown').slice(0, 100),
+  });
+}
+
+function mapServerError(err) {
+  if (typeof err?.statusCode === 'number') {
+    return { status: err.statusCode, message: err.message };
+  }
+  const code = typeof err?.code === 'string' ? err.code : '';
+  switch (code) {
+    case 'auth/email-already-exists':
+      return { status: 409, message: 'An account with this email already exists in Firebase Authentication.' };
+    case 'auth/invalid-email':
+      return { status: 400, message: 'Provide a valid email address.' };
+    case 'auth/invalid-password':
+      return { status: 400, message: 'Password does not meet Firebase security requirements.' };
+    case 'auth/user-not-found':
+      return { status: 404, message: 'Administrator Firebase Auth user was not found.' };
+    default:
+      return {
+        status: 500,
+        message: err instanceof Error ? err.message : 'Server error',
+      };
+  }
+}
+
+export async function handleApiRequest(req, res) {
+  initAdminSdk();
+  const send = (statusCode, payload) => sendJson(res, req, statusCode, payload);
+
+  if (req.method === 'OPTIONS') {
+    send(204, {});
+    return;
+  }
+
+  const reqHost = req.headers.host ?? 'vit-ap-campus-events.local';
+  const url = new URL(req.url ?? '/', `https://${reqHost}`);
+  if (req.method === 'GET' && (url.pathname === '/health' || url.pathname === '/api/health')) {
+    send(200, { ok: true, service: 'vitap-campus-events-api', projectId: EXPECTED_PROJECT_ID });
+    return;
+  }
+
+  try {
+    const adminAuth = getAuth();
+    const adminDb = getFirestore();
+    const clientIp = getClientIp(req);
+
+    // Server / Cron IST Scheduled Event Publisher (runs even with zero admin sessions open)
+    if (
+      (req.method === 'GET' || req.method === 'POST') &&
+      url.pathname === '/api/cron/publish-scheduled'
+    ) {
+      const cronSecret = process.env.CRON_SECRET?.trim() ?? '';
+      const bearer = extractBearerToken(req.headers.authorization);
+      const validCron = Boolean(cronSecret && bearer && bearer === cronSecret);
+
+      if (!validCron) {
+        await verifyAdminRequest(req);
+      }
+
+      const result = await promoteDueScheduledEvents(adminDb);
+      send(200, { ok: true, ...result });
+      return;
+    }
+
+    // Debounced Public Scheduled-Event Sync (runs safely when visitors load the site even with no admin open)
+    if (req.method === 'POST' && url.pathname === '/api/public/sync-scheduled') {
+      const nowMs = Date.now();
+      if (nowMs - lastPublicScheduleSyncMs < 30_000) {
+        send(200, { ok: true, skipped: true, promotedCount: 0, promotedIds: [] });
+        return;
+      }
+      lastPublicScheduleSyncMs = nowMs;
+      const result = await promoteDueScheduledEvents(adminDb);
+      send(200, { ok: true, ...result });
+      return;
+    }
+
+    // Public engagement tracking for Published events only (increments view/registration-click counters)
+    const trackMatch = url.pathname.match(/^\/api\/public\/events\/([^/]+)\/track$/);
+    if (req.method === 'POST' && trackMatch) {
+      const eventId = decodeURIComponent(trackMatch[1]);
+      const body = await readJsonBody(req);
+      const metric = body.type === 'click' ? 'clicks' : body.type === 'view' ? 'views' : null;
+      if (!metric) {
+        send(400, { error: 'Engagement type must be "view" or "click".' });
+        return;
+      }
+      const eventRef = adminDb.collection('events').doc(eventId);
+      const eventSnap = await eventRef.get();
+      if (!eventSnap.exists || eventSnap.data().publishState !== 'Published') {
+        send(404, { error: 'Published event not found.' });
+        return;
+      }
+      await eventRef.update({
+        [metric]: FieldValue.increment(1),
+      });
+      send(200, { ok: true, metric });
+      return;
+    }
+
+    // Authenticated Server-Controlled Cloudinary Upload (Events, Submissions, Private Issue Screenshots)
+    if (req.method === 'POST' && url.pathname === '/api/media/upload') {
+      const body = await readJsonBody(req, 1_650_000);
+      const purpose = typeof body.purpose === 'string' ? body.purpose.trim() : '';
+      const caller = await resolveMediaUploader(req, adminDb, purpose);
+
+      const userLimit = caller.isAdmin ? 30 : 10;
+      const uidGate = mediaUploadLimiter.consume(`uid:${caller.uid}`, userLimit);
+      const ipGate = mediaUploadLimiter.consume(`ip:${clientIp}`, 40);
+      if (!uidGate.allowed || !ipGate.allowed) {
+        const retry = Math.max(uidGate.retryAfterSeconds, ipGate.retryAfterSeconds);
+        res.writeHead(429, {
+          'Content-Type': 'application/json',
+          'Retry-After': String(retry),
+          ...buildCorsHeaders(req),
+        });
+        res.end(
+          JSON.stringify({
+            error: `Upload rate limit exceeded. Please wait ${retry}s before uploading again.`,
+          }),
+        );
+        return;
+      }
+
+      const decodedImg = decodeAndValidateBase64Image(body.dataBase64, body.mimeType);
+      const uploaded = await uploadImageToCloudinary({
+        buffer: decodedImg.buffer,
+        format: decodedImg.format,
+        mimeType: decodedImg.mimeType,
+        purpose,
+        fileName: body.fileName,
+      });
+
+      await adminDb
+        .collection('media_assets')
+        .doc(mediaAssetDocId(uploaded.publicId))
+        .set({
+          publicId: uploaded.publicId,
+          url: uploaded.url,
+          purpose,
+          accessMode: uploaded.accessMode,
+          format: uploaded.format,
+          bytes: uploaded.bytes,
+          width: uploaded.width ?? decodedImg.width,
+          height: uploaded.height ?? decodedImg.height,
+          uploadedByUid: caller.uid,
+          uploaderRole: caller.role,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+
+      send(200, { ok: true, ...uploaded });
+      return;
+    }
+
+    // Reference-Checked Cloudinary Asset Deletion (Replaces / Removed Posters / Abandoned Uploads)
+    if (req.method === 'POST' && url.pathname === '/api/media/delete') {
+      const decoded = await verifyBearerToken(req);
+      const body = await readJsonBody(req);
+      const publicId = typeof body.publicId === 'string' ? body.publicId.trim() : '';
+      if (!publicId || publicId.length > 300 || !publicId.startsWith('vitap-campus-events/')) {
+        send(400, { error: 'Invalid or unsupported Cloudinary asset identifier.' });
+        return;
+      }
+
+      let callerIsAdmin = false;
+      const looksPrivileged =
+        decoded.uid === AUTHORIZED_SUPER_ADMIN_UID ||
+        decoded.role === 'super_admin' ||
+        decoded.super_admin === true ||
+        decoded.role === 'admin' ||
+        decoded.admin === true;
+
+      if (looksPrivileged) {
+        const { isSuper } = assertAdminClaims(decoded);
+        if (!isSuper) {
+          const adminSnap = await adminDb.collection('admins').doc(decoded.uid).get();
+          if (!adminSnap.exists || adminSnap.data().status !== 'Active') {
+            send(403, { error: 'Forbidden: Active administrator account required.' });
+            return;
+          }
+        }
+        callerIsAdmin = true;
+      }
+
+      const gate = mediaDeleteLimiter.consume(`del:${decoded.uid}`, 40);
+      if (!gate.allowed) {
+        send(429, {
+          error: `Media cleanup rate limit reached. Retry in ${gate.retryAfterSeconds}s.`,
+        });
+        return;
+      }
+
+      const assetRef = adminDb.collection('media_assets').doc(mediaAssetDocId(publicId));
+      const assetSnap = await assetRef.get();
+      if (!callerIsAdmin) {
+        if (!assetSnap.exists || assetSnap.data().uploadedByUid !== decoded.uid) {
+          send(403, {
+            error: 'Forbidden: Only administrators or the original uploader may discard an unused upload.',
+          });
+          return;
+        }
+      }
+
+      const ignore =
+        callerIsAdmin && typeof body.ignoreCollection === 'string' && typeof body.ignoreDocId === 'string'
+          ? { collection: body.ignoreCollection, docId: body.ignoreDocId }
+          : {};
+      const refCount = await countFirestoreAssetReferences(adminDb, publicId, ignore);
+      if (refCount > 0) {
+        send(200, { ok: true, deleted: false, reason: 'still-referenced' });
+        return;
+      }
+
+      const accessMode = assetSnap.exists
+        ? assetSnap.data().accessMode || 'upload'
+        : publicId.includes('/issue-screenshots/')
+        ? 'authenticated'
+        : 'upload';
+
+      await destroyCloudinaryAsset({ publicId, accessMode });
+      if (assetSnap.exists) {
+        await assetRef.delete();
+      }
+      if (callerIsAdmin) {
+        await recordAuditLog(adminDb, {
+          adminId: decoded.uid === AUTHORIZED_SUPER_ADMIN_UID ? 'SUPER-ADMIN' : decoded.uid,
+          actorUid: decoded.uid,
+          event: `Deleted unreferenced Cloudinary asset (${publicId})`,
+          targetIp: clientIp,
+        });
+      }
+
+      send(200, { ok: true, deleted: true });
+      return;
+    }
+
+    // Authenticated Private Issue Screenshot Stream (Admin / Super Admin ONLY)
+    if (req.method === 'GET' && url.pathname === '/api/admin/media/screenshot') {
+      const { decodedToken, isSuper } = await verifyAdminRequest(req);
+      if (!isSuper) {
+        const adminSnap = await adminDb.collection('admins').doc(decodedToken.uid).get();
+        if (!adminSnap.exists || adminSnap.data().status !== 'Active') {
+          send(403, { error: 'Forbidden: Active administrator account required.' });
+          return;
+        }
+      }
+
+      const issueId = url.searchParams.get('issueId')?.trim() ?? '';
+      if (!issueId) {
+        send(400, { error: 'issueId query parameter is required.' });
+        return;
+      }
+
+      const issueSnap = await adminDb.collection('reported_issues').doc(issueId).get();
+      if (!issueSnap.exists) {
+        send(404, { error: 'Reported issue not found.' });
+        return;
+      }
+
+      const issueData = issueSnap.data();
+      const publicId = typeof issueData.screenshotPublicId === 'string' ? issueData.screenshotPublicId : '';
+      if (!publicId) {
+        send(404, { error: 'No private screenshot asset is attached to this issue.' });
+        return;
+      }
+
+      const assetSnap = await adminDb.collection('media_assets').doc(mediaAssetDocId(publicId)).get();
+      const format = assetSnap.exists && assetSnap.data().format ? assetSnap.data().format : 'png';
+      const accessMode =
+        assetSnap.exists && assetSnap.data().accessMode ? assetSnap.data().accessMode : 'authenticated';
+
+      const signedDownloadUrl = buildPrivateDownloadUrl({ publicId, format, accessMode, ttlSeconds: 60 });
+      const upstream = await fetch(signedDownloadUrl);
+      if (!upstream.ok) {
+        send(502, { error: `Unable to fetch private screenshot (HTTP ${upstream.status}).` });
+        return;
+      }
+      const bytes = Buffer.from(await upstream.arrayBuffer());
+      const contentType = upstream.headers.get('content-type') || `image/${format === 'jpg' ? 'jpeg' : format}`;
+      res.writeHead(200, {
+        'Content-Type': contentType,
+        'Content-Length': String(bytes.length),
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+        ...buildCorsHeaders(req),
+      });
+      res.end(bytes);
+      return;
+    }
+
+    // Admin CMS Session Audit Routes (Admin or Super Admin)
+    if (req.method === 'POST' && url.pathname === '/api/admin/session/login') {
+      const { decodedToken, isSuper } = await verifyAdminRequest(req);
+      const lastLogin = formatDisplayTimestamp(new Date());
+
+      if (isSuper) {
+        await recordAuditLog(adminDb, {
+          adminId: 'SUPER-ADMIN',
+          actorUid: decodedToken.uid,
+          event: 'Super Admin accessed Admin CMS',
+          targetIp: clientIp,
+        });
+        send(200, { ok: true, adminId: 'SUPER-ADMIN', lastLogin });
+        return;
+      }
+
+      const adminRef = adminDb.collection('admins').doc(decodedToken.uid);
+      const snap = await adminRef.get();
+      if (!snap.exists) {
+        send(403, { error: 'Forbidden: Administrator profile not found in directory.' });
+        return;
+      }
+      const data = snap.data();
+      if (data.status !== 'Active') {
+        send(403, { error: 'Forbidden: Administrator account is suspended.' });
+        return;
+      }
+
+      const adminCode = data.id || decodedToken.uid;
+      await adminRef.update({
+        lastLogin,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      await recordAuditLog(adminDb, {
+        adminId: adminCode,
+        actorUid: decodedToken.uid,
+        event: `Admin Sign In (${data.role})`,
+        targetIp: clientIp,
+      });
+      send(200, { ok: true, adminId: adminCode, lastLogin });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/admin/session/logout') {
+      const { decodedToken, isSuper } = await verifyAdminRequest(req);
+      let adminCode = 'SUPER-ADMIN';
+      if (!isSuper) {
+        const snap = await adminDb.collection('admins').doc(decodedToken.uid).get();
+        adminCode = snap.exists ? snap.data().id || decodedToken.uid : decodedToken.uid;
+      }
+      await recordAuditLog(adminDb, {
+        adminId: adminCode,
+        actorUid: decodedToken.uid,
+        event: isSuper ? 'Super Admin signed out of Admin CMS' : 'Admin Sign Out',
+        targetIp: clientIp,
+      });
+      send(200, { ok: true });
+      return;
+    }
+
+    // Student Profile Onboarding (Verified @vitapstudent.ac.in only)
+    if (req.method === 'POST' && url.pathname === '/api/student/onboarding') {
+      const studentToken = await verifyStudentRequest(req);
+      const body = await readJsonBody(req);
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      const regNo = normalizeRegNo(body.regNo);
+      const branch = typeof body.branch === 'string' ? body.branch.trim() : '';
+      const year = typeof body.year === 'string' ? body.year.trim() : '';
+      const interests = sanitizeInterests(body.interests);
+
+      if (name.length < 2 || name.length > 120) {
+        send(400, { error: 'Full name must be between 2 and 120 characters.' });
+        return;
+      }
+      if (!isValidRegNo(regNo)) {
+        send(400, {
+          error: 'Enter a valid VIT-AP registration number (6-20 letters/digits, e.g. 24BCE0042).',
+        });
+        return;
+      }
+      if (branch.length < 2 || branch.length > 120) {
+        send(400, { error: 'Branch / specialization must be between 2 and 120 characters.' });
+        return;
+      }
+      if (year.length < 2 || year.length > 60) {
+        send(400, { error: 'Year of study is required.' });
+        return;
+      }
+
+      const uid = studentToken.uid;
+      const email = String(studentToken.email).trim().toLowerCase();
+      const initials = computeInitials(name, 'ST');
+
+      const profilePayload = await adminDb.runTransaction(async (tx) => {
+        const studentRef = adminDb.collection('students').doc(uid);
+        const regRef = adminDb.collection('student_reg_nos').doc(regNo);
+        const dupQuery = adminDb
+          .collection('students')
+          .where('regNo', '==', regNo)
+          .limit(2);
+
+        const [studentSnap, regSnap, dupSnap] = await Promise.all([
+          tx.get(studentRef),
+          tx.get(regRef),
+          tx.get(dupQuery),
+        ]);
+
+        const existing = studentSnap.exists ? studentSnap.data() : null;
+        if (existing && existing.status === 'Suspended') {
+          const err = new Error('Your student account is suspended.');
+          err.statusCode = 403;
+          throw err;
+        }
+
+        if (regSnap.exists && regSnap.data().uid !== uid) {
+          const err = new Error(
+            'This registration number is already linked to another student account.',
+          );
+          err.statusCode = 409;
+          throw err;
+        }
+        const conflictDoc = dupSnap.docs.find((d) => d.id !== uid);
+        if (conflictDoc) {
+          const err = new Error(
+            'This registration number is already linked to another student account.',
+          );
+          err.statusCode = 409;
+          throw err;
+        }
+
+        if (existing && existing.regNo && existing.regNo !== regNo) {
+          const oldRegRef = adminDb
+            .collection('student_reg_nos')
+            .doc(normalizeRegNo(existing.regNo));
+          tx.delete(oldRegRef);
+        }
+
+        tx.set(regRef, {
+          uid,
+          regNo,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+
+        const nextProfile = {
+          id: uid,
+          uid,
+          name,
+          initials,
+          email,
+          regNo,
+          branch,
+          year,
+          interests: interests.length ? interests : existing?.interests ?? [],
+          emailNotifications:
+            typeof existing?.emailNotifications === 'boolean' ? existing.emailNotifications : true,
+          odAlerts: typeof existing?.odAlerts === 'boolean' ? existing.odAlerts : true,
+          status: 'Active',
+          savedCount: typeof existing?.savedCount === 'number' ? existing.savedCount : 0,
+        };
+
+        tx.set(
+          studentRef,
+          {
+            ...nextProfile,
+            createdAt: existing?.createdAt ?? FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        );
+
+        return nextProfile;
+      });
+
+      await adminAuth.updateUser(uid, { displayName: name });
+      await adminAuth.setCustomUserClaims(uid, {
+        role: 'student',
+        student: true,
+        admin: false,
+        super_admin: false,
+      });
+
+      send(200, { ok: true, profile: profilePayload });
+      return;
+    }
+
+    // Student Profile Edit (strictly permitted fields; immutable role/status/uid/email)
+    if (req.method === 'PATCH' && url.pathname === '/api/student/profile') {
+      const studentToken = await verifyStudentRequest(req);
+      const body = await readJsonBody(req);
+      if ('role' in body || 'status' in body || 'uid' in body || 'id' in body || 'email' in body) {
+        send(403, { error: 'Forbidden: Protected account fields cannot be modified by client.' });
+        return;
+      }
+
+      const uid = studentToken.uid;
+      const updatedProfile = await adminDb.runTransaction(async (tx) => {
+        const studentRef = adminDb.collection('students').doc(uid);
+        const snap = await tx.get(studentRef);
+        if (!snap.exists) {
+          const err = new Error('Student profile not found. Complete onboarding first.');
+          err.statusCode = 404;
+          throw err;
+        }
+        const existing = snap.data();
+        if (existing.status !== 'Active') {
+          const err = new Error('Your student account is suspended.');
+          err.statusCode = 403;
+          throw err;
+        }
+
+        const patch = {};
+        if (typeof body.name === 'string') {
+          const name = body.name.trim();
+          if (name.length < 2 || name.length > 120) {
+            const err = new Error('Full name must be between 2 and 120 characters.');
+            err.statusCode = 400;
+            throw err;
+          }
+          patch.name = name;
+          patch.initials = computeInitials(name, 'ST');
+        }
+        if (typeof body.branch === 'string') {
+          const branch = body.branch.trim();
+          if (branch.length < 2 || branch.length > 120) {
+            const err = new Error('Branch / specialization must be between 2 and 120 characters.');
+            err.statusCode = 400;
+            throw err;
+          }
+          patch.branch = branch;
+        }
+        if (typeof body.year === 'string') {
+          const year = body.year.trim();
+          if (year.length < 2 || year.length > 60) {
+            const err = new Error('Year of study must be between 2 and 60 characters.');
+            err.statusCode = 400;
+            throw err;
+          }
+          patch.year = year;
+        }
+        if ('interests' in body) {
+          patch.interests = sanitizeInterests(body.interests);
+        }
+        if (typeof body.emailNotifications === 'boolean') {
+          patch.emailNotifications = body.emailNotifications;
+        }
+        if (typeof body.odAlerts === 'boolean') {
+          patch.odAlerts = body.odAlerts;
+        }
+        if (typeof body.savedCount === 'number' && Number.isInteger(body.savedCount) && body.savedCount >= 0 && body.savedCount <= 1000) {
+          patch.savedCount = body.savedCount;
+        }
+
+        if (typeof body.regNo === 'string') {
+          const nextReg = normalizeRegNo(body.regNo);
+          if (!isValidRegNo(nextReg)) {
+            const err = new Error('Enter a valid registration number (6-20 letters/digits).');
+            err.statusCode = 400;
+            throw err;
+          }
+          if (nextReg !== normalizeRegNo(existing.regNo)) {
+            const regRef = adminDb.collection('student_reg_nos').doc(nextReg);
+            const dupQuery = adminDb.collection('students').where('regNo', '==', nextReg).limit(2);
+            const [regSnap, dupSnap] = await Promise.all([tx.get(regRef), tx.get(dupQuery)]);
+            if ((regSnap.exists && regSnap.data().uid !== uid) || dupSnap.docs.some((d) => d.id !== uid)) {
+              const err = new Error('This registration number is already linked to another student account.');
+              err.statusCode = 409;
+              throw err;
+            }
+            if (existing.regNo) {
+              tx.delete(adminDb.collection('student_reg_nos').doc(normalizeRegNo(existing.regNo)));
+            }
+            tx.set(regRef, { uid, regNo: nextReg, updatedAt: FieldValue.serverTimestamp() });
+            patch.regNo = nextReg;
+          }
+        }
+
+        if (Object.keys(patch).length === 0) {
+          const err = new Error('No permitted profile fields provided.');
+          err.statusCode = 400;
+          throw err;
+        }
+
+        tx.update(studentRef, {
+          ...patch,
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+
+        return {
+          id: existing.id || uid,
+          uid,
+          name: patch.name ?? existing.name,
+          initials: patch.initials ?? existing.initials,
+          email: existing.email,
+          regNo: patch.regNo ?? existing.regNo,
+          branch: patch.branch ?? existing.branch,
+          year: patch.year ?? existing.year,
+          interests: patch.interests ?? existing.interests ?? [],
+          emailNotifications: patch.emailNotifications ?? existing.emailNotifications,
+          odAlerts: patch.odAlerts ?? existing.odAlerts,
+          status: existing.status,
+          savedCount: patch.savedCount ?? existing.savedCount ?? 0,
+        };
+      });
+
+      if (typeof body.name === 'string') {
+        await adminAuth.updateUser(uid, { displayName: updatedProfile.name });
+      }
+
+      send(200, { ok: true, profile: updatedProfile });
+      return;
+    }
+
+    // Student Account Deletion (cleans regNo reservation + Firestore profile + Auth account)
+    if (req.method === 'DELETE' && url.pathname === '/api/student/account') {
+      const studentToken = await verifyStudentRequest(req);
+      const uid = studentToken.uid;
+
+      await adminDb.runTransaction(async (tx) => {
+        const studentRef = adminDb.collection('students').doc(uid);
+        const snap = await tx.get(studentRef);
+        if (snap.exists) {
+          const regNo = normalizeRegNo(snap.data().regNo);
+          if (regNo) {
+            const regRef = adminDb.collection('student_reg_nos').doc(regNo);
+            const regSnap = await tx.get(regRef);
+            if (regSnap.exists && regSnap.data().uid === uid) {
+              tx.delete(regRef);
+            }
+          }
+          tx.delete(studentRef);
+        }
+      });
+
+      await adminAuth.revokeRefreshTokens(uid).catch(() => undefined);
+      await adminAuth.deleteUser(uid).catch((err) => {
+        if (err?.code !== 'auth/user-not-found') throw err;
+      });
+
+      send(200, { ok: true });
+      return;
+    }
+
+    // Admin Management of Students (Suspend / Reactivate with session revocation)
+    const studentStatusMatch = url.pathname.match(/^\/api\/admin\/students\/([^/]+)\/status$/);
+    if (req.method === 'PATCH' && studentStatusMatch) {
+      const { decodedToken, isSuper } = await verifyAdminRequest(req);
+      let actorId = 'SUPER-ADMIN';
+      if (!isSuper) {
+        const callerSnap = await adminDb.collection('admins').doc(decodedToken.uid).get();
+        if (!callerSnap.exists || callerSnap.data().status !== 'Active') {
+          send(403, { error: 'Forbidden: Active administrator account required.' });
+          return;
+        }
+        actorId = callerSnap.data().id || decodedToken.uid;
+      }
+
+      const targetUid = decodeURIComponent(studentStatusMatch[1]);
+      const body = await readJsonBody(req);
+      if (body.status !== 'Active' && body.status !== 'Suspended') {
+        send(400, { error: 'Status must be Active or Suspended.' });
+        return;
+      }
+
+      const studentRef = adminDb.collection('students').doc(targetUid);
+      const studentSnap = await studentRef.get();
+      if (!studentSnap.exists) {
+        send(404, { error: 'Student profile not found.' });
+        return;
+      }
+      const studentData = studentSnap.data();
+
+      await adminAuth.updateUser(targetUid, { disabled: body.status === 'Suspended' });
+      if (body.status === 'Suspended') {
+        await adminAuth.revokeRefreshTokens(targetUid);
+      }
+      await studentRef.update({
+        status: body.status,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      const label = studentData.regNo || targetUid;
+      await recordAuditLog(adminDb, {
+        adminId: actorId,
+        actorUid: decodedToken.uid,
+        event:
+          body.status === 'Suspended'
+            ? `Suspended Student ${label} · Sessions revoked`
+            : `Reactivated Student ${label}`,
+        targetIp: clientIp,
+      });
+
+      send(200, { ok: true, status: body.status });
+      return;
+    }
+
+    // Strict Super Admin Routes
+    const superAdmin = await verifySuperAdminRequest(req);
+
+    if (req.method === 'POST' && url.pathname === '/api/super-admin/admins') {
+      const body = await readJsonBody(req);
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const role = typeof body.role === 'string' ? body.role.trim() : '';
+      const department = typeof body.department === 'string' ? body.department.trim() : '';
+      const initialPassword = typeof body.initialPassword === 'string' ? body.initialPassword : '';
+
+      if (name.length < 2 || name.length > 120) {
+        send(400, { error: 'Full name must be between 2 and 120 characters.' });
+        return;
+      }
+      if (!email) {
+        send(400, { error: 'Valid email address is required.' });
+        return;
+      }
+      if (!isStrongAdminPassword(initialPassword)) {
+        send(400, {
+          error: 'Password must be at least 12 characters with uppercase, lowercase, number, and symbol.',
+        });
+        return;
+      }
+      if (role === 'super_admin') {
+        send(403, { error: 'Only one Super Admin account is permitted.' });
+        return;
+      }
+      if (!ALLOWED_ADMIN_JOB_TITLES.includes(role)) {
+        send(400, { error: 'Invalid administrator job title.' });
+        return;
+      }
+      if (department.length < 2 || department.length > 120) {
+        send(400, { error: 'Department / Cell must be between 2 and 120 characters.' });
+        return;
+      }
+
+      const adminCode = await generateUniqueAdminId(adminDb);
+      const created = await adminAuth.createUser({
+        email,
+        password: initialPassword,
+        displayName: name,
+      });
+
+      try {
+        // Strictly 3 authorization roles: job titles live in Firestore metadata only.
+        await adminAuth.setCustomUserClaims(created.uid, {
+          role: 'admin',
+          admin: true,
+          super_admin: false,
+        });
+
+        await adminDb.collection('admins').doc(created.uid).set({
+          id: adminCode,
+          name,
+          email: created.email ?? email,
+          role,
+          department,
+          status: 'Active',
+          lastLogin: 'Never',
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+
+        await recordAuditLog(adminDb, {
+          adminId: 'SUPER-ADMIN',
+          actorUid: superAdmin.uid,
+          event: `Created Admin ${adminCode} (${role}) · Initial password assigned`,
+          targetIp: clientIp,
+        });
+      } catch (err) {
+        await adminAuth.deleteUser(created.uid).catch(() => undefined);
+        throw err;
+      }
+
+      send(201, {
+        uid: created.uid,
+        id: adminCode,
+        email: created.email ?? email,
+        name,
+        role,
+        department,
+        status: 'Active',
+        lastLogin: 'Never',
+      });
+      return;
+    }
+
+    const resetMatch = url.pathname.match(/^\/api\/super-admin\/admins\/([^/]+)\/reset-password$/);
+    if (req.method === 'POST' && resetMatch) {
+      const targetUid = decodeURIComponent(resetMatch[1]);
+      if (targetUid === AUTHORIZED_SUPER_ADMIN_UID) {
+        send(403, { error: 'Cannot reset Super Admin via admin endpoint.' });
+        return;
+      }
+      const body = await readJsonBody(req);
+      if (!isStrongAdminPassword(body.newPassword)) {
+        send(400, {
+          error: 'Strong newPassword (12+ chars, upper, lower, number, symbol) is required.',
+        });
+        return;
+      }
+
+      const adminRef = adminDb.collection('admins').doc(targetUid);
+      const snap = await adminRef.get();
+      if (!snap.exists) {
+        send(404, { error: 'Administrator record not found.' });
+        return;
+      }
+      const adminCode = snap.data().id || targetUid;
+
+      await adminAuth.updateUser(targetUid, { password: body.newPassword });
+      await adminAuth.revokeRefreshTokens(targetUid);
+      await adminRef.update({ updatedAt: FieldValue.serverTimestamp() });
+
+      await recordAuditLog(adminDb, {
+        adminId: 'SUPER-ADMIN',
+        actorUid: superAdmin.uid,
+        event: `Password reset applied for ${adminCode} · Sessions revoked`,
+        targetIp: clientIp,
+      });
+
+      send(200, { ok: true });
+      return;
+    }
+
+    const adminMatch = url.pathname.match(/^\/api\/super-admin\/admins\/([^/]+)$/);
+    if (adminMatch && req.method === 'PATCH') {
+      const targetUid = decodeURIComponent(adminMatch[1]);
+      if (targetUid === AUTHORIZED_SUPER_ADMIN_UID) {
+        send(403, { error: 'Cannot modify authorized Super Admin via admin endpoint.' });
+        return;
+      }
+
+      const adminRef = adminDb.collection('admins').doc(targetUid);
+      const snap = await adminRef.get();
+      if (!snap.exists) {
+        send(404, { error: 'Administrator record not found.' });
+        return;
+      }
+      const existing = snap.data();
+      const adminCode = existing.id || targetUid;
+
+      const body = await readJsonBody(req);
+      const firestorePatch = {};
+      const authPatch = {};
+
+      if (typeof body.name === 'string') {
+        const name = body.name.trim();
+        if (name.length < 2 || name.length > 120) {
+          send(400, { error: 'Full name must be between 2 and 120 characters.' });
+          return;
+        }
+        firestorePatch.name = name;
+        authPatch.displayName = name;
+      }
+      if (typeof body.email === 'string') {
+        const email = body.email.trim().toLowerCase();
+        if (!email) {
+          send(400, { error: 'Valid email address is required.' });
+          return;
+        }
+        firestorePatch.email = email;
+        if (email !== String(existing.email ?? '').toLowerCase()) {
+          authPatch.email = email;
+        }
+      }
+      if (typeof body.role === 'string') {
+        if (!ALLOWED_ADMIN_JOB_TITLES.includes(body.role)) {
+          send(400, { error: 'Invalid administrator job title.' });
+          return;
+        }
+        firestorePatch.role = body.role;
+      }
+      if (typeof body.department === 'string') {
+        const department = body.department.trim();
+        if (department.length < 2 || department.length > 120) {
+          send(400, { error: 'Department / Cell must be between 2 and 120 characters.' });
+          return;
+        }
+        firestorePatch.department = department;
+      }
+      if (body.status === 'Suspended' || body.status === 'Active') {
+        firestorePatch.status = body.status;
+        authPatch.disabled = body.status === 'Suspended';
+      }
+
+      if (Object.keys(firestorePatch).length === 0) {
+        send(400, { error: 'No valid update fields provided.' });
+        return;
+      }
+
+      firestorePatch.updatedAt = FieldValue.serverTimestamp();
+
+      if (Object.keys(authPatch).length > 0) {
+        await adminAuth.updateUser(targetUid, authPatch);
+      }
+      if (firestorePatch.status === 'Suspended') {
+        await adminAuth.revokeRefreshTokens(targetUid);
+      }
+
+      await adminRef.update(firestorePatch);
+
+      let auditEvent = `Updated Admin ${adminCode} (${firestorePatch.role ?? existing.role})`;
+      if (firestorePatch.status === 'Suspended') {
+        auditEvent = `Suspended Admin ${adminCode} · Sessions revoked`;
+      } else if (firestorePatch.status === 'Active' && existing.status === 'Suspended') {
+        auditEvent = `Reactivated Admin ${adminCode}`;
+      }
+
+      await recordAuditLog(adminDb, {
+        adminId: 'SUPER-ADMIN',
+        actorUid: superAdmin.uid,
+        event: auditEvent,
+        targetIp: clientIp,
+      });
+
+      send(200, { ok: true });
+      return;
+    }
+
+    if (adminMatch && req.method === 'DELETE') {
+      const targetUid = decodeURIComponent(adminMatch[1]);
+      if (targetUid === AUTHORIZED_SUPER_ADMIN_UID) {
+        send(403, { error: 'Cannot delete authorized Super Admin account.' });
+        return;
+      }
+
+      const adminRef = adminDb.collection('admins').doc(targetUid);
+      const snap = await adminRef.get();
+      const adminCode = snap.exists ? snap.data().id || targetUid : targetUid;
+
+      try {
+        await adminAuth.revokeRefreshTokens(targetUid);
+        await adminAuth.deleteUser(targetUid);
+      } catch (err) {
+        if (err?.code !== 'auth/user-not-found') {
+          throw err;
+        }
+      }
+
+      if (snap.exists) {
+        await adminRef.delete();
+      }
+
+      await recordAuditLog(adminDb, {
+        adminId: 'SUPER-ADMIN',
+        actorUid: superAdmin.uid,
+        event: `Deleted Admin ${adminCode}`,
+        targetIp: clientIp,
+      });
+
+      send(200, { ok: true });
+      return;
+    }
+
+    if (req.method === 'PATCH' && url.pathname === '/api/super-admin/settings') {
+      const body = await readJsonBody(req);
+      await adminDb
+        .collection('platform_settings')
+        .doc('global')
+        .set(
+          {
+            ...body,
+            updatedAt: FieldValue.serverTimestamp(),
+            updatedBy: superAdmin.uid,
+          },
+          { merge: true },
+        );
+
+      const publicKeys = [
+        'bannerEnabled',
+        'bannerText',
+        'bannerLinkText',
+        'bannerLinkHref',
+        'maintenanceMode',
+        'studentSubmissionsOpen',
+        'privacySummary',
+        'termsSummary',
+        'cookieSummary',
+        'aboutSummary',
+      ];
+      const publicPatch = {};
+      for (const key of publicKeys) {
+        if (key in body) publicPatch[key] = body[key];
+      }
+      if (Object.keys(publicPatch).length > 0) {
+        await adminDb
+          .collection('public_config')
+          .doc('global')
+          .set(
+            {
+              ...publicPatch,
+              updatedAt: FieldValue.serverTimestamp(),
+            },
+            { merge: true },
+          );
+      }
+
+      await recordAuditLog(adminDb, {
+        adminId: 'SUPER-ADMIN',
+        actorUid: superAdmin.uid,
+        event: `Updated platform settings (${Object.keys(body).join(', ')})`,
+        targetIp: clientIp,
+      });
+
+      send(200, { ok: true });
+      return;
+    }
+
+    send(404, { error: 'Not found' });
+  } catch (err) {
+    const mapped = mapServerError(err);
+    send(mapped.status, { error: mapped.message });
+  }
+}
+
+const isMainEntry =
+  typeof process.argv[1] === 'string' &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isMainEntry) {
+  initAdminSdk();
+  const server = http.createServer((req, res) => {
+    void handleApiRequest(req, res);
+  });
+
+  // Background IST scheduled-publish sweeper when running as a persistent Node service
+  const schedulerInterval = setInterval(() => {
+    promoteDueScheduledEvents(getFirestore()).catch(() => undefined);
+  }, 60_000);
+  schedulerInterval.unref?.();
+
+  server.listen(PORT, () => {
+    console.log(`VIT-AP Campus Events backend listening on port ${PORT}`);
+  });
+}

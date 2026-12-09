@@ -1,0 +1,227 @@
+import { AdminAccount, EventCategory, PlatformSettings, StudentProfileData } from '../types';
+
+export interface PrivilegedCreateAdminPayload {
+  name: string;
+  email: string;
+  role: AdminAccount['role'];
+  department: string;
+  initialPassword: string;
+}
+
+export interface PrivilegedUpdateAdminPayload {
+  id: string;
+  patch: Partial<Pick<AdminAccount, 'name' | 'email' | 'role' | 'department' | 'status'>>;
+}
+
+export interface PrivilegedResetPasswordPayload {
+  id: string;
+  newPassword: string;
+}
+
+export interface CreatedAdminResponse {
+  uid: string;
+  id: string;
+  email: string;
+  name: string;
+  role: AdminAccount['role'];
+  department: string;
+  status: AdminAccount['status'];
+  lastLogin: string;
+}
+
+const API_BASE = import.meta.env.VITE_SUPER_ADMIN_API_URL?.replace(/\/$/, '') ?? '';
+
+async function callBackendEndpoint<TResponse>(
+  path: string,
+  method: 'POST' | 'PATCH' | 'DELETE',
+  idToken: string,
+  body?: unknown,
+): Promise<TResponse> {
+  if (!idToken) {
+    throw new Error('Missing verified Firebase ID token.');
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    const msg =
+      typeof errBody?.error === 'string'
+        ? errBody.error
+        : `Operation failed (HTTP ${res.status})`;
+    throw new Error(msg);
+  }
+
+  return (await res.json().catch(() => undefined)) as TResponse;
+}
+
+export const superAdminApi = {
+  createAdmin: (idToken: string, payload: PrivilegedCreateAdminPayload) =>
+    callBackendEndpoint<CreatedAdminResponse>(
+      '/api/super-admin/admins',
+      'POST',
+      idToken,
+      payload,
+    ),
+
+  updateAdmin: (idToken: string, payload: PrivilegedUpdateAdminPayload) =>
+    callBackendEndpoint<{ ok: true }>(
+      `/api/super-admin/admins/${encodeURIComponent(payload.id)}`,
+      'PATCH',
+      idToken,
+      payload.patch,
+    ),
+
+  resetAdminPassword: (idToken: string, payload: PrivilegedResetPasswordPayload) =>
+    callBackendEndpoint<{ ok: true }>(
+      `/api/super-admin/admins/${encodeURIComponent(payload.id)}/reset-password`,
+      'POST',
+      idToken,
+      { newPassword: payload.newPassword },
+    ),
+
+  deleteAdmin: (idToken: string, adminId: string) =>
+    callBackendEndpoint<{ ok: true }>(
+      `/api/super-admin/admins/${encodeURIComponent(adminId)}`,
+      'DELETE',
+      idToken,
+    ),
+
+  updatePlatformSettings: (idToken: string, patch: Partial<PlatformSettings>) =>
+    callBackendEndpoint<{ ok: true }>(
+      '/api/super-admin/settings',
+      'PATCH',
+      idToken,
+      patch,
+    ),
+};
+
+export const adminSessionApi = {
+  recordLogin: (idToken: string) =>
+    callBackendEndpoint<{ ok: true; adminId: string; lastLogin: string }>(
+      '/api/admin/session/login',
+      'POST',
+      idToken,
+    ),
+
+  recordLogout: (idToken: string) =>
+    callBackendEndpoint<{ ok: true }>(
+      '/api/admin/session/logout',
+      'POST',
+      idToken,
+    ),
+};
+
+export interface StudentOnboardingPayload {
+  name: string;
+  regNo: string;
+  branch: string;
+  year: string;
+  interests: EventCategory[];
+}
+
+export interface StudentProfilePatchPayload {
+  name?: string;
+  regNo?: string;
+  branch?: string;
+  year?: string;
+  interests?: EventCategory[];
+  emailNotifications?: boolean;
+  odAlerts?: boolean;
+  savedCount?: number;
+}
+
+export const studentApi = {
+  completeOnboarding: (idToken: string, payload: StudentOnboardingPayload) =>
+    callBackendEndpoint<{ ok: true; profile: StudentProfileData }>(
+      '/api/student/onboarding',
+      'POST',
+      idToken,
+      payload,
+    ),
+
+  updateProfile: (idToken: string, patch: StudentProfilePatchPayload) =>
+    callBackendEndpoint<{ ok: true; profile: StudentProfileData }>(
+      '/api/student/profile',
+      'PATCH',
+      idToken,
+      patch,
+    ),
+
+  deleteAccount: (idToken: string) =>
+    callBackendEndpoint<{ ok: true }>('/api/student/account', 'DELETE', idToken),
+};
+
+export const adminStudentsApi = {
+  setStudentStatus: (
+    idToken: string,
+    studentUid: string,
+    status: StudentProfileData['status'],
+  ) =>
+    callBackendEndpoint<{ ok: true; status: StudentProfileData['status'] }>(
+      `/api/admin/students/${encodeURIComponent(studentUid)}/status`,
+      'PATCH',
+      idToken,
+      { status },
+    ),
+};
+
+export const publicMetricsApi = {
+  trackEventEngagement: async (eventId: string, type: 'view' | 'click'): Promise<void> => {
+    if (!eventId) return;
+    await fetch(`${API_BASE}/api/public/events/${encodeURIComponent(eventId)}/track`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type }),
+    }).catch(() => undefined);
+  },
+
+  syncDueScheduledEvents: async (): Promise<void> => {
+    await fetch(`${API_BASE}/api/public/sync-scheduled`, {
+      method: 'POST',
+    }).catch(() => undefined);
+  },
+};
+
+export const mediaApi = {
+  deleteIfUnreferenced: (
+    idToken: string,
+    payload: { publicId: string; ignoreCollection?: string; ignoreDocId?: string },
+  ) =>
+    callBackendEndpoint<{ ok: true; deleted: boolean; reason?: string }>(
+      '/api/media/delete',
+      'POST',
+      idToken,
+      payload,
+    ),
+
+  fetchPrivateScreenshotBlobUrl: async (idToken: string, issueId: string): Promise<string> => {
+    if (!idToken) throw new Error('Missing verified Admin Firebase ID token.');
+    const res = await fetch(
+      `${API_BASE}/api/admin/media/screenshot?issueId=${encodeURIComponent(issueId)}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+        },
+      },
+    );
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const msg =
+        typeof errBody?.error === 'string'
+          ? errBody.error
+          : `Failed to load private screenshot (HTTP ${res.status}).`;
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  },
+};

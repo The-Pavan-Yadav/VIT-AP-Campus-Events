@@ -1,0 +1,582 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Super Admin Portal — VIT AP Campus Events</title>
+  <link rel="icon" type="image/png" href="../../uploads/a_polished_high_quality_white_mode_promo-2aee7d.png">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'burgundy': '#7C1D2E',
+        'burgundy-soft': '#9E2A3F',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'info': '#1D4ED8',
+        'on-info': '#FFFFFF',
+        'light-primary': '#7C1D2E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FDF2F4',
+        'light-on-primary-container': '#5D031A',
+        'light-secondary': '#18181B',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#F4F4F5',
+        'light-on-secondary-container': '#18181B',
+        'light-tertiary': '#52525B',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#7F1D1D',
+        'light-success-container': '#DCFCE7',
+        'light-on-success-container': '#14532D',
+        'light-warning-container': '#FEF3C7',
+        'light-on-warning-container': '#78350F',
+        'light-background': '#FAF9F6',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F3F1EC',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FAF9F6',
+        'light-surface-container': '#F3F1EC',
+        'light-surface-container-high': '#E7E4DD',
+        'light-surface-container-highest': '#D8D4CB',
+        'light-on-surface': '#18181B',
+        'light-surface-variant': '#F3F1EC',
+        'light-on-surface-variant': '#52525B',
+        'light-outline': '#71717A',
+        'light-outline-variant': '#E5E2DA',
+        'light-inverse-surface': '#18181B',
+        'light-inverse-on-surface': '#FAF9F6',
+        'dark-primary': '#E26B78',
+        'dark-on-primary': '#3B0611',
+        'dark-primary-container': '#4C101B',
+        'dark-on-primary-container': '#FFDADB',
+        'dark-secondary': '#FAFAFA',
+        'dark-on-secondary': '#121214',
+        'dark-secondary-container': '#242428',
+        'dark-on-secondary-container': '#FAFAFA',
+        'dark-tertiary': '#A1A1AA',
+        'dark-on-tertiary': '#121214',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+        'dark-error-container': '#7F1D1D',
+        'dark-on-error-container': '#FEE2E2',
+        'dark-success-container': '#052E16',
+        'dark-on-success-container': '#86EFAC',
+        'dark-warning-container': '#451A03',
+        'dark-on-warning-container': '#FCD34D',
+        'dark-background': '#121214',
+        'dark-on-background': '#F4F4F5',
+        'dark-surface': '#18181B',
+        'dark-surface-dim': '#121214',
+        'dark-surface-bright': '#27272A',
+        'dark-surface-container-lowest': '#121214',
+        'dark-surface-container-low': '#18181B',
+        'dark-surface-container': '#1F1F23',
+        'dark-surface-container-high': '#27272A',
+        'dark-surface-container-highest': '#3F3F46',
+        'dark-on-surface': '#F4F4F5',
+        'dark-surface-variant': '#1F1F23',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#71717A',
+        'dark-outline-variant': '#27272A',
+        'dark-inverse-surface': '#FAF9F6',
+        'dark-inverse-on-surface': '#18181B',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Geist"', 'sans-serif'],
+        'headline': ['"Geist"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-1.2px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.8px', fontWeight: '600' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.6px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col lg:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Mobile / Tablet Header -->
+    <header class="lg:hidden sticky top-0 z-30 h-14 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <button type="button" onclick="toggleMobileSidebar(true)" aria-label="Open Super Admin navigation" class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span></button>
+        <span class="font-title text-title-md">Super Admin</span>
+      </div>
+      <div class="flex items-center gap-gutter-xs">
+        <button type="button" onclick="openCreateModal()" class="px-gutter-sm py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">+ Admin</button>
+        <button type="button" onclick="toggleTheme()" aria-label="Toggle theme" class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant"><span id="theme-icon-mobile" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span></button>
+      </div>
+    </header>
+    <div id="mobile-sidebar-backdrop" onclick="toggleMobileSidebar(false)" class="hidden fixed inset-0 z-40 bg-light-inverse-surface/50 dark:bg-dark-background/70 lg:hidden"></div>
+
+    <!-- Collapsible Super Admin Sidebar -->
+    <aside id="sa-sidebar" data-collapsed="false" class="hidden lg:flex fixed lg:sticky top-0 left-0 z-50 lg:z-20 w-64 h-[1024px] bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant flex-col justify-between shrink-0 transition-all duration-state-change" data-stitch-vh="h-[1024px]===h-screen">
+      <div class="flex flex-col flex-1 min-h-0">
+        <div class="h-14 px-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-xs shrink-0">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBkTSE8bjrHOVtjvlInkp5Nup2NeOExizs-Ick9IpJh-0vlPTSv1A_woAqJ0GBliPag-B1qZqagXu4SG6O6WHma5nFN52UZ5qTAKGwiCNGmVUoNQSVl8sWNW0pqzdZgSit3_2c5gWGuKC5pOL4ypHusj773dri3QrbwUR80_mULPS7wSInhvCDVo5YVOzvOCetFY9aZuV8KElxe0xtjVfou96bh05yQWob1b27z5NkECvhJCxQ1FWe-9Ku_" alt="VIT AP Campus Events" class="w-7 h-7 shrink-0 rounded object-cover block dark:hidden">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBXRq4WkhlwWqGAEWlXJyM4V1oIfLwkYnc3wm_HmnorP9JW7ue6Wy3G_5OvmHOC6IPMzRK7I-6ChjbeNNZisFMdUUCtrLCewWvICbBvlLFQY75if-R1Lmkc1Qz12lYEPY6gTGw0oe8_LxDL7Ip3UjtiYMhKSA-q8rmyO1MLgih0BpzG-ISxqiWUzxxGNEfbL_Cfs4bnTbcJkWpaWo4UyxMfkqXrkFaMB_l6UhM9kXEVayKuSNWV2Q2hoqnS" alt="VIT AP Campus Events" class="w-7 h-7 shrink-0 rounded object-cover hidden dark:block">
+            <div class="sa-label flex flex-col min-w-0">
+              <span class="font-title text-title-md leading-tight truncate">Super Admin</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Root Governance</span>
+            </div>
+          </div>
+          <button type="button" onclick="toggleDesktopSidebar()" aria-label="Collapse sidebar" class="hidden lg:inline-flex items-center justify-center w-7 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dock_to_right</span>
+          </button>
+          <button type="button" onclick="toggleMobileSidebar(false)" aria-label="Close navigation" class="lg:hidden p-1"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
+        </div>
+
+        <nav aria-label="Super Admin navigation" class="flex-1 overflow-y-auto px-gutter-sm py-gutter-md flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-0.5">
+            <span class="sa-group px-gutter-sm pb-1 font-label text-[11px] uppercase tracking-wider text-light-outline dark:text-dark-outline">Super Admin</span>
+            <a href="#admin-accounts" class="flex items-center justify-between px-gutter-sm py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface">
+              <span class="flex items-center gap-gutter-sm min-w-0"><span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">manage_accounts</span><span class="sa-label font-label text-label-md truncate">Admin Accounts</span></span>
+              <span class="sa-label font-mono text-[11px] px-1.5 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high">8</span>
+            </a>
+            <button type="button" onclick="openCreateModal()" class="w-full text-left flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">person_add</span><span class="sa-label font-label text-label-md truncate">Create Admin</span>
+            </button>
+            <a href="#admin-activity" class="flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">receipt_long</span><span class="sa-label font-label text-label-md truncate">Login &amp; Activity Logs</span>
+            </a>
+            <a href="#global-settings" class="flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">tune</span><span class="sa-label font-label text-label-md truncate">Global Settings</span>
+            </a>
+          </div>
+
+          <div class="flex flex-col gap-0.5">
+            <span class="sa-group px-gutter-sm pb-1 font-label text-[11px] uppercase tracking-wider text-light-outline dark:text-dark-outline">Admin CMS Access</span>
+            <a href="../admin-dashboard/AdminDashboard.html" class="flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"><span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">dashboard</span><span class="sa-label font-label text-label-md truncate">Admin Dashboard</span></a>
+            <a href="../admin-submissions/AdminSubmissions.html" class="flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"><span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">inbox</span><span class="sa-label font-label text-label-md truncate">Event Submissions</span></a>
+            <a href="../admin-future-events/AdminFutureEvents.html" class="flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"><span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">upcoming</span><span class="sa-label font-label text-label-md truncate">Future Events</span></a>
+            <a href="../admin-od/AdminOdManagement.html" class="flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"><span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">verified_user</span><span class="sa-label font-label text-label-md truncate">OD Management</span></a>
+            <a href="../admin-issues/AdminIssues.html" class="flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"><span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">bug_report</span><span class="sa-label font-label text-label-md truncate">Reported Issues</span></a>
+            <a href="../admin-messages/AdminMessages.html" class="flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"><span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">mail</span><span class="sa-label font-label text-label-md truncate">Contact Messages</span></a>
+            <a href="../admin-students/AdminStudents.html" class="flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"><span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">group</span><span class="sa-label font-label text-label-md truncate">Registered Students</span></a>
+            <a href="../admin-platform/AdminPlatform.html" class="flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"><span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">gavel</span><span class="sa-label font-label text-label-md truncate">Legal &amp; Announcements</span></a>
+          </div>
+        </nav>
+      </div>
+
+      <div class="p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-xs shrink-0">
+        <div class="flex items-center gap-gutter-sm px-gutter-xs py-1">
+          <div class="w-7 h-7 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center font-label text-label-sm shrink-0">SA</div>
+          <div class="sa-label flex flex-col min-w-0">
+            <span class="font-label text-label-sm truncate">Root Super Admin</span>
+            <span class="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Role: Super Admin</span>
+          </div>
+        </div>
+        <a href="../super-admin-login/SuperAdminLogin.html" class="flex items-center gap-gutter-sm px-gutter-xs py-1 rounded text-light-error dark:text-dark-error">
+          <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">logout</span>
+          <span class="sa-label font-label text-label-sm truncate">Sign Out</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="hidden lg:flex sticky top-0 z-10 h-14 bg-light-surface/95 dark:bg-dark-surface/95 border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-xl items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Super Admin Portal</span>
+          <span class="text-light-outline dark:text-dark-outline">/</span>
+          <span class="font-label text-label-md">Administrator Governance</span>
+          <span class="ml-gutter-sm inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+            <span>Roles: Super Admin · Admin · Student</span>
+          </span>
+        </div>
+        <div class="flex items-center gap-gutter-sm">
+          <button type="button" onclick="toggleTheme()" aria-label="Toggle theme" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span id="theme-icon" class="material-symbols-outlined text-[16px]" aria-hidden="true">dark_mode</span>
+          </button>
+          <button type="button" onclick="openCreateModal()" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-90">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">person_add</span>
+            <span>Create Admin</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-gutter-md sm:p-gutter-lg lg:p-gutter-xl space-y-gutter-lg" data-firestore-collection="admins" data-auth-role="super_admin">
+        <!-- Header & KPI Counts -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+          <div>
+            <h1 class="font-headline text-headline-lg-mobile sm:text-headline-md">Administrator Management</h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Create, edit, suspend, reset passwords, and audit standard Admin accounts. Passwords are never stored or exposed in plaintext.</p>
+          </div>
+        </div>
+
+        <!-- Total, Active, Suspended Admin Counts + Students -->
+        <section class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm sm:gap-gutter-md">
+          <article class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Total Admins</span>
+            <p id="kpi-total" class="font-headline text-headline-md mt-1 tabular-nums">8</p>
+          </article>
+          <article class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Active Admins</span>
+            <p id="kpi-active" class="font-headline text-headline-md mt-1 text-success tabular-nums">6</p>
+          </article>
+          <article class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Suspended Admins</span>
+            <p id="kpi-suspended" class="font-headline text-headline-md mt-1 text-warning tabular-nums">2</p>
+          </article>
+          <article class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Registered Students</span>
+            <p class="font-headline text-headline-md mt-1 tabular-nums">2,840</p>
+          </article>
+        </section>
+
+        <!-- Administrator Management Table -->
+        <section id="admin-accounts" class="space-y-gutter-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+            <div class="relative flex items-center w-full sm:w-80">
+              <span class="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline absolute left-gutter-sm pointer-events-none" aria-hidden="true">search</span>
+              <input id="admin-search" oninput="filterAdmins()" type="search" placeholder="Search Admin ID, name, or email..." class="w-full pl-9 pr-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-sm focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none">
+            </div>
+            <select id="admin-status-filter" onchange="filterAdmins()" class="px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm self-start">
+              <option value="all">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+            </select>
+          </div>
+
+          <div class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                    <th class="px-gutter-md py-gutter-sm font-label text-label-sm">Admin ID</th>
+                    <th class="px-gutter-md py-gutter-sm font-label text-label-sm">Administrator</th>
+                    <th class="px-gutter-md py-gutter-sm font-label text-label-sm">Role</th>
+                    <th class="px-gutter-md py-gutter-sm font-label text-label-sm">Status</th>
+                    <th class="px-gutter-md py-gutter-sm font-label text-label-sm">Last Login</th>
+                    <th class="px-gutter-md py-gutter-sm font-label text-label-sm text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admins-tbody" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+                  <tr class="admin-row" data-status="active" data-search="adm-vitap-001 dr k venkata rao admin@vitap.ac.in">
+                    <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">ADM-VITAP-001</td>
+                    <td class="px-gutter-md py-gutter-sm"><div><p class="font-body text-body-md">Dr. K. Venkata Rao</p><p class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">venkatarao.k@vitap.ac.in</p></div></td>
+                    <td class="px-gutter-md py-gutter-sm"><span class="font-mono text-[11px] px-2 py-0.5 rounded border border-light-outline-variant dark:border-dark-outline-variant">Admin</span></td>
+                    <td class="px-gutter-md py-gutter-sm"><span class="status-pill font-label text-[11px] px-2 py-0.5 rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container">Active</span></td>
+                    <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">08 Dec 2026 · 14:40</td>
+                    <td class="px-gutter-md py-gutter-sm text-right">
+                      <div class="inline-flex items-center gap-1">
+                        <button type="button" onclick="openEditModal(&#39;ADM-VITAP-001&#39;, &#39;Dr. K. Venkata Rao&#39;, &#39;venkatarao.k@vitap.ac.in&#39;)" aria-label="Edit admin details" title="Edit details" class="p-1 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span></button>
+                        <button type="button" onclick="openResetModal(&#39;ADM-VITAP-001&#39;, &#39;Dr. K. Venkata Rao&#39;)" aria-label="Reset admin password" title="Reset password" class="p-1 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">key</span></button>
+                        <button type="button" onclick="toggleSuspend(this)" aria-label="Suspend admin" title="Suspend / Reactivate" class="p-1 rounded text-warning hover:bg-light-surface-container dark:hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">block</span></button>
+                        <button type="button" onclick="openDeleteAdminModal(&#39;ADM-VITAP-001&#39;, &#39;Dr. K. Venkata Rao&#39;)" aria-label="Delete admin" title="Delete account" class="p-1 rounded text-light-error dark:text-dark-error"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span></button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr class="admin-row" data-status="active" data-search="adm-vitap-002 prof n lakshmi lakshmi.n@vitap.ac.in">
+                    <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">ADM-VITAP-002</td>
+                    <td class="px-gutter-md py-gutter-sm"><div><p class="font-body text-body-md">Prof. N. Lakshmi</p><p class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">lakshmi.n@vitap.ac.in</p></div></td>
+                    <td class="px-gutter-md py-gutter-sm"><span class="font-mono text-[11px] px-2 py-0.5 rounded border border-light-outline-variant dark:border-dark-outline-variant">Admin</span></td>
+                    <td class="px-gutter-md py-gutter-sm"><span class="status-pill font-label text-[11px] px-2 py-0.5 rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container">Active</span></td>
+                    <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">07 Dec 2026 · 17:05</td>
+                    <td class="px-gutter-md py-gutter-sm text-right">
+                      <div class="inline-flex items-center gap-1">
+                        <button type="button" onclick="openEditModal(&#39;ADM-VITAP-002&#39;, &#39;Prof. N. Lakshmi&#39;, &#39;lakshmi.n@vitap.ac.in&#39;)" aria-label="Edit admin details" title="Edit details" class="p-1 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span></button>
+                        <button type="button" onclick="openResetModal(&#39;ADM-VITAP-002&#39;, &#39;Prof. N. Lakshmi&#39;)" aria-label="Reset admin password" title="Reset password" class="p-1 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">key</span></button>
+                        <button type="button" onclick="toggleSuspend(this)" aria-label="Suspend admin" title="Suspend / Reactivate" class="p-1 rounded text-warning hover:bg-light-surface-container dark:hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">block</span></button>
+                        <button type="button" onclick="openDeleteAdminModal(&#39;ADM-VITAP-002&#39;, &#39;Prof. N. Lakshmi&#39;)" aria-label="Delete admin" title="Delete account" class="p-1 rounded text-light-error dark:text-dark-error"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span></button>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr class="admin-row" data-status="suspended" data-search="adm-vitap-006 arjun mehta arjun.m@vitap.ac.in">
+                    <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">ADM-VITAP-006</td>
+                    <td class="px-gutter-md py-gutter-sm"><div><p class="font-body text-body-md">Arjun Mehta</p><p class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">arjun.m@vitap.ac.in</p></div></td>
+                    <td class="px-gutter-md py-gutter-sm"><span class="font-mono text-[11px] px-2 py-0.5 rounded border border-light-outline-variant dark:border-dark-outline-variant">Admin</span></td>
+                    <td class="px-gutter-md py-gutter-sm"><span class="status-pill font-label text-[11px] px-2 py-0.5 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container">Suspended</span></td>
+                    <td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">21 Nov 2026 · 09:12</td>
+                    <td class="px-gutter-md py-gutter-sm text-right">
+                      <div class="inline-flex items-center gap-1">
+                        <button type="button" onclick="openEditModal(&#39;ADM-VITAP-006&#39;, &#39;Arjun Mehta&#39;, &#39;arjun.m@vitap.ac.in&#39;)" aria-label="Edit admin details" title="Edit details" class="p-1 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span></button>
+                        <button type="button" onclick="openResetModal(&#39;ADM-VITAP-006&#39;, &#39;Arjun Mehta&#39;)" aria-label="Reset admin password" title="Reset password" class="p-1 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">key</span></button>
+                        <button type="button" onclick="toggleSuspend(this)" aria-label="Reactivate admin" title="Suspend / Reactivate" class="p-1 rounded text-success hover:bg-light-surface-container dark:hover:bg-dark-surface-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span></button>
+                        <button type="button" onclick="openDeleteAdminModal(&#39;ADM-VITAP-006&#39;, &#39;Arjun Mehta&#39;)" aria-label="Delete admin" title="Delete account" class="p-1 rounded text-light-error dark:text-dark-error"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span></button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Administrator Login History & Activity Logs -->
+        <section id="admin-activity" class="space-y-gutter-sm" data-firestore-collection="admin_activity_logs">
+          <h2 class="font-title text-title-lg">Administrator Login History &amp; Activity Logs</h2>
+          <div class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                    <th class="px-gutter-md py-gutter-sm font-label text-label-sm">Timestamp</th>
+                    <th class="px-gutter-md py-gutter-sm font-label text-label-sm">Admin ID</th>
+                    <th class="px-gutter-md py-gutter-sm font-label text-label-sm">Event</th>
+                    <th class="px-gutter-md py-gutter-sm font-label text-label-sm">Target / IP</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant font-body text-body-sm">
+                  <tr><td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">08 Dec 2026 · 14:40</td><td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">ADM-VITAP-001</td><td class="px-gutter-md py-gutter-sm">Signed in &amp; Updated OD Status</td><td class="px-gutter-md py-gutter-sm font-mono text-[11px]">VTAPP 2026 · 10.24.18.42</td></tr>
+                  <tr><td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">07 Dec 2026 · 17:05</td><td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">ADM-VITAP-002</td><td class="px-gutter-md py-gutter-sm">Approved Event Submission</td><td class="px-gutter-md py-gutter-sm font-mono text-[11px]">Cloud Native Day · 10.24.19.11</td></tr>
+                  <tr><td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">21 Nov 2026 · 09:12</td><td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">ADM-VITAP-006</td><td class="px-gutter-md py-gutter-sm text-warning">Account Suspended by Super Admin</td><td class="px-gutter-md py-gutter-sm font-mono text-[11px]">Policy Audit</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Global Platform Settings & Firebase Role Separation -->
+        <section id="global-settings" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md space-y-gutter-md">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-xs">
+            <div>
+              <h2 class="font-title text-title-md">Global Platform Settings &amp; Role Boundaries</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Server-side Firebase Custom Claims enforce strict separation between Super Admin, Admin, and Student.</p>
+            </div>
+            <button type="button" onclick="showToast(&#39;Global settings saved&#39;)" class="px-gutter-md py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm self-start">Save Settings</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-sm">
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant"><p class="font-label text-label-sm">Super Admin</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Admin lifecycle, password resets, global settings &amp; full CMS.</p></div>
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant"><p class="font-label text-label-sm">Admin</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Events, OD, submissions, issues, messages. No admin creation.</p></div>
+            <div class="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant"><p class="font-label text-label-sm">Student</p><p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Discovery, bookmarks, profile &amp; event submission.</p></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Create Admin Modal -->
+    <div id="create-admin-modal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 p-gutter-md bg-light-inverse-surface/50 dark:bg-dark-background/70">
+      <div class="w-full max-w-md mx-auto mt-12 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-gutter-md">
+        <div class="flex items-center justify-between">
+          <h2 class="font-title text-title-lg">Create Admin Account</h2>
+          <button type="button" onclick="closeModal(&#39;create-admin-modal&#39;)" aria-label="Close"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button>
+        </div>
+        <div class="space-y-gutter-sm">
+          <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Full Name *</span><input id="new-admin-name" type="text" placeholder="e.g. Dr. S. Priya" class="px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"></label>
+          <label class="flex flex-col gap-1"><span class="font-label text-label-sm">University Email *</span><input id="new-admin-email" type="email" placeholder="priya.s@vitap.ac.in" class="px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"></label>
+          <div class="flex flex-col gap-1">
+            <span class="font-label text-label-sm">Unique Admin ID *</span>
+            <div class="flex gap-gutter-xs">
+              <input id="new-admin-id" type="text" value="ADM-VITAP-009" class="flex-1 px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm">
+              <button type="button" onclick="genAdminId()" class="px-gutter-sm py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm">Generate</button>
+            </div>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="font-label text-label-sm">Temporary Password *</span>
+            <div class="flex gap-gutter-xs">
+              <input id="new-admin-pass" type="password" value="V!tap#2026Temp" class="flex-1 px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm">
+              <button type="button" onclick="genTempPass(&#39;new-admin-pass&#39;)" class="px-gutter-sm py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm">Generate</button>
+            </div>
+            <span class="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">Hashed via Firebase Auth; never stored or exposed in plaintext.</span>
+          </div>
+        </div>
+        <div class="flex justify-end gap-gutter-xs pt-gutter-xs">
+          <button type="button" onclick="closeModal(&#39;create-admin-modal&#39;)" class="px-gutter-md py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm">Cancel</button>
+          <button type="button" onclick="createAdminAccount()" class="px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Create Admin</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Edit Admin Modal -->
+    <div id="edit-admin-modal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 p-gutter-md bg-light-inverse-surface/50 dark:bg-dark-background/70">
+      <div class="w-full max-w-md mx-auto mt-16 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-gutter-md">
+        <div class="flex items-center justify-between"><h2 id="edit-modal-title" class="font-title text-title-lg">Edit Administrator</h2><button type="button" onclick="closeModal(&#39;edit-admin-modal&#39;)" aria-label="Close"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button></div>
+        <div class="space-y-gutter-sm">
+          <label class="flex flex-col gap-1"><span class="font-label text-label-sm">Full Name</span><input id="edit-admin-name" type="text" class="px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"></label>
+          <label class="flex flex-col gap-1"><span class="font-label text-label-sm">University Email</span><input id="edit-admin-email" type="email" class="px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"></label>
+        </div>
+        <div class="flex justify-end gap-gutter-xs">
+          <button type="button" onclick="closeModal(&#39;edit-admin-modal&#39;)" class="px-gutter-md py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm">Cancel</button>
+          <button type="button" onclick="closeModal(&#39;edit-admin-modal&#39;); showToast(&#39;Administrator details updated&#39;)" class="px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Save Changes</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reset Password Dialog -->
+    <div id="reset-pass-modal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 p-gutter-md bg-light-inverse-surface/50 dark:bg-dark-background/70">
+      <div class="w-full max-w-md mx-auto mt-16 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-gutter-md">
+        <div class="flex items-center justify-between"><h2 class="font-title text-title-lg">Reset Admin Password</h2><button type="button" onclick="closeModal(&#39;reset-pass-modal&#39;)" aria-label="Close"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span></button></div>
+        <p id="reset-pass-desc" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Issue a one-time temporary password. Existing passwords are never displayed.</p>
+        <div class="flex gap-gutter-xs">
+          <input id="reset-temp-pass" type="password" value="V!tap#Reset92" class="flex-1 px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm">
+          <button type="button" onclick="genTempPass(&#39;reset-temp-pass&#39;)" class="px-gutter-sm py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm">Generate</button>
+        </div>
+        <div class="flex justify-end gap-gutter-xs">
+          <button type="button" onclick="closeModal(&#39;reset-pass-modal&#39;)" class="px-gutter-md py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm">Cancel</button>
+          <button type="button" onclick="closeModal(&#39;reset-pass-modal&#39;); showToast(&#39;Temporary password issued &amp; reset email queued&#39;)" class="px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm">Reset Password</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete Admin Dialog -->
+    <div id="delete-admin-modal" role="dialog" aria-modal="true" class="hidden fixed inset-0 z-50 p-gutter-md bg-light-inverse-surface/50 dark:bg-dark-background/70">
+      <div class="w-full max-w-md mx-auto mt-24 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-gutter-md">
+        <h2 class="font-title text-title-lg">Delete Administrator</h2>
+        <p id="delete-admin-desc" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Revoke Firebase Auth admin claim and delete this account?</p>
+        <div class="flex justify-end gap-gutter-sm">
+          <button type="button" onclick="closeModal(&#39;delete-admin-modal&#39;)" class="px-gutter-md py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm">Cancel</button>
+          <button type="button" onclick="closeModal(&#39;delete-admin-modal&#39;); showToast(&#39;Admin account deleted&#39;)" class="px-gutter-md py-1.5 rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-sm">Delete Admin</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="sa-toast" role="status" aria-live="polite" class="hidden fixed bottom-gutter-lg right-gutter-lg z-50 px-gutter-md py-gutter-sm rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface">
+      <span id="sa-toast-msg" class="font-label text-label-md">Action completed</span>
+    </div>
+  </div>
+  <script>
+    function toggleDesktopSidebar() {
+      const aside = document.getElementById('sa-sidebar');
+      const collapsed = aside.getAttribute('data-collapsed') === 'true';
+      aside.setAttribute('data-collapsed', collapsed ? 'false' : 'true');
+      aside.classList.toggle('w-64', collapsed);
+      aside.classList.toggle('w-16', !collapsed);
+      document.querySelectorAll('.sa-label, .sa-group').forEach(el => el.classList.toggle('hidden', !collapsed));
+    }
+    function toggleMobileSidebar(open) {
+      document.getElementById('sa-sidebar').classList.toggle('hidden', !open);
+      document.getElementById('sa-sidebar').classList.toggle('flex', open);
+      document.getElementById('mobile-sidebar-backdrop').classList.toggle('hidden', !open);
+    }
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      const icon = document.getElementById('theme-icon');
+      const mIcon = document.getElementById('theme-icon-mobile');
+      if (icon) icon.textContent = isDark ? 'light_mode' : 'dark_mode';
+      if (mIcon) mIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+    }
+    function openCreateModal() { document.getElementById('create-admin-modal').classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    function openEditModal(id, name, email) {
+      document.getElementById('edit-modal-title').textContent = 'Edit ' + id;
+      document.getElementById('edit-admin-name').value = name;
+      document.getElementById('edit-admin-email').value = email;
+      document.getElementById('edit-admin-modal').classList.remove('hidden');
+    }
+    function openResetModal(id, name) {
+      document.getElementById('reset-pass-desc').textContent = 'Issue a one-time temporary password for ' + name + ' (' + id + '). Existing passwords are never exposed.';
+      document.getElementById('reset-pass-modal').classList.remove('hidden');
+    }
+    function openDeleteAdminModal(id, name) {
+      document.getElementById('delete-admin-desc').textContent = 'Permanently delete ' + name + ' (' + id + ') and revoke admin access?';
+      document.getElementById('delete-admin-modal').classList.remove('hidden');
+    }
+    function genAdminId() {
+      const num = Math.floor(100 + Math.random() * 900);
+      document.getElementById('new-admin-id').value = 'ADM-VITAP-' + num;
+    }
+    function genTempPass(targetId) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#';
+      let out = '';
+      for (let i = 0; i < 12; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      document.getElementById(targetId).value = out;
+    }
+    function createAdminAccount() {
+      const name = document.getElementById('new-admin-name').value || 'New Coordinator';
+      const email = document.getElementById('new-admin-email').value || 'coordinator@vitap.ac.in';
+      const id = document.getElementById('new-admin-id').value || 'ADM-VITAP-009';
+      const tr = document.createElement('tr');
+      tr.className = 'admin-row';
+      tr.setAttribute('data-status', 'active');
+      tr.setAttribute('data-search', (id + ' ' + name + ' ' + email).toLowerCase());
+      tr.innerHTML = '<td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">' + id + '</td><td class="px-gutter-md py-gutter-sm"><div><p class="font-body text-body-md">' + name + '</p><p class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">' + email + '</p></div></td><td class="px-gutter-md py-gutter-sm"><span class="font-mono text-[11px] px-2 py-0.5 rounded border border-light-outline-variant dark:border-dark-outline-variant">Admin</span></td><td class="px-gutter-md py-gutter-sm"><span class="status-pill font-label text-[11px] px-2 py-0.5 rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container">Active</span></td><td class="px-gutter-md py-gutter-sm font-mono text-mono-sm">Just now</td><td class="px-gutter-md py-gutter-sm text-right font-mono text-[11px]">Created</td>';
+      document.getElementById('admins-tbody').prepend(tr);
+      closeModal('create-admin-modal');
+      showToast('Created Admin ' + id);
+    }
+    function toggleSuspend(btn) {
+      const row = btn.closest('tr');
+      const pill = row.querySelector('.status-pill');
+      const isActive = row.getAttribute('data-status') === 'active';
+      row.setAttribute('data-status', isActive ? 'suspended' : 'active');
+      pill.textContent = isActive ? 'Suspended' : 'Active';
+      pill.className = isActive
+        ? 'status-pill font-label text-[11px] px-2 py-0.5 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container'
+        : 'status-pill font-label text-[11px] px-2 py-0.5 rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container';
+      showToast(isActive ? 'Admin account suspended' : 'Admin account reactivated');
+    }
+    function filterAdmins() {
+      const q = (document.getElementById('admin-search').value || '').toLowerCase();
+      const s = document.getElementById('admin-status-filter').value;
+      document.querySelectorAll('.admin-row').forEach(r => {
+        const matchQ = !q || r.getAttribute('data-search').includes(q);
+        const matchS = s === 'all' || r.getAttribute('data-status') === s;
+        r.classList.toggle('hidden', !(matchQ && matchS));
+      });
+    }
+    function showToast(msg) {
+      const t = document.getElementById('sa-toast');
+      document.getElementById('sa-toast-msg').textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2400);
+    }
+  </script>
+
+
+</body></html>

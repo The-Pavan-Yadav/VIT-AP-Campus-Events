@@ -1,0 +1,182 @@
+import {
+  browserLocalPersistence,
+  onAuthStateChanged,
+  setPersistence,
+  signInWithEmailAndPassword,
+  signOut,
+  User,
+} from 'firebase/auth';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { AUTHORIZED_SUPER_ADMIN_UID, isAuthorizedSuperAdmin } from '../lib/authRoles';
+import { auth } from '../lib/firebase';
+
+interface SuperAdminAuthContextValue {
+  user: User | null;
+  isSuperAdmin: boolean;
+  loading: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
+  signInSuperAdmin: (email: string, password: string) => Promise<boolean>;
+  signOutSuperAdmin: () => Promise<void>;
+  getVerifiedIdToken: (forceRefresh?: boolean) => Promise<string>;
+}
+
+const SuperAdminAuthContext = createContext<SuperAdminAuthContextValue | undefined>(undefined);
+
+function mapFirebaseAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+
+  switch (code) {
+    case 'auth/invalid-email':
+      return 'Enter a valid email address for Login ID.';
+    case 'auth/user-disabled':
+      return 'This account has been disabled in Firebase Authentication.';
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return 'Invalid Login ID or Password.';
+    case 'auth/too-many-requests':
+      return 'Too many failed sign-in attempts. Wait a few minutes and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error while reaching Firebase Authentication. Check your connection.';
+    default:
+      return err instanceof Error ? err.message : 'Authentication failed.';
+  }
+}
+
+export function SuperAdminAuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!active) return;
+
+      if (!firebaseUser) {
+        setUser(null);
+        setIsSuperAdmin(false);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const tokenResult = await firebaseUser.getIdTokenResult(false);
+        if (!active) return;
+
+        const authorized = isAuthorizedSuperAdmin(
+          firebaseUser.uid,
+          tokenResult.claims as Record<string, unknown>,
+        );
+
+        setUser(firebaseUser);
+        setIsSuperAdmin(authorized);
+      } catch {
+        if (!active) return;
+        setUser(null);
+        setIsSuperAdmin(false);
+      } finally {
+        if (active) setLoading(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const clearAuthError = () => setAuthError(null);
+
+  const signInSuperAdmin = async (email: string, password: string): Promise<boolean> => {
+    setAuthError(null);
+    setLoading(true);
+    try {
+      await setPersistence(auth, browserLocalPersistence);
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const tokenResult = await cred.user.getIdTokenResult(true);
+      const authorized = isAuthorizedSuperAdmin(
+        cred.user.uid,
+        tokenResult.claims as Record<string, unknown>,
+      );
+
+      if (!authorized) {
+        await signOut(auth);
+        setUser(null);
+        setIsSuperAdmin(false);
+        setAuthError(
+          cred.user.uid !== AUTHORIZED_SUPER_ADMIN_UID
+            ? 'Access denied. Only the single authorized Super Admin account may access this portal.'
+            : 'Access denied. The "super_admin" custom claim has not been assigned to this account yet.',
+        );
+        return false;
+      }
+
+      setUser(cred.user);
+      setIsSuperAdmin(true);
+      return true;
+    } catch (err) {
+      setUser(null);
+      setIsSuperAdmin(false);
+      setAuthError(mapFirebaseAuthError(err));
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const signOutSuperAdmin = async () => {
+    setAuthError(null);
+    await signOut(auth);
+    setUser(null);
+    setIsSuperAdmin(false);
+  };
+
+  const getVerifiedIdToken = async (forceRefresh = true): Promise<string> => {
+    const current = auth.currentUser;
+    if (!current) {
+      throw new Error('Authentication required: No active Super Admin session.');
+    }
+    const tokenResult = await current.getIdTokenResult(forceRefresh);
+    if (
+      !isAuthorizedSuperAdmin(
+        current.uid,
+        tokenResult.claims as Record<string, unknown>,
+      )
+    ) {
+      throw new Error('Forbidden: Verified "super_admin" custom claim required.');
+    }
+    return current.getIdToken(false);
+  };
+
+  return (
+    <SuperAdminAuthContext.Provider
+      value={{
+        user,
+        isSuperAdmin,
+        loading,
+        authError,
+        clearAuthError,
+        signInSuperAdmin,
+        signOutSuperAdmin,
+        getVerifiedIdToken,
+      }}
+    >
+      {children}
+    </SuperAdminAuthContext.Provider>
+  );
+}
+
+export function useSuperAdminAuth() {
+  const ctx = useContext(SuperAdminAuthContext);
+  if (!ctx) {
+    throw new Error('useSuperAdminAuth must be used within SuperAdminAuthProvider');
+  }
+  return ctx;
+}

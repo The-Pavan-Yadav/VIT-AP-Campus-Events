@@ -1,0 +1,262 @@
+import { Timestamp } from 'firebase/firestore';
+import {
+  AdminCategoryConfig,
+  CampusEvent,
+  ContactMessage,
+  EventCategory,
+  EventSubmission,
+  PlatformSettings,
+  ReportedIssue,
+} from '../types';
+import { withComputedIstLifecycle } from './eventLifecycle';
+
+export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
+  bannerEnabled: false,
+  bannerText: '',
+  bannerLinkText: '',
+  bannerLinkHref: '/',
+  maintenanceMode: false,
+  studentSubmissionsOpen: true,
+  odVerificationRequired: true,
+  privacySummary:
+    'VIT AP Campus Events collects only your verified @vitapstudent.ac.in email, registration number, academic branch, year of study, event interests, and bookmarked event preferences.',
+  termsSummary:
+    'VIT AP Campus Events is an independent campus discovery platform. Event dates, registration portals, and On Duty (OD) approvals remain governed by respective student clubs and VIT-AP University authorities.',
+  cookieSummary:
+    'VIT AP Campus Events uses essential browser storage and Firebase Authentication persistence strictly for session continuity and theme preference without third-party advertising trackers.',
+  aboutSummary:
+    'An official-grade campus discovery hub built for VIT-AP University students to track hackathons, workshops, cultural fests, and verified On Duty (OD) opportunities.',
+};
+
+export const FALLBACK_PUBLIC_FILTER_CATEGORIES: EventCategory[] = [
+  'Hackathons',
+  'Workshops',
+  'Cultural',
+  'Sports',
+  'Clubs',
+  'Seminars',
+];
+
+export function stripUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+export function formatFirestoreTimestamp(raw: unknown): string {
+  if (raw instanceof Timestamp) {
+    return new Intl.DateTimeFormat('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'Asia/Kolkata',
+    })
+      .format(raw.toDate())
+      .replace(',', ' ·');
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const parsed = Date.parse(raw);
+    if (!Number.isNaN(parsed)) {
+      return new Intl.DateTimeFormat('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+        timeZone: 'Asia/Kolkata',
+      })
+        .format(new Date(parsed))
+        .replace(',', ' ·');
+    }
+    return raw;
+  }
+  return '—';
+}
+
+export function mapDocToCampusEvent(id: string, data: Record<string, unknown>): CampusEvent {
+  const raw: CampusEvent = {
+    id,
+    title: String(data.title ?? ''),
+    organizer: String(data.organizer ?? ''),
+    organizerInitials: String(data.organizerInitials ?? 'VA'),
+    category: (data.category as EventCategory) ?? 'Workshops',
+    tags: Array.isArray(data.tags) ? data.tags.map(String) : undefined,
+    shortDescription:
+      typeof data.shortDescription === 'string' ? data.shortDescription : undefined,
+    dateLabel: String(data.dateLabel ?? 'TBD'),
+    isoDate: String(data.isoDate ?? ''),
+    timeLabel: String(data.timeLabel ?? 'TBD'),
+    startDateTime: typeof data.startDateTime === 'string' ? data.startDateTime : undefined,
+    endDateTime: typeof data.endDateTime === 'string' ? data.endDateTime : undefined,
+    mode:
+      data.mode === 'Online' || data.mode === 'Hybrid' || data.mode === 'Offline (On Campus)'
+        ? data.mode
+        : undefined,
+    venue: String(data.venue ?? ''),
+    registrationDeadline: String(data.registrationDeadline ?? 'TBD'),
+    registrationDeadlineIso:
+      typeof data.registrationDeadlineIso === 'string'
+        ? data.registrationDeadlineIso
+        : undefined,
+    registrationFee:
+      typeof data.registrationFee === 'string' ? data.registrationFee : undefined,
+    prizePool: typeof data.prizePool === 'string' ? data.prizePool : undefined,
+    capacity: typeof data.capacity === 'number' ? data.capacity : undefined,
+    eligibility: typeof data.eligibility === 'string' ? data.eligibility : undefined,
+    minTeamSize: typeof data.minTeamSize === 'number' ? data.minTeamSize : undefined,
+    maxTeamSize: typeof data.maxTeamSize === 'number' ? data.maxTeamSize : undefined,
+    prizeOrFee: String(data.prizeOrFee ?? 'Free Entry'),
+    odStatus:
+      data.odStatus === 'available' ||
+      data.odStatus === 'pending' ||
+      data.odStatus === 'not-confirmed' ||
+      data.odStatus === 'none'
+        ? data.odStatus
+        : 'not-confirmed',
+    odAuthority: typeof data.odAuthority === 'string' ? data.odAuthority : undefined,
+    odTimeSlots: typeof data.odTimeSlots === 'string' ? data.odTimeSlots : undefined,
+    odEligibilityConditions:
+      typeof data.odEligibilityConditions === 'string'
+        ? data.odEligibilityConditions
+        : undefined,
+    odApplicationUrl:
+      typeof data.odApplicationUrl === 'string' ? data.odApplicationUrl : undefined,
+    odApplicationDeadline:
+      typeof data.odApplicationDeadline === 'string' ? data.odApplicationDeadline : undefined,
+    odConfirmationSource:
+      typeof data.odConfirmationSource === 'string' ? data.odConfirmationSource : undefined,
+    odNotes: typeof data.odNotes === 'string' ? data.odNotes : undefined,
+    organizerContactName:
+      typeof data.organizerContactName === 'string' ? data.organizerContactName : undefined,
+    organizerPhone:
+      typeof data.organizerPhone === 'string' ? data.organizerPhone : undefined,
+    organizerEmail:
+      typeof data.organizerEmail === 'string' ? data.organizerEmail : undefined,
+    officialAnnouncementUrl:
+      typeof data.officialAnnouncementUrl === 'string'
+        ? data.officialAnnouncementUrl
+        : undefined,
+    visibility:
+      data.visibility === 'Public (All Visitors & Students)' ||
+      data.visibility === 'VIT-AP Logged-in Students Only' ||
+      data.visibility === 'Unlisted (Direct Link Only)'
+        ? data.visibility
+        : undefined,
+    scheduledPublishTime:
+      typeof data.scheduledPublishTime === 'string' ? data.scheduledPublishTime : undefined,
+    lifecycleStatus:
+      data.lifecycleStatus === 'Happening Today' ||
+      data.lifecycleStatus === 'Closing Soon' ||
+      data.lifecycleStatus === 'Upcoming' ||
+      data.lifecycleStatus === 'Registration Closed' ||
+      data.lifecycleStatus === 'Completed' ||
+      data.lifecycleStatus === 'Cancelled'
+        ? data.lifecycleStatus
+        : 'Upcoming',
+    publishState:
+      data.publishState === 'Published' ||
+      data.publishState === 'Draft' ||
+      data.publishState === 'Scheduled'
+        ? data.publishState
+        : 'Published',
+    featured: Boolean(data.featured),
+    posterUrl: typeof data.posterUrl === 'string' ? data.posterUrl : '',
+    posterPublicId: typeof data.posterPublicId === 'string' && data.posterPublicId ? data.posterPublicId : undefined,
+    description: String(data.description ?? ''),
+    schedule: Array.isArray(data.schedule)
+      ? (data.schedule as CampusEvent['schedule'])
+      : [],
+    rules: Array.isArray(data.rules) ? data.rules.map(String) : [],
+    registrationUrl: String(data.registrationUrl ?? '#register'),
+    views: typeof data.views === 'number' ? data.views : 0,
+    clicks: typeof data.clicks === 'number' ? data.clicks : 0,
+  };
+
+  return withComputedIstLifecycle(raw);
+}
+
+export function mapDocToSubmission(id: string, data: Record<string, unknown>): EventSubmission {
+  return {
+    id,
+    title: String(data.title ?? ''),
+    organizer: String(data.organizer ?? ''),
+    submittedBy: String(data.submittedBy ?? ''),
+    submitterEmail: String(data.submitterEmail ?? ''),
+    category: (data.category as EventCategory) ?? 'Workshops',
+    dateLabel: String(data.dateLabel ?? ''),
+    timeLabel: String(data.timeLabel ?? ''),
+    venue: String(data.venue ?? ''),
+    odRequested:
+      data.odRequested === 'available' ||
+      data.odRequested === 'pending' ||
+      data.odRequested === 'not-confirmed' ||
+      data.odRequested === 'none'
+        ? data.odRequested
+        : 'not-confirmed',
+    description: String(data.description ?? ''),
+    posterUrl: typeof data.posterUrl === 'string' && data.posterUrl ? data.posterUrl : undefined,
+    posterPublicId:
+      typeof data.posterPublicId === 'string' && data.posterPublicId
+        ? data.posterPublicId
+        : undefined,
+    status:
+      data.status === 'Approved' || data.status === 'Rejected'
+        ? data.status
+        : 'Pending Review',
+    submittedAt: formatFirestoreTimestamp(data.submittedAt),
+  };
+}
+
+export function mapDocToIssue(id: string, data: Record<string, unknown>): ReportedIssue {
+  return {
+    id,
+    eventTitle: String(data.eventTitle ?? ''),
+    issueType: String(data.issueType ?? ''),
+    description: String(data.description ?? ''),
+    reportedBy: String(data.reportedBy ?? ''),
+    reportedAt: formatFirestoreTimestamp(data.reportedAt),
+    priority:
+      data.priority === 'High' || data.priority === 'Low' ? data.priority : 'Medium',
+    status:
+      data.status === 'In Review' || data.status === 'Resolved' ? data.status : 'Open',
+    screenshotUrl:
+      typeof data.screenshotUrl === 'string' && data.screenshotUrl
+        ? data.screenshotUrl
+        : undefined,
+    screenshotPublicId:
+      typeof data.screenshotPublicId === 'string' && data.screenshotPublicId
+        ? data.screenshotPublicId
+        : undefined,
+  };
+}
+
+export function mapDocToMessage(id: string, data: Record<string, unknown>): ContactMessage {
+  return {
+    id,
+    senderName: String(data.senderName ?? ''),
+    senderEmail: String(data.senderEmail ?? ''),
+    subject: String(data.subject ?? ''),
+    category: String(data.category ?? 'General Support'),
+    message: String(data.message ?? ''),
+    receivedAt: formatFirestoreTimestamp(data.receivedAt),
+    status:
+      data.status === 'Read' || data.status === 'Replied' ? data.status : 'Unread',
+  };
+}
+
+export function mapDocToCategory(id: string, data: Record<string, unknown>): AdminCategoryConfig {
+  return {
+    id,
+    name: String(data.name ?? ''),
+    description: String(data.description ?? ''),
+    enabled: data.enabled !== false,
+  };
+}
