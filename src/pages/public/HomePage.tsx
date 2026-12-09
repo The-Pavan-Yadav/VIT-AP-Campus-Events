@@ -21,7 +21,10 @@ export function HomePage() {
   const [odFilter, setOdFilter] = useState<'all' | OdStatus>('all');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [featuredIndex, setFeaturedIndex] = useState(0);
+  const [tabletFeaturedIndex, setTabletFeaturedIndex] = useState(0);
+  const [desktopFeaturedIndex, setDesktopFeaturedIndex] = useState(0);
   const carouselRef = useRef<HTMLDivElement>(null);
+  const tabletCarouselRef = useRef<HTMLDivElement>(null);
 
   const filterCategories = useMemo<Array<'All' | EventCategory>>(() => {
     const enabledNames = categories.filter((c) => c.enabled).map((c) => c.name);
@@ -68,7 +71,13 @@ export function HomePage() {
     (e) => e.lifecycleStatus !== 'Happening Today' && e.lifecycleStatus !== 'Closing Soon',
   );
 
-  const spotlight = featuredEvents[0] ?? publishedEvents[0];
+  const desktopFeaturedList = useMemo(
+    () => (featuredEvents.length > 0 ? featuredEvents : publishedEvents.slice(0, 1)),
+    [featuredEvents, publishedEvents],
+  );
+  const safeDesktopIndex =
+    desktopFeaturedList.length > 0 ? desktopFeaturedIndex % desktopFeaturedList.length : 0;
+  const spotlight = desktopFeaturedList[safeDesktopIndex];
   const hasActiveSheetFilter = dateFilter !== 'all' || odFilter !== 'all';
 
   const handleCarouselScroll = () => {
@@ -83,6 +92,24 @@ export function HomePage() {
     if (!el) return;
     el.scrollTo({ left: idx * el.clientWidth, behavior: 'smooth' });
     setFeaturedIndex(idx);
+  };
+
+  const handleTabletCarouselScroll = () => {
+    const el = tabletCarouselRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const step = el.clientWidth * 0.88;
+    const idx = Math.round(el.scrollLeft / step);
+    setTabletFeaturedIndex(
+      Math.max(0, Math.min(idx, Math.max(0, desktopFeaturedList.length - 1))),
+    );
+  };
+
+  const goToTabletFeatured = (idx: number) => {
+    const el = tabletCarouselRef.current;
+    if (!el) return;
+    const step = el.clientWidth * 0.88;
+    el.scrollTo({ left: idx * step, behavior: 'smooth' });
+    setTabletFeaturedIndex(idx);
   };
 
   const resetFilters = () => {
@@ -477,13 +504,51 @@ export function HomePage() {
         </section>
 
         <div className="max-w-7xl mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-section">
-          {/* Featured Event Spotlight */}
+          {/* Featured Event Spotlight (Compact Desktop + Dedicated Tablet Carousel) */}
           {spotlight && !search && selectedCategory === 'All' && dateFilter === 'all' && odFilter === 'all' && (
-            <section className="flex flex-col gap-gutter-md">
-              <div className="flex items-center justify-between">
-                <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                  Featured Event
-                </h2>
+            <section className="flex flex-col gap-gutter-sm">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                    Featured Event
+                  </h2>
+                  {desktopFeaturedList.length > 1 && (
+                    <div className="hidden lg:inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDesktopFeaturedIndex(
+                            (safeDesktopIndex - 1 + desktopFeaturedList.length) %
+                              desktopFeaturedList.length,
+                          )
+                        }
+                        aria-label="Previous featured event"
+                        className="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          chevron_left
+                        </span>
+                      </button>
+                      <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                        {safeDesktopIndex + 1} / {desktopFeaturedList.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDesktopFeaturedIndex(
+                            (safeDesktopIndex + 1) % desktopFeaturedList.length,
+                          )
+                        }
+                        aria-label="Next featured event"
+                        className="inline-flex items-center justify-center w-7 h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          chevron_right
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <Link
                   to="/calendar"
                   className="inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
@@ -495,10 +560,125 @@ export function HomePage() {
                 </Link>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
+              {/* Tablet Featured Carousel (md to < lg) */}
+              <div className="lg:hidden flex flex-col gap-3">
+                <div
+                  ref={tabletCarouselRef}
+                  onScroll={handleTabletCarouselScroll}
+                  className="flex gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth"
+                >
+                  {desktopFeaturedList.map((ev) => {
+                    const isSaved = savedEventIds.includes(ev.id);
+                    return (
+                      <article
+                        key={ev.id}
+                        className={`${
+                          desktopFeaturedList.length > 1 ? 'w-[88%]' : 'w-full'
+                        } shrink-0 snap-start grid grid-cols-[196px_1fr] h-[296px] bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden`}
+                      >
+                        <Link
+                          to={`/events/${ev.id}`}
+                          className="h-full w-full p-2 bg-light-surface-container dark:bg-dark-surface-container border-r border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center overflow-hidden"
+                        >
+                          <EventPosterImage
+                            src={ev.posterUrl}
+                            alt={ev.title}
+                            className="w-full h-full object-contain"
+                          />
+                        </Link>
+
+                        <div className="min-w-0 p-4 flex flex-col justify-between gap-2">
+                          <div className="flex flex-col gap-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-label text-label-sm text-light-primary dark:text-dark-primary">
+                                {ev.category}
+                              </span>
+                              <LifecycleBadge status={ev.lifecycleStatus} />
+                              <OdBadge status={ev.odStatus} />
+                            </div>
+                            <h3 className="font-headline text-title-lg leading-snug text-light-on-surface dark:text-dark-on-surface truncate">
+                              {ev.title}
+                            </h3>
+                            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2">
+                              {ev.shortDescription || ev.description}
+                            </p>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+                            <div className="min-w-0">
+                              <span className="block font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                Date &amp; Time
+                              </span>
+                              <span className="block font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
+                                {ev.dateLabel} · {ev.timeLabel}
+                              </span>
+                            </div>
+                            <div className="min-w-0">
+                              <span className="block font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                Venue
+                              </span>
+                              <span className="block font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                                {ev.venue}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+                            <Link
+                              to={`/events/${ev.id}`}
+                              className="inline-flex items-center justify-center h-8 px-4 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change font-label text-label-md"
+                            >
+                              Register Now
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => toggleBookmark(ev.id)}
+                              aria-label={`Save ${ev.title}`}
+                              className={`inline-flex items-center justify-center w-8 h-8 rounded border transition-colors duration-state-change ${
+                                isSaved
+                                  ? 'border-light-primary dark:border-dark-primary bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
+                                  : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                              }`}
+                            >
+                              <span
+                                className={`material-symbols-outlined text-[16px] ${
+                                  isSaved ? 'material-symbols-filled' : ''
+                                }`}
+                              >
+                                bookmark
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                {desktopFeaturedList.length > 1 && (
+                  <div className="flex items-center justify-center gap-1.5" aria-label="Tablet featured event pagination">
+                    {desktopFeaturedList.map((ev, idx) => (
+                      <button
+                        key={ev.id}
+                        type="button"
+                        onClick={() => goToTabletFeatured(idx)}
+                        aria-label={`Tablet featured slide ${idx + 1}`}
+                        className={`h-1.5 rounded-full transition-all duration-state-change ${
+                          idx === tabletFeaturedIndex
+                            ? 'w-5 bg-light-primary dark:bg-dark-primary'
+                            : 'w-1.5 bg-light-outline-variant dark:bg-dark-outline-variant'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Compact Desktop Featured Spotlight Card (320-360px height) */}
+              <div className="hidden lg:flex flex-row h-[336px] xl:h-[344px] bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
                 <Link
                   to={`/events/${spotlight.id}`}
-                  className="lg:col-span-5 relative aspect-[2/3] max-h-[540px] w-full flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container border-b lg:border-b-0 lg:border-r border-light-outline-variant dark:border-dark-outline-variant overflow-hidden"
+                  className="w-[224px] xl:w-[240px] h-full shrink-0 p-2 bg-light-surface-container dark:bg-dark-surface-container border-r border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center overflow-hidden"
                 >
                   <EventPosterImage
                     src={spotlight.posterUrl}
@@ -507,9 +687,9 @@ export function HomePage() {
                   />
                 </Link>
 
-                <div className="lg:col-span-7 p-gutter-lg flex flex-col justify-between gap-gutter-lg">
-                  <div className="flex flex-col gap-gutter-md">
-                    <div className="flex flex-wrap items-center gap-gutter-sm">
+                <div className="flex-1 min-w-0 p-4 lg:p-5 flex flex-col justify-between gap-2.5">
+                  <div className="flex flex-col gap-2 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
                         {spotlight.category}
                       </span>
@@ -517,80 +697,88 @@ export function HomePage() {
                       <OdBadge status={spotlight.odStatus} />
                     </div>
 
-                    <div className="flex flex-col gap-gutter-xs">
-                      <h3 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <h3 className="font-headline text-headline-sm lg:text-headline-md leading-snug text-light-on-surface dark:text-dark-on-surface truncate">
                         {spotlight.title}
                       </h3>
-                      <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
                         {spotlight.organizer}
                       </p>
                     </div>
 
-                    <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-3">
-                      {spotlight.description}
+                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2">
+                      {spotlight.shortDescription || spotlight.description}
                     </p>
 
-                    <div className="grid grid-cols-2 gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant">
-                      <div>
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2.5 border-t border-light-outline-variant dark:border-dark-outline-variant">
+                      <div className="min-w-0">
                         <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                           Date &amp; Time
                         </span>
-                        <span className="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                        <span className="block font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
                           {spotlight.dateLabel} · {spotlight.timeLabel}
                         </span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                           Venue
                         </span>
-                        <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                        <span className="block font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
                           {spotlight.venue}
                         </span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          Registration Deadline
+                          Deadline
                         </span>
-                        <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                        <span className="block font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
                           {spotlight.registrationDeadline}
                         </span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                           Prize Pool / Entry
                         </span>
-                        <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                        <span className="block font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
                           {spotlight.prizeOrFee}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
-                    <Link
-                      to={`/events/${spotlight.id}`}
-                      className="flex-1 inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change font-label text-label-lg"
-                    >
-                      Register Now
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => toggleBookmark(spotlight.id)}
-                      aria-label="Save featured event"
-                      className={`inline-flex items-center justify-center w-10 h-10 rounded border transition-colors duration-state-change ${
-                        savedEventIds.includes(spotlight.id)
-                          ? 'border-light-primary dark:border-dark-primary bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
-                          : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                      }`}
-                    >
-                      <span
-                        className={`material-symbols-outlined text-[18px] ${
-                          savedEventIds.includes(spotlight.id) ? 'material-symbols-filled' : ''
+                  <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-light-outline-variant dark:border-dark-outline-variant">
+                    <div className="flex items-center gap-2.5">
+                      <Link
+                        to={`/events/${spotlight.id}`}
+                        className="inline-flex items-center justify-center gap-1.5 h-9 px-5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change font-label text-label-md"
+                      >
+                        Register Now
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => toggleBookmark(spotlight.id)}
+                        aria-label="Save featured event"
+                        className={`inline-flex items-center justify-center w-9 h-9 rounded border transition-colors duration-state-change ${
+                          savedEventIds.includes(spotlight.id)
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
+                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant'
                         }`}
                       >
-                        bookmark
-                      </span>
-                    </button>
+                        <span
+                          className={`material-symbols-outlined text-[17px] ${
+                            savedEventIds.includes(spotlight.id) ? 'material-symbols-filled' : ''
+                          }`}
+                        >
+                          bookmark
+                        </span>
+                      </button>
+                    </div>
+                    <Link
+                      to={`/events/${spotlight.id}`}
+                      className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary transition-colors"
+                    >
+                      View details →
+                    </Link>
                   </div>
                 </div>
               </div>

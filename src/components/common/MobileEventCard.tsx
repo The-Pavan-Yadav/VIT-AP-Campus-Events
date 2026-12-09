@@ -34,7 +34,13 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
         to={`/events/${event.id}`}
         className="block group focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none rounded-xl"
       >
-        <div className="relative aspect-[2/3] max-h-[460px] w-full rounded-xl overflow-hidden bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-center">
+        <div
+          className={
+            slideMode
+              ? 'relative h-[248px] w-full rounded-xl overflow-hidden bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-center p-1.5'
+              : 'relative aspect-[2/3] max-h-[460px] w-full rounded-xl overflow-hidden bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-center'
+          }
+        >
           <EventPosterImage
             src={event.posterUrl}
             alt={event.title}
@@ -46,19 +52,24 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
         </div>
 
         {slideMode ? (
-          <div className="pt-2.5 flex flex-col gap-1">
-            <div className="flex items-center gap-2 font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <span className="text-light-primary dark:text-dark-primary font-medium">
-                {event.category}
-              </span>
-              <span>·</span>
-              <span>
-                {event.dateLabel.replace(' 2026', '')} · {event.timeLabel}
-              </span>
+          <div className="pt-2 flex items-center justify-between gap-2.5">
+            <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+              <div className="flex items-center gap-1.5 font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                <span className="text-light-primary dark:text-dark-primary font-medium shrink-0">
+                  {event.category}
+                </span>
+                <span>·</span>
+                <span className="truncate">
+                  {event.dateLabel.replace(' 2026', '')} · {event.timeLabel}
+                </span>
+              </div>
+              <h3 className="font-title text-[15px] leading-5 font-semibold text-light-on-surface dark:text-dark-on-surface truncate">
+                {event.title}
+              </h3>
             </div>
-            <h3 className="font-title text-[16px] leading-5 font-semibold text-light-on-surface dark:text-dark-on-surface line-clamp-2">
-              {event.title}
-            </h3>
+            <span className="shrink-0 inline-flex items-center justify-center h-8 px-3 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-[12px] font-medium">
+              Register Now
+            </span>
           </div>
         ) : (
           <div className="pt-2.5 flex items-start gap-3">
