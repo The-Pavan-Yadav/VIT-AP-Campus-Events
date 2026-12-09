@@ -95,10 +95,11 @@ export function StudentOnboardingPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
-      <header className="h-16 px-4 md:px-gutter-lg border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-gutter-sm">
-          <BrandLogo size="md" />
-          <span className="font-title text-title-md">VIT AP Campus Events</span>
+      <header className="h-12 md:h-16 px-3 md:px-gutter-lg border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface flex items-center justify-between gap-2">
+        <Link to="/" className="flex items-center gap-1.5 md:gap-gutter-sm min-w-0">
+          <BrandLogo size="sm" rounded="rounded" className="md:hidden" />
+          <BrandLogo size="md" rounded="rounded" className="hidden md:inline-flex" />
+          <span className="font-title text-[13px] md:text-title-md truncate">VIT AP Campus Events</span>
         </Link>
         {needsOnboarding ? (
           <button
@@ -121,10 +122,10 @@ export function StudentOnboardingPage() {
         )}
       </header>
 
-      <main className="flex-1 flex items-center justify-center p-4 md:p-gutter-lg">
+      <main className="flex-1 flex items-center justify-center p-3 md:p-gutter-lg">
         <form
           onSubmit={handleFinish}
-          className="w-full max-w-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg md:p-gutter-xl flex flex-col gap-gutter-lg"
+          className="w-full max-w-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 sm:p-5 md:p-gutter-xl flex flex-col gap-3.5 md:gap-gutter-lg"
         >
           <div className="flex flex-col gap-gutter-xs">
             <span className="font-mono text-mono-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">

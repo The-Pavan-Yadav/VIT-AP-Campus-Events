@@ -74,21 +74,21 @@ export function ReportIssuePage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-3xl mx-auto px-4 md:px-gutter-lg py-gutter-xl flex flex-col gap-gutter-lg">
-        <div className="flex flex-col gap-1 pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
-          <span className="font-mono text-mono-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
+      <div className="max-w-3xl mx-auto px-3 md:px-gutter-lg py-4 md:py-gutter-xl flex flex-col gap-3.5 md:gap-gutter-lg">
+        <div className="flex flex-col gap-0.5 md:gap-1 pb-3 md:pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <span className="font-mono text-[10px] md:text-mono-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
             Moderation &amp; Quality
           </span>
-          <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+          <h1 className="font-headline text-[20px] leading-7 md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
             Report an Issue
           </h1>
-          <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <p className="font-body text-[13px] md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Flag broken registration forms, outdated venues, or incorrect OD statuses.
           </p>
         </div>
 
         {!canReport ? (
-          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-xl flex flex-col items-start gap-gutter-md">
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl flex flex-col items-start gap-3 md:gap-gutter-md">
             <div className="flex items-center gap-2 text-light-primary dark:text-dark-primary">
               <span className="material-symbols-outlined text-[20px]">verified_user</span>
               <span className="font-title text-title-md">Verified VIT-AP Sign-In Required</span>
@@ -138,7 +138,7 @@ export function ReportIssuePage() {
         ) : (
           <form
             onSubmit={handleSubmit}
-            className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md"
+            className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-3.5 sm:p-5 md:p-gutter-lg flex flex-col gap-3 md:gap-gutter-md"
           >
             <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-md">Affected Event</span>

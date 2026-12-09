@@ -129,19 +129,19 @@ export function CalendarPage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-7xl mx-auto px-4 md:px-gutter-lg py-gutter-xl flex flex-col gap-gutter-lg">
+      <div className="max-w-7xl mx-auto px-3 md:px-gutter-lg py-3.5 md:py-gutter-xl flex flex-col gap-3.5 md:gap-gutter-lg">
         {/* Top Header */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
-          <div className="flex flex-col gap-1">
-            <span className="font-mono text-mono-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 md:gap-gutter-md pb-3 md:pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div className="flex flex-col gap-0.5 md:gap-1">
+            <span className="font-mono text-[10px] md:text-mono-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
               {monthLabel}
             </span>
-            <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+            <h1 className="font-headline text-[20px] leading-7 md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
               Campus Event Calendar
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-gutter-sm">
+          <div className="flex flex-wrap items-center gap-1.5 md:gap-gutter-sm">
             <div className="inline-flex items-center rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-0.5">
               <button
                 type="button"
@@ -208,13 +208,13 @@ export function CalendarPage() {
         </div>
 
         {/* Category Filter Strip */}
-        <div className="flex flex-wrap items-center gap-gutter-sm">
+        <div className="flex items-center gap-1.5 md:gap-gutter-sm overflow-x-auto no-scrollbar -mx-3 px-3 md:mx-0 md:px-0 md:flex-wrap">
           {filterCategories.map((cat) => (
             <button
               key={cat}
               type="button"
               onClick={() => setCategory(cat)}
-              className={`px-gutter-md py-1 rounded-full border font-label text-label-md transition-colors duration-state-change ${
+              className={`shrink-0 h-7 md:h-auto px-2.5 md:px-gutter-md md:py-1 rounded-full border font-label text-[11px] md:text-label-md transition-colors duration-state-change ${
                 category === cat
                   ? 'bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary border-light-secondary dark:border-dark-secondary'
                   : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
@@ -225,9 +225,9 @@ export function CalendarPage() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-gutter-lg items-start">
           {/* Calendar Grid */}
-          <section className="lg:col-span-7 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md md:p-gutter-lg flex flex-col gap-gutter-md">
+          <section className="lg:col-span-7 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-3 md:p-gutter-lg flex flex-col gap-3 md:gap-gutter-md min-w-0">
             <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
               {viewMode === 'week' ? weekRangeLabel : monthLabel}
             </h2>
@@ -276,7 +276,7 @@ export function CalendarPage() {
                   {Array.from({ length: firstMondayOffset }, (_, i) => (
                     <div
                       key={`pad-${i}`}
-                      className="h-14 md:h-20 rounded bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/50"
+                      className="h-11 md:h-20 rounded bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/50"
                     />
                   ))}
                   {monthDays.map((day) => {
@@ -289,7 +289,7 @@ export function CalendarPage() {
                         key={iso}
                         type="button"
                         onClick={() => setSelectedIso(active ? null : iso)}
-                        className={`h-14 md:h-20 p-1.5 rounded border flex flex-col justify-between text-left transition-colors duration-state-change ${
+                        className={`h-11 md:h-20 p-1 md:p-1.5 rounded border flex flex-col justify-between text-left transition-colors duration-state-change ${
                           active
                             ? 'border-light-primary dark:border-dark-primary bg-light-primary-container/60 dark:bg-dark-primary-container/40'
                             : isToday

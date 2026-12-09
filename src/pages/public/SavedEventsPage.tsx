@@ -21,16 +21,16 @@ export function SavedEventsPage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-7xl mx-auto px-4 md:px-gutter-lg py-gutter-xl flex flex-col gap-gutter-lg">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
-          <div className="flex flex-col gap-1">
-            <span className="font-mono text-mono-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
+      <div className="max-w-7xl mx-auto px-3 md:px-gutter-lg py-3.5 md:py-gutter-xl flex flex-col gap-3.5 md:gap-gutter-lg">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 md:gap-gutter-md pb-3 md:pb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div className="flex flex-col gap-0.5 md:gap-1">
+            <span className="font-mono text-[10px] md:text-mono-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
               Personal Shortlist
             </span>
-            <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+            <h1 className="font-headline text-[20px] leading-7 md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
               Saved Events
             </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <p className="font-body text-[13px] md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Bookmarked events sync across devices for signed-in VIT-AP students.
             </p>
           </div>
@@ -40,7 +40,7 @@ export function SavedEventsPage() {
               aria-label="Filter saved events by OD status"
               value={odFilter}
               onChange={(e) => setOdFilter(e.target.value as 'all' | OdStatus)}
-              className="px-gutter-md py-gutter-xs rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md"
+              className="h-9 md:h-auto px-3 md:px-gutter-md py-1 md:py-gutter-xs rounded-lg md:rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12px] md:text-label-md"
             >
               <option value="all">All OD Statuses</option>
               <option value="available">OD Available</option>
@@ -86,7 +86,7 @@ export function SavedEventsPage() {
           </div>
         ) : (
           <>
-            <div className="md:hidden flex flex-col gap-5">
+            <div className="md:hidden grid grid-cols-2 gap-2.5">
               {savedEvents.map((ev) => (
                 <MobileEventCard key={ev.id} event={ev} />
               ))}

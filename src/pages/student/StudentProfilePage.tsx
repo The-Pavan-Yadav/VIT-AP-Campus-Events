@@ -79,7 +79,7 @@ export function StudentProfilePage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-5xl mx-auto px-4 md:px-gutter-lg py-gutter-xl flex flex-col gap-gutter-lg">
+      <div className="max-w-5xl mx-auto px-3 md:px-gutter-lg py-4 md:py-gutter-xl flex flex-col gap-3.5 md:gap-gutter-lg">
         {authError && (
           <div
             role="alert"
@@ -90,30 +90,30 @@ export function StudentProfilePage() {
         )}
 
         {/* Profile Header Card */}
-        <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
-          <div className="flex items-center gap-gutter-md">
-            <div className="w-16 h-16 rounded-full bg-light-primary-container dark:bg-dark-primary-container border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary font-title text-headline-md flex items-center justify-center shrink-0">
+        <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-3.5 md:p-gutter-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-gutter-md">
+          <div className="flex items-center gap-3 md:gap-gutter-md min-w-0">
+            <div className="w-12 h-12 md:w-16 md:h-16 rounded-full bg-light-primary-container dark:bg-dark-primary-container border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary font-title text-title-lg md:text-headline-md flex items-center justify-center shrink-0">
               {studentProfile.initials}
             </div>
             <div className="flex flex-col gap-0.5 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              <div className="flex flex-wrap items-center gap-1.5 md:gap-2">
+                <h1 className="font-headline text-title-lg md:text-headline-md text-light-on-surface dark:text-dark-on-surface truncate">
                   {studentProfile.name}
                 </h1>
-                <span className="px-2 py-0.5 rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-[11px]">
+                <span className="px-2 py-0.5 rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-mono text-[10px] md:text-[11px]">
                   {studentProfile.regNo}
                 </span>
               </div>
-              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+              <p className="font-body text-[12px] md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
                 {studentProfile.email}
               </p>
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <p className="font-body text-[11px] md:text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
                 {studentProfile.branch} · {studentProfile.year}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-gutter-sm shrink-0">
+          <div className="flex flex-wrap items-center gap-2 md:gap-gutter-sm shrink-0">
             <Link
               to="/student/onboarding"
               className="px-gutter-md py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md"
@@ -135,7 +135,7 @@ export function StudentProfilePage() {
         </section>
 
         {/* Saved Events Summary */}
-        <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+        <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-3.5 md:p-gutter-lg flex flex-col gap-3 md:gap-gutter-md">
           <div className="flex items-center justify-between">
             <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
               Saved Events ({savedList.length})

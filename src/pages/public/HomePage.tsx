@@ -83,14 +83,16 @@ export function HomePage() {
   const handleCarouselScroll = () => {
     const el = carouselRef.current;
     if (!el || el.clientWidth === 0) return;
-    const idx = Math.round(el.scrollLeft / el.clientWidth);
+    const step = el.clientWidth * 0.86;
+    const idx = Math.round(el.scrollLeft / step);
     setFeaturedIndex(Math.max(0, Math.min(idx, Math.max(0, featuredEvents.length - 1))));
   };
 
   const goToFeatured = (idx: number) => {
     const el = carouselRef.current;
     if (!el) return;
-    el.scrollTo({ left: idx * el.clientWidth, behavior: 'smooth' });
+    const step = el.clientWidth * 0.86;
+    el.scrollTo({ left: idx * step, behavior: 'smooth' });
     setFeaturedIndex(idx);
   };
 
@@ -121,22 +123,22 @@ export function HomePage() {
 
   return (
     <PublicLayout hideFooterOnMobile>
-      {/* ===================== MOBILE VIEW (Public Homepage Mobile) ===================== */}
-      <div className="md:hidden flex flex-col gap-6 pt-4 pb-8">
-        {/* Welcome Hero + Full-Width Search & Category Strip */}
-        <section className="px-4 flex flex-col gap-3.5">
-          <div className="flex flex-col gap-1">
-            <span className="font-mono text-[11px] leading-4 tracking-wider uppercase text-light-primary dark:text-dark-primary">
+      {/* ===================== MOBILE VIEW (Compact Native-Style App) ===================== */}
+      <div className="md:hidden flex flex-col gap-3.5 pt-2.5 pb-6">
+        {/* Compact Hero + Search & Category Strip */}
+        <section className="px-3 flex flex-col gap-2">
+          <div className="flex flex-col gap-0.5">
+            <span className="font-mono text-[10px] leading-3.5 tracking-wider uppercase text-light-primary dark:text-dark-primary">
               VIT-AP · {istTodayLabel}
             </span>
-            <h1 className="font-headline text-headline-lg-mobile font-semibold text-light-on-surface dark:text-dark-on-surface">
+            <h1 className="font-headline text-[18px] leading-6 sm:text-[20px] font-semibold text-light-on-surface dark:text-dark-on-surface">
               Your campus. Your opportunities.
             </h1>
           </div>
 
           <div className="relative flex items-center">
             <span
-              className="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline absolute left-3.5 pointer-events-none"
+              className="material-symbols-outlined text-[16px] text-light-outline dark:text-dark-outline absolute left-3 pointer-events-none"
               aria-hidden="true"
             >
               search
@@ -145,26 +147,26 @@ export function HomePage() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search events, clubs, or venues"
+              placeholder="Search events, clubs, venues..."
               aria-label="Search campus events"
-              className="w-full h-11 pl-10 pr-12 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-[14px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/20 focus:outline-none"
+              className="w-full h-9 pl-9 pr-10 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-[13px] leading-4 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/20 focus:outline-none"
             />
             <button
               type="button"
               onClick={() => setFilterSheetOpen(true)}
               aria-label="Open filters"
-              className="absolute right-1.5 inline-flex items-center justify-center w-8 h-8 rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container active:scale-95 transition-all duration-state-change"
+              className="absolute right-1 inline-flex items-center justify-center w-7 h-7 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container active:scale-95 transition-all duration-state-change"
             >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 tune
               </span>
               {hasActiveSheetFilter && (
-                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary" />
+                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary" />
               )}
             </button>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3">
             {filterCategories.map((cat) => {
               const active = selectedCategory === cat;
               return (
@@ -173,7 +175,7 @@ export function HomePage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setSelectedCategory(cat)}
-                  className={`shrink-0 h-8 px-3.5 rounded-full font-label text-[12px] leading-4 font-medium transition-colors duration-state-change ${
+                  className={`shrink-0 h-7 px-2.5 rounded-full font-label text-[11px] leading-4 font-medium transition-colors duration-state-change ${
                     active
                       ? 'bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary'
                       : 'bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
@@ -186,14 +188,14 @@ export function HomePage() {
           </div>
         </section>
 
-        {/* Swipeable Featured Events Carousel */}
+        {/* Swipeable Compact Featured Events Carousel */}
         {featuredEvents.length > 0 && !search && selectedCategory === 'All' && !hasActiveSheetFilter && (
-          <section className="flex flex-col gap-3">
-            <div className="px-4 flex items-baseline justify-between">
-              <h2 className="font-title text-[16px] leading-5 font-semibold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+          <section className="flex flex-col gap-2">
+            <div className="px-3 flex items-baseline justify-between">
+              <h2 className="font-title text-[14px] leading-5 font-semibold tracking-tight text-light-on-surface dark:text-dark-on-surface">
                 Featured Events
               </h2>
-              <span className="font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+              <span className="font-mono text-[10px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                 {featuredIndex + 1} / {featuredEvents.length}
               </span>
             </div>
@@ -201,28 +203,30 @@ export function HomePage() {
             <div
               ref={carouselRef}
               onScroll={handleCarouselScroll}
-              className="flex overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth"
+              className="flex gap-2.5 px-3 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth"
             >
               {featuredEvents.map((ev) => (
                 <MobileEventCard key={ev.id} event={ev} slideMode />
               ))}
             </div>
 
-            <div className="flex items-center justify-center gap-1.5" aria-label="Featured event pagination">
-              {featuredEvents.map((ev, idx) => (
-                <button
-                  key={ev.id}
-                  type="button"
-                  onClick={() => goToFeatured(idx)}
-                  aria-label={`Featured slide ${idx + 1}`}
-                  className={`h-1.5 rounded-full transition-all duration-state-change ${
-                    idx === featuredIndex
-                      ? 'w-5 bg-light-primary dark:bg-dark-primary'
-                      : 'w-1.5 bg-light-outline-variant dark:bg-dark-outline-variant'
-                  }`}
-                />
-              ))}
-            </div>
+            {featuredEvents.length > 1 && (
+              <div className="flex items-center justify-center gap-1.5" aria-label="Featured event pagination">
+                {featuredEvents.map((ev, idx) => (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => goToFeatured(idx)}
+                    aria-label={`Featured slide ${idx + 1}`}
+                    className={`h-1 rounded-full transition-all duration-state-change ${
+                      idx === featuredIndex
+                        ? 'w-4 bg-light-primary dark:bg-dark-primary'
+                        : 'w-1.5 bg-light-outline-variant dark:bg-dark-outline-variant'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
           </section>
         )}
 
@@ -277,16 +281,16 @@ export function HomePage() {
         ) : (
           <>
             {todayEvents.length > 0 && (
-              <section className="px-4 flex flex-col gap-3">
+              <section className="px-3 flex flex-col gap-2">
                 <div className="flex items-baseline justify-between">
-                  <h2 className="font-title text-[16px] leading-5 font-semibold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+                  <h2 className="font-title text-[14px] leading-5 font-semibold tracking-tight text-light-on-surface dark:text-dark-on-surface">
                     Happening Today
                   </h2>
-                  <span className="font-mono text-[11px] leading-4 text-light-primary dark:text-dark-primary">
+                  <span className="font-mono text-[10px] leading-4 text-light-primary dark:text-dark-primary">
                     {istTodayLabel}
                   </span>
                 </div>
-                <div className="flex flex-col gap-5">
+                <div className="grid grid-cols-2 gap-2.5">
                   {todayEvents.map((ev) => (
                     <MobileEventCard key={ev.id} event={ev} />
                   ))}
@@ -295,14 +299,14 @@ export function HomePage() {
             )}
 
             {closingSoonEvents.length > 0 && (
-              <section className="px-4 flex flex-col gap-3">
+              <section className="px-3 flex flex-col gap-2">
                 <div className="flex items-baseline justify-between">
-                  <h2 className="font-title text-[16px] leading-5 font-semibold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+                  <h2 className="font-title text-[14px] leading-5 font-semibold tracking-tight text-light-on-surface dark:text-dark-on-surface">
                     Closing Soon
                   </h2>
-                  <span className="font-mono text-[11px] leading-4 text-warning">Action needed</span>
+                  <span className="font-mono text-[10px] leading-4 text-warning">Action needed</span>
                 </div>
-                <div className="flex flex-col gap-5">
+                <div className="grid grid-cols-2 gap-2.5">
                   {closingSoonEvents.map((ev) => (
                     <MobileEventCard key={ev.id} event={ev} />
                   ))}
@@ -311,19 +315,19 @@ export function HomePage() {
             )}
 
             {upcomingEvents.length > 0 && (
-              <section className="px-4 flex flex-col gap-3">
+              <section className="px-3 flex flex-col gap-2">
                 <div className="flex items-baseline justify-between">
-                  <h2 className="font-title text-[16px] leading-5 font-semibold tracking-tight text-light-on-surface dark:text-dark-on-surface">
+                  <h2 className="font-title text-[14px] leading-5 font-semibold tracking-tight text-light-on-surface dark:text-dark-on-surface">
                     Upcoming Events
                   </h2>
                   <Link
                     to="/calendar"
-                    className="font-label text-[12px] text-light-primary dark:text-dark-primary"
+                    className="font-label text-[11px] text-light-primary dark:text-dark-primary"
                   >
-                    Calendar
+                    Calendar →
                   </Link>
                 </div>
-                <div className="flex flex-col gap-5">
+                <div className="grid grid-cols-2 gap-2.5">
                   {upcomingEvents.map((ev) => (
                     <MobileEventCard key={ev.id} event={ev} />
                   ))}

@@ -105,30 +105,30 @@ export function EventDetailsPage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-7xl mx-auto px-4 md:px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg">
+      <div className="max-w-7xl mx-auto px-3 md:px-gutter-lg py-3 md:py-gutter-lg flex flex-col gap-3 md:gap-gutter-lg">
         {/* Breadcrumb */}
-        <nav aria-label="Breadcrumb" className="flex items-center gap-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          <Link to="/" className="hover:text-light-on-surface dark:hover:text-dark-on-surface inline-flex items-center gap-1">
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 md:gap-gutter-sm font-label text-[12px] md:text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0">
+          <Link to="/" className="hover:text-light-on-surface dark:hover:text-dark-on-surface inline-flex items-center gap-1 shrink-0">
+            <span className="material-symbols-outlined text-[15px] md:text-[16px]" aria-hidden="true">
               arrow_back
             </span>
             Discover
           </Link>
-          <span>/</span>
-          <span className="text-light-primary dark:text-dark-primary">{event.category}</span>
-          <span>/</span>
+          <span className="shrink-0">/</span>
+          <span className="text-light-primary dark:text-dark-primary shrink-0">{event.category}</span>
+          <span className="shrink-0">/</span>
           <span className="text-light-on-surface dark:text-dark-on-surface truncate">{event.title}</span>
         </nav>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-gutter-lg items-start">
           {/* Left Column: Poster + Narrative + Schedule + OD Info */}
-          <div className="lg:col-span-8 flex flex-col gap-gutter-lg">
+          <div className="lg:col-span-8 flex flex-col gap-3.5 md:gap-gutter-lg min-w-0">
             <button
               type="button"
               onClick={() => event.posterUrl && setPosterZoomOpen(true)}
               disabled={!event.posterUrl}
               aria-label={event.posterUrl ? `View full-screen poster for ${event.title}` : event.title}
-              className="relative w-full aspect-[2/3] md:aspect-auto md:h-[540px] rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-center group disabled:cursor-default"
+              className="relative w-full h-[236px] sm:h-[272px] md:h-[540px] p-1.5 md:p-0 rounded-xl md:rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-center group disabled:cursor-default"
             >
               <EventPosterImage
                 src={event.posterUrl}
@@ -137,8 +137,8 @@ export function EventDetailsPage() {
                 className="w-full h-full object-contain group-hover:scale-[1.01] transition-transform duration-surface-enter"
               />
               {event.posterUrl && (
-                <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-black/70 text-white font-label text-[11px] inline-flex items-center gap-1 backdrop-blur-xs">
-                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                <span className="absolute bottom-2 right-2 md:bottom-3 md:right-3 px-2 py-0.5 md:px-2.5 md:py-1 rounded-full bg-black/70 text-white font-label text-[10px] md:text-[11px] inline-flex items-center gap-1 backdrop-blur-xs">
+                  <span className="material-symbols-outlined text-[13px] md:text-[15px]" aria-hidden="true">
                     zoom_in
                   </span>
                   Tap to zoom
@@ -183,7 +183,7 @@ export function EventDetailsPage() {
             </div>
 
             {/* About the Event */}
-            <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+            <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-3.5 md:p-gutter-lg flex flex-col gap-2.5 md:gap-gutter-sm">
               <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
                 About the Event
               </h2>

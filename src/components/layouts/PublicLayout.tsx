@@ -69,12 +69,13 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
       )}
 
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 h-14 md:h-16 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
-        <div className="max-w-7xl mx-auto h-full px-3 md:px-gutter-lg flex items-center justify-between gap-2 md:gap-gutter-md">
+      <header className="sticky top-0 z-30 h-12 md:h-16 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+        <div className="max-w-7xl mx-auto h-full px-2.5 sm:px-3 md:px-gutter-lg flex items-center justify-between gap-1.5 md:gap-gutter-md">
           <div className="flex items-center gap-gutter-xl min-w-0 flex-1 md:flex-initial">
-            <Link to="/" className="flex items-center gap-2 md:gap-gutter-sm min-w-0">
-              <BrandLogo size="md" rounded="rounded" />
-              <span className="font-title text-[14px] md:text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
+            <Link to="/" className="flex items-center gap-1.5 md:gap-gutter-sm min-w-0">
+              <BrandLogo size="sm" rounded="rounded" className="md:hidden" />
+              <BrandLogo size="md" rounded="rounded" className="hidden md:inline-flex" />
+              <span className="font-title text-[13px] sm:text-[14px] md:text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
                 VIT AP Campus Events
               </span>
             </Link>
@@ -100,14 +101,14 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
             </nav>
           </div>
 
-          <div className="flex items-center gap-gutter-sm shrink-0">
+          <div className="flex items-center gap-1.5 md:gap-gutter-sm shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+              className="inline-flex items-center justify-center w-8 h-8 md:w-9 md:h-9 rounded-lg md:rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
             >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[17px] md:text-[18px]" aria-hidden="true">
                 {theme === 'dark' ? 'light_mode' : 'dark_mode'}
               </span>
             </button>
@@ -116,14 +117,14 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               <Link
                 to={studentTargetPath}
                 aria-label="Student Profile"
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary-container dark:bg-dark-primary-container border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
+                className="inline-flex items-center justify-center w-8 h-8 md:w-9 md:h-9 rounded-full bg-light-primary-container dark:bg-dark-primary-container border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary hover:border-light-primary dark:hover:border-dark-primary transition-colors duration-state-change"
               >
-                <span className="font-label text-label-md">{studentInitials}</span>
+                <span className="font-label text-[11px] md:text-label-md">{studentInitials}</span>
               </Link>
             ) : (
               <Link
                 to="/student/login"
-                className="inline-flex items-center justify-center h-9 px-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline transition-colors duration-state-change whitespace-nowrap font-label text-label-md"
+                className="inline-flex items-center justify-center h-8 px-2.5 md:h-9 md:px-gutter-md rounded-lg md:rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline transition-colors duration-state-change whitespace-nowrap font-label text-[12px] md:text-label-md"
               >
                 Log in
               </Link>
@@ -134,9 +135,9 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Toggle navigation menu"
               aria-expanded={mobileMenuOpen}
-              className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              className="md:hidden inline-flex items-center justify-center w-8 h-8 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant"
             >
-              <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 {mobileMenuOpen ? 'close' : 'menu'}
               </span>
             </button>
@@ -309,9 +310,9 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
       {/* Mobile Bottom 4-Tab Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-t border-light-outline-variant dark:border-dark-outline-variant"
       >
-        <div className="h-14 grid grid-cols-4">
+        <div className="h-[52px] grid grid-cols-4">
           {[
             { to: '/', icon: 'explore', label: 'Discover', end: true },
             { to: '/calendar', icon: 'calendar_month', label: 'Calendar' },
@@ -337,10 +338,10 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               {({ isActive }) => (
                 <>
                   {isActive && (
-                    <span className="absolute top-0 w-8 h-0.5 rounded-b-full bg-light-primary dark:bg-dark-primary" />
+                    <span className="absolute top-0 w-7 h-0.5 rounded-b-full bg-light-primary dark:bg-dark-primary" />
                   )}
                   <span
-                    className={`material-symbols-outlined text-[20px] ${
+                    className={`material-symbols-outlined text-[19px] ${
                       isActive ? 'material-symbols-filled' : ''
                     }`}
                     aria-hidden="true"

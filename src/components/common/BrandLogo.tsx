@@ -3,9 +3,10 @@ import { useTheme } from '../../context/ThemeContext';
 interface BrandLogoProps {
   size?: 'sm' | 'md' | 'lg';
   rounded?: string;
+  className?: string;
 }
 
-export function BrandLogo({ size = 'sm', rounded = 'rounded' }: BrandLogoProps) {
+export function BrandLogo({ size = 'sm', rounded = 'rounded', className = '' }: BrandLogoProps) {
   const { theme } = useTheme();
   const sizeClass =
     size === 'lg' ? 'w-10 h-10 rounded-lg' : size === 'md' ? 'w-7 h-7' : 'w-6 h-6';
@@ -16,7 +17,7 @@ export function BrandLogo({ size = 'sm', rounded = 'rounded' }: BrandLogoProps) 
     <img
       src={src}
       alt="VIT AP Campus Events"
-      className={`${sizeClass} aspect-square shrink-0 ${rounded} object-cover`}
+      className={`${sizeClass} aspect-square shrink-0 ${rounded} object-cover ${className}`}
     />
   );
 }
