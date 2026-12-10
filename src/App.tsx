@@ -1,3 +1,4 @@
+import React, { ComponentType, lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAdmin } from './components/auth/RequireAdmin';
 import { RequireStudent } from './components/auth/RequireStudent';
@@ -9,61 +10,80 @@ import { AppStateProvider } from './context/AppStateContext';
 import { StudentAuthProvider } from './context/StudentAuthContext';
 import { SuperAdminAuthProvider } from './context/SuperAdminAuthContext';
 import { ThemeProvider } from './context/ThemeContext';
-import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
-import { AdminAnnouncementsPage } from './pages/admin/AdminAnnouncementsPage';
-import { AdminCategoriesPage } from './pages/admin/AdminCategoriesPage';
-import { AdminClubFormPage } from './pages/admin/AdminClubFormPage';
-import { AdminClubsPage } from './pages/admin/AdminClubsPage';
-import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
-import { AdminEventsPage } from './pages/admin/AdminEventsPage';
-import { AdminFeaturedEventsPage } from './pages/admin/AdminFeaturedEventsPage';
-import { AdminFutureEventsPage } from './pages/admin/AdminFutureEventsPage';
-import { AdminIssuesPage } from './pages/admin/AdminIssuesPage';
-import { AdminLegalPage } from './pages/admin/AdminLegalPage';
-import { AdminLoginPage } from './pages/admin/AdminLoginPage';
-import { AdminMessagesPage } from './pages/admin/AdminMessagesPage';
-import { AdminOdPage } from './pages/admin/AdminOdPage';
-import { AdminRecruitmentPage } from './pages/admin/AdminRecruitmentPage';
-import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
-import { AdminStudentsPage } from './pages/admin/AdminStudentsPage';
-import { AdminSubmissionsPage } from './pages/admin/AdminSubmissionsPage';
-import { CreateEventPage } from './pages/admin/CreateEventPage';
-import { AboutUsPage } from './pages/legal/AboutUsPage';
-import { ContactUsPage } from './pages/legal/ContactUsPage';
-import { CookiePolicyPage } from './pages/legal/CookiePolicyPage';
-import { PrivacyPolicyPage } from './pages/legal/PrivacyPolicyPage';
-import { ReportIssuePage } from './pages/legal/ReportIssuePage';
-import { TermsPage } from './pages/legal/TermsPage';
 import { CalendarPage } from './pages/public/CalendarPage';
 import { ClubDetailsPage } from './pages/public/ClubDetailsPage';
 import { ClubsPage } from './pages/public/ClubsPage';
 import { EventDetailsPage } from './pages/public/EventDetailsPage';
 import { HomePage } from './pages/public/HomePage';
 import { SavedEventsPage } from './pages/public/SavedEventsPage';
-import { SubmitEventPage } from './pages/public/SubmitEventPage';
-import { StudentLoginPage } from './pages/student/StudentLoginPage';
-import { StudentOnboardingPage } from './pages/student/StudentOnboardingPage';
-import { StudentProfilePage } from './pages/student/StudentProfilePage';
-import { StudentSignUpPage } from './pages/student/StudentSignUpPage';
-import { SuperAdminLayout } from './components/layouts/SuperAdminLayout';
-import {
-  SuperAdminAllAdminsPage,
-  SuperAdminCreateAdminPage,
-  SuperAdminSuspendedAdminsPage,
-} from './pages/superadmin/SuperAdminAdminPages';
-import { SuperAdminDashboardPage } from './pages/superadmin/SuperAdminDashboardPage';
-import { SuperAdminLoginPage } from './pages/superadmin/SuperAdminLoginPage';
-import {
-  SuperAdminActivityLogsPage,
-  SuperAdminLoginHistoryPage,
-  SuperAdminPlatformHealthPage,
-  SuperAdminRecentActivityPage,
-  SuperAdminSecurityCentrePage,
-} from './pages/superadmin/SuperAdminMonitoringPages';
-import {
-  SuperAdminGlobalSettingsPage,
-  SuperAdminHomepageSettingsPage,
-} from './pages/superadmin/SuperAdminPlatformPages';
+
+function lazyNamed<T extends ComponentType<any>>(
+  loader: () => Promise<Record<string, unknown>>,
+  name: string,
+) {
+  return lazy(async () => {
+    const mod = await loader();
+    return { default: mod[name] as T };
+  });
+}
+
+const SubmitEventPage = lazyNamed(() => import('./pages/public/SubmitEventPage'), 'SubmitEventPage');
+const AboutUsPage = lazyNamed(() => import('./pages/legal/AboutUsPage'), 'AboutUsPage');
+const ContactUsPage = lazyNamed(() => import('./pages/legal/ContactUsPage'), 'ContactUsPage');
+const CookiePolicyPage = lazyNamed(() => import('./pages/legal/CookiePolicyPage'), 'CookiePolicyPage');
+const PrivacyPolicyPage = lazyNamed(() => import('./pages/legal/PrivacyPolicyPage'), 'PrivacyPolicyPage');
+const ReportIssuePage = lazyNamed(() => import('./pages/legal/ReportIssuePage'), 'ReportIssuePage');
+const TermsPage = lazyNamed(() => import('./pages/legal/TermsPage'), 'TermsPage');
+
+const StudentLoginPage = lazyNamed(() => import('./pages/student/StudentLoginPage'), 'StudentLoginPage');
+const StudentOnboardingPage = lazyNamed(() => import('./pages/student/StudentOnboardingPage'), 'StudentOnboardingPage');
+const StudentProfilePage = lazyNamed(() => import('./pages/student/StudentProfilePage'), 'StudentProfilePage');
+const StudentSignUpPage = lazyNamed(() => import('./pages/student/StudentSignUpPage'), 'StudentSignUpPage');
+
+const AdminAnalyticsPage = lazyNamed(() => import('./pages/admin/AdminAnalyticsPage'), 'AdminAnalyticsPage');
+const AdminAnnouncementsPage = lazyNamed(() => import('./pages/admin/AdminAnnouncementsPage'), 'AdminAnnouncementsPage');
+const AdminCategoriesPage = lazyNamed(() => import('./pages/admin/AdminCategoriesPage'), 'AdminCategoriesPage');
+const AdminClubFormPage = lazyNamed(() => import('./pages/admin/AdminClubFormPage'), 'AdminClubFormPage');
+const AdminClubsPage = lazyNamed(() => import('./pages/admin/AdminClubsPage'), 'AdminClubsPage');
+const AdminDashboardPage = lazyNamed(() => import('./pages/admin/AdminDashboardPage'), 'AdminDashboardPage');
+const AdminEventsPage = lazyNamed(() => import('./pages/admin/AdminEventsPage'), 'AdminEventsPage');
+const AdminFeaturedEventsPage = lazyNamed(() => import('./pages/admin/AdminFeaturedEventsPage'), 'AdminFeaturedEventsPage');
+const AdminFutureEventsPage = lazyNamed(() => import('./pages/admin/AdminFutureEventsPage'), 'AdminFutureEventsPage');
+const AdminIssuesPage = lazyNamed(() => import('./pages/admin/AdminIssuesPage'), 'AdminIssuesPage');
+const AdminLegalPage = lazyNamed(() => import('./pages/admin/AdminLegalPage'), 'AdminLegalPage');
+const AdminLoginPage = lazyNamed(() => import('./pages/admin/AdminLoginPage'), 'AdminLoginPage');
+const AdminMessagesPage = lazyNamed(() => import('./pages/admin/AdminMessagesPage'), 'AdminMessagesPage');
+const AdminOdPage = lazyNamed(() => import('./pages/admin/AdminOdPage'), 'AdminOdPage');
+const AdminRecruitmentPage = lazyNamed(() => import('./pages/admin/AdminRecruitmentPage'), 'AdminRecruitmentPage');
+const AdminSettingsPage = lazyNamed(() => import('./pages/admin/AdminSettingsPage'), 'AdminSettingsPage');
+const AdminStudentsPage = lazyNamed(() => import('./pages/admin/AdminStudentsPage'), 'AdminStudentsPage');
+const AdminSubmissionsPage = lazyNamed(() => import('./pages/admin/AdminSubmissionsPage'), 'AdminSubmissionsPage');
+const CreateEventPage = lazyNamed(() => import('./pages/admin/CreateEventPage'), 'CreateEventPage');
+
+const SuperAdminLayout = lazyNamed(() => import('./components/layouts/SuperAdminLayout'), 'SuperAdminLayout');
+const SuperAdminAllAdminsPage = lazyNamed(() => import('./pages/superadmin/SuperAdminAdminPages'), 'SuperAdminAllAdminsPage');
+const SuperAdminCreateAdminPage = lazyNamed(() => import('./pages/superadmin/SuperAdminAdminPages'), 'SuperAdminCreateAdminPage');
+const SuperAdminSuspendedAdminsPage = lazyNamed(() => import('./pages/superadmin/SuperAdminAdminPages'), 'SuperAdminSuspendedAdminsPage');
+const SuperAdminDashboardPage = lazyNamed(() => import('./pages/superadmin/SuperAdminDashboardPage'), 'SuperAdminDashboardPage');
+const SuperAdminLoginPage = lazyNamed(() => import('./pages/superadmin/SuperAdminLoginPage'), 'SuperAdminLoginPage');
+const SuperAdminActivityLogsPage = lazyNamed(() => import('./pages/superadmin/SuperAdminMonitoringPages'), 'SuperAdminActivityLogsPage');
+const SuperAdminLoginHistoryPage = lazyNamed(() => import('./pages/superadmin/SuperAdminMonitoringPages'), 'SuperAdminLoginHistoryPage');
+const SuperAdminPlatformHealthPage = lazyNamed(() => import('./pages/superadmin/SuperAdminMonitoringPages'), 'SuperAdminPlatformHealthPage');
+const SuperAdminRecentActivityPage = lazyNamed(() => import('./pages/superadmin/SuperAdminMonitoringPages'), 'SuperAdminRecentActivityPage');
+const SuperAdminSecurityCentrePage = lazyNamed(() => import('./pages/superadmin/SuperAdminMonitoringPages'), 'SuperAdminSecurityCentrePage');
+const SuperAdminGlobalSettingsPage = lazyNamed(() => import('./pages/superadmin/SuperAdminPlatformPages'), 'SuperAdminGlobalSettingsPage');
+const SuperAdminHomepageSettingsPage = lazyNamed(() => import('./pages/superadmin/SuperAdminPlatformPages'), 'SuperAdminHomepageSettingsPage');
+
+function RouteFallback() {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-light-background dark:bg-dark-background text-light-on-surface-variant dark:text-dark-on-surface-variant">
+      <span className="material-symbols-outlined text-[32px] text-light-primary dark:text-dark-primary animate-pulse">
+        hourglass_top
+      </span>
+      <span className="font-body text-body-md">Loading...</span>
+    </div>
+  );
+}
 
 function SuperAdminShell({
   breadcrumb,
@@ -90,7 +110,8 @@ export function App() {
             <AppStateProvider>
               <BrowserRouter>
                 <PublicAnalyticsTracker />
-                <Routes>
+                <Suspense fallback={<RouteFallback />}>
+                  <Routes>
             {/* Public & Student Discovery Portal */}
             <Route path="/" element={<HomePage />} />
             <Route path="/mobile" element={<Navigate to="/" replace />} />
@@ -379,7 +400,8 @@ export function App() {
             />
 
             <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
+                  </Routes>
+                </Suspense>
                 <ToastBanner />
               </BrowserRouter>
             </AppStateProvider>

@@ -36,7 +36,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
       : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface py-gutter-md transition-colors duration-state-change font-label text-label-lg';
 
   return (
-    <div className="min-h-screen flex flex-col bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
+    <div className="min-h-screen flex flex-col overflow-x-hidden bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
       {/* Maintenance Mode Notice */}
       {platformSettings.maintenanceMode && (
         <div
@@ -151,7 +151,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
         {mobileMenuOpen && (
           <div className="md:hidden border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-4 py-3 flex flex-col gap-1">
             {[
-              { to: '/', label: 'Discover Events' },
+              { to: '/', label: 'Discover Events', end: true },
               { to: '/calendar', label: 'Calendar' },
               { to: '/clubs', label: 'Clubs' },
               { to: '/saved-events', label: `Saved Events (${savedEventIds.length})` },
@@ -160,14 +160,21 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               { to: '/contact-us', label: 'Contact Us' },
               { to: '/report-issue', label: 'Report an Issue' },
             ].map((item) => (
-              <Link
+              <NavLink
                 key={item.to}
                 to={item.to}
+                end={item.end}
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2 rounded font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+                className={({ isActive }) =>
+                  `px-3 py-2 rounded font-label text-label-lg transition-colors duration-state-change ${
+                    isActive
+                      ? 'bg-light-primary-container/60 dark:bg-dark-primary-container/60 text-light-primary dark:text-dark-primary'
+                      : 'text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
+                  }`
+                }
               >
                 {item.label}
-              </Link>
+              </NavLink>
             ))}
           </div>
         )}
@@ -361,7 +368,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                   >
                     {tab.icon}
                   </span>
-                  <span className="font-label text-[10px] leading-3 font-medium">
+                  <span className="font-label text-[10px] leading-3 font-medium tracking-tight truncate max-w-full px-0.5">
                     {tab.label}
                   </span>
                 </>

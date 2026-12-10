@@ -203,7 +203,7 @@ export function ClubDetailsPage() {
                       {club.officialEmail && (
                         <a
                           href={`mailto:${club.officialEmail}`}
-                          className="inline-flex items-center gap-1.5 font-mono text-mono-sm text-light-primary dark:text-dark-primary hover:underline"
+                          className="inline-flex items-center gap-1.5 font-mono text-mono-sm text-light-primary dark:text-dark-primary hover:underline break-all min-w-0"
                         >
                           <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                             mail

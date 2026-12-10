@@ -23,7 +23,9 @@ export function AdminDashboardPage() {
       (e) => e.lifecycleStatus === 'Upcoming' || e.lifecycleStatus === 'Closing Soon',
     ).length;
     const odEnabledCount = activeCatalog.filter((e) => e.odStatus === 'available').length;
-    const odPendingCount = activeCatalog.filter((e) => e.odStatus === 'not-confirmed').length;
+    const odPendingCount = activeCatalog.filter(
+      (e) => e.odStatus === 'pending' || e.odStatus === 'not-confirmed',
+    ).length;
     const noOdCount = activeCatalog.filter((e) => e.odStatus === 'none').length;
     const draftNotConfirmedCount = events.filter((e) => e.publishState === 'Draft').length;
     const odPct = activeCatalog.length

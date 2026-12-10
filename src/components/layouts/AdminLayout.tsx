@@ -380,7 +380,7 @@ export function AdminLayout({
   }
 
   return (
-    <div className="min-h-screen flex bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
+    <div className="min-h-screen flex overflow-x-hidden bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
       {/* Desktop Sidebar */}
       <aside
         className={`hidden lg:flex flex-col sticky top-0 h-screen bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant shrink-0 transition-all duration-state-change ${
