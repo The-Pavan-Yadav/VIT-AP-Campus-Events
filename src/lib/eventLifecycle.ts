@@ -160,3 +160,33 @@ export function withComputedIstLifecycle(event: CampusEvent, now: Date = new Dat
   if (lifecycleStatus === event.lifecycleStatus) return event;
   return { ...event, lifecycleStatus };
 }
+
+const INVALID_ORGANIZER_VALUES = new Set([
+  'none',
+  'none.',
+  'n/a',
+  'na',
+  'nil',
+  'null',
+  'undefined',
+  '-',
+  '--',
+  '---',
+  'tbd',
+  'to be decided',
+  'unknown',
+  'not specified',
+  'not applicable',
+  'faculty coordinator',
+]);
+
+/**
+ * Returns true only when an organizer or contact value is a meaningful string
+ * (excluding blank values and placeholders such as "none" or "Faculty Coordinator").
+ */
+export function isValidOrganizerValue(value?: string): boolean {
+  if (typeof value !== 'string') return false;
+  const normalized = value.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!normalized) return false;
+  return !INVALID_ORGANIZER_VALUES.has(normalized);
+}

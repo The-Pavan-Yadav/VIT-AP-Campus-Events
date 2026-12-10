@@ -8,7 +8,8 @@ import {
   PlatformSettings,
   ReportedIssue,
 } from '../types';
-import { withComputedIstLifecycle } from './eventLifecycle';
+import { isValidOrganizerValue, withComputedIstLifecycle } from './eventLifecycle';
+export { isValidOrganizerValue };
 
 export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   bannerEnabled: false,

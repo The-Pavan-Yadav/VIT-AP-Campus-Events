@@ -360,9 +360,11 @@ export function CalendarPage() {
                       <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
                         {ev.title}
                       </h3>
-                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                        {ev.organizer} · {ev.venue}
-                      </p>
+                      {ev.venue && (
+                        <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                          {ev.venue}
+                        </p>
+                      )}
                     </div>
                     <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
                       chevron_right

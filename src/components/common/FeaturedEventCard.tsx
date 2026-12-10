@@ -47,11 +47,7 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
             </h3>
           </Link>
 
-          <p className="font-body text-[11px] md:text-[12px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-            {event.organizer}
-          </p>
-
-          <div className="flex flex-col gap-0.5 pt-1 text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0">
+          <div className="flex flex-col gap-0.5 pt-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0">
             <div className="flex items-center gap-1 min-w-0">
               <span className="material-symbols-outlined text-[12px] md:text-[13px] shrink-0" aria-hidden="true">
                 calendar_today

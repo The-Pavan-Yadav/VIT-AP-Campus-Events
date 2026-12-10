@@ -38,7 +38,7 @@ export function DesktopEventCard({ event, featuredAction = false }: DesktopEvent
             <LifecycleBadge status={event.lifecycleStatus} compact />
           </div>
 
-          <header className="flex flex-col gap-0.5 min-w-0">
+          <header className="min-w-0">
             <Link
               to={`/events/${event.id}`}
               className="hover:text-light-primary dark:hover:text-dark-primary transition-colors duration-state-change"
@@ -47,9 +47,6 @@ export function DesktopEventCard({ event, featuredAction = false }: DesktopEvent
                 {event.title}
               </h3>
             </Link>
-            <p className="font-body text-[11.5px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-              {event.organizer}
-            </p>
           </header>
 
           <div className="flex flex-col gap-1 pt-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0">

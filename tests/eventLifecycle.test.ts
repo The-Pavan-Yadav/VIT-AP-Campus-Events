@@ -4,6 +4,7 @@ import {
   calculateEventLifecycleStatus,
   getNowIst,
   isScheduledPublishDue,
+  isValidOrganizerValue,
   parseIstDateTime,
 } from '../src/lib/eventLifecycle.ts';
 
@@ -109,4 +110,12 @@ test('isScheduledPublishDue triggers only for Scheduled events whose IST timesta
   assert.equal(isScheduledPublishDue('Scheduled', '2026-12-09T13:55', now), true);
   assert.equal(isScheduledPublishDue('Scheduled', '2026-12-09T14:05', now), false);
   assert.equal(isScheduledPublishDue('Draft', '2026-12-09T13:00', now), false);
+});
+
+test('isValidOrganizerValue hides placeholders and blank values while allowing valid clubs', () => {
+  for (const invalid of ['', '   ', 'none', 'NONE', 'N/A', 'na', '-', 'Faculty Coordinator', 'faculty   coordinator', undefined]) {
+    assert.equal(isValidOrganizerValue(invalid), false, `Expected invalid: ${String(invalid)}`);
+  }
+  assert.equal(isValidOrganizerValue('IEEE CS VIT-AP'), true);
+  assert.equal(isValidOrganizerValue('ACM Student Chapter'), true);
 });

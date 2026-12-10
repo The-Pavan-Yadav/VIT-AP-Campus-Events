@@ -7,6 +7,7 @@ import { OdBadge } from '../../components/common/OdBadge';
 import { PosterLightboxModal } from '../../components/common/PosterLightboxModal';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
+import { isValidOrganizerValue } from '../../lib/firestoreData';
 
 export function EventDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -82,6 +83,13 @@ export function EventDetailsPage() {
     }
   };
 
+  const hasValidOrganizer = isValidOrganizerValue(event.organizer);
+  const validOrganizerContacts = [
+    event.organizerContactName,
+    event.organizerEmail,
+    event.organizerPhone,
+  ].filter(isValidOrganizerValue);
+
   const handleDownloadIcs = () => {
     const ics = [
       'BEGIN:VCALENDAR',
@@ -89,7 +97,7 @@ export function EventDetailsPage() {
       'BEGIN:VEVENT',
       `SUMMARY:${event.title}`,
       `LOCATION:${event.venue}`,
-      `DESCRIPTION:${event.organizer} - ${event.odStatus}`,
+      `DESCRIPTION:${hasValidOrganizer ? `${event.organizer} - ` : ''}${event.odStatus}`,
       'END:VEVENT',
       'END:VCALENDAR',
     ].join('\n');
@@ -166,9 +174,11 @@ export function EventDetailsPage() {
                 {event.title}
               </h1>
 
-              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Organized by <strong className="font-semibold text-light-on-surface dark:text-dark-on-surface">{event.organizer}</strong>
-              </p>
+              {hasValidOrganizer && (
+                <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Organized by <strong className="font-semibold text-light-on-surface dark:text-dark-on-surface">{event.organizer}</strong>
+                </p>
+              )}
 
               <div className="lg:hidden flex flex-col gap-1.5 pt-1">
                 <button
@@ -361,16 +371,18 @@ export function EventDetailsPage() {
                 </div>
               )}
 
-              {(event.organizerContactName || event.organizerEmail || event.organizerPhone || event.officialAnnouncementUrl) && (
+              {(validOrganizerContacts.length > 0 || event.officialAnnouncementUrl) && (
                 <div className="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Organizer Contact
-                  </span>
-                  <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
-                    {[event.organizerContactName, event.organizerEmail, event.organizerPhone]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
+                  {validOrganizerContacts.length > 0 && (
+                    <>
+                      <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Organizer Contact
+                      </span>
+                      <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                        {validOrganizerContacts.join(' · ')}
+                      </p>
+                    </>
+                  )}
                   {event.officialAnnouncementUrl && (
                     <a
                       href={event.officialAnnouncementUrl}
@@ -515,7 +527,7 @@ export function EventDetailsPage() {
         open={registerModalOpen}
         onClose={() => setRegisterModalOpen(false)}
         title={`Official Registration · ${event.title}`}
-        subtitle={`${event.organizer} · ${event.dateLabel}`}
+        subtitle={`${hasValidOrganizer ? `${event.organizer} · ` : ''}${event.dateLabel}`}
       >
         <div className="flex flex-col gap-gutter-md">
           <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">

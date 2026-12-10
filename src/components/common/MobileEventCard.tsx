@@ -59,9 +59,11 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
                 {event.lifecycleStatus === 'Registration Closed' ? 'Closed' : 'Open'}
               </span>
             </div>
-            <span className="font-body text-[10px] leading-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-              {event.venue || event.organizer}
-            </span>
+            {event.venue && (
+              <span className="font-body text-[10px] leading-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                {event.venue}
+              </span>
+            )}
           </div>
         </div>
       </Link>
