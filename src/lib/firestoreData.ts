@@ -1,7 +1,9 @@
 import { Timestamp } from 'firebase/firestore';
 import {
   AdminCategoryConfig,
+  CampusClub,
   CampusEvent,
+  ClubRecruitmentStatus,
   ContactMessage,
   EventCategory,
   EventSubmission,
@@ -259,5 +261,45 @@ export function mapDocToCategory(id: string, data: Record<string, unknown>): Adm
     name: String(data.name ?? ''),
     description: String(data.description ?? ''),
     enabled: data.enabled !== false,
+  };
+}
+
+export function mapDocToClub(id: string, data: Record<string, unknown>): CampusClub {
+  const optStr = (val: unknown): string | undefined =>
+    typeof val === 'string' && val.trim() ? val.trim() : undefined;
+  const rawStatus = data.recruitmentStatus;
+  const recruitmentStatus: ClubRecruitmentStatus =
+    rawStatus === 'Recruiting Now' ||
+    rawStatus === 'Opening Soon' ||
+    rawStatus === 'Recruitment Closed' ||
+    rawStatus === 'Not Recruiting'
+      ? rawStatus
+      : 'Not Recruiting';
+
+  return {
+    id,
+    name: String(data.name ?? ''),
+    category: optStr(data.category),
+    shortDescription: optStr(data.shortDescription),
+    detailedDescription: optStr(data.detailedDescription),
+    activities: optStr(data.activities),
+    featured: Boolean(data.featured),
+    facultyCoordinator: optStr(data.facultyCoordinator),
+    studentCoordinator: optStr(data.studentCoordinator),
+    officialEmail: optStr(data.officialEmail),
+    contactNumber: optStr(data.contactNumber),
+    instagramUrl: optStr(data.instagramUrl),
+    linkedinUrl: optStr(data.linkedinUrl),
+    websiteUrl: optStr(data.websiteUrl),
+    recruitmentStatus,
+    recruitmentOpenDate: optStr(data.recruitmentOpenDate),
+    recruitmentDeadline: optStr(data.recruitmentDeadline),
+    eligibility: optStr(data.eligibility),
+    selectionProcess: optStr(data.selectionProcess),
+    recruitmentInstructions: optStr(data.recruitmentInstructions),
+    applyUrl: optStr(data.applyUrl),
+    publishState: data.publishState === 'Draft' ? 'Draft' : 'Published',
+    createdAt: data.createdAt ? formatFirestoreTimestamp(data.createdAt) : undefined,
+    updatedAt: data.updatedAt ? formatFirestoreTimestamp(data.updatedAt) : undefined,
   };
 }

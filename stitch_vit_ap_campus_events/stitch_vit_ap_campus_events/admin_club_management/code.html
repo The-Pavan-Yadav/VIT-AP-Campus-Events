@@ -1,0 +1,899 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Club Management — VIT AP Campus Events Admin</title>
+  <link rel="icon" type="image/png" href="../../uploads/a_polished_high_quality_white_mode_promo-2aee7d.png">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'burgundy': '#7C1D2E',
+        'burgundy-soft': '#9E2A3F',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'info': '#1D4ED8',
+        'on-info': '#FFFFFF',
+        'light-primary': '#7C1D2E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#FDF2F4',
+        'light-on-primary-container': '#5D031A',
+        'light-secondary': '#18181B',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#F4F4F5',
+        'light-on-secondary-container': '#18181B',
+        'light-tertiary': '#52525B',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#7F1D1D',
+        'light-success-container': '#DCFCE7',
+        'light-on-success-container': '#14532D',
+        'light-warning-container': '#FEF3C7',
+        'light-on-warning-container': '#78350F',
+        'light-background': '#FAF9F6',
+        'light-on-background': '#18181B',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#F3F1EC',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FAF9F6',
+        'light-surface-container': '#F3F1EC',
+        'light-surface-container-high': '#E7E4DD',
+        'light-surface-container-highest': '#D8D4CB',
+        'light-on-surface': '#18181B',
+        'light-surface-variant': '#F3F1EC',
+        'light-on-surface-variant': '#52525B',
+        'light-outline': '#71717A',
+        'light-outline-variant': '#E5E2DA',
+        'light-inverse-surface': '#18181B',
+        'light-inverse-on-surface': '#FAF9F6',
+        'dark-primary': '#E26B78',
+        'dark-on-primary': '#3B0611',
+        'dark-primary-container': '#4C101B',
+        'dark-on-primary-container': '#FFDADB',
+        'dark-secondary': '#FAFAFA',
+        'dark-on-secondary': '#121214',
+        'dark-secondary-container': '#242428',
+        'dark-on-secondary-container': '#FAFAFA',
+        'dark-tertiary': '#A1A1AA',
+        'dark-on-tertiary': '#121214',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+        'dark-error-container': '#7F1D1D',
+        'dark-on-error-container': '#FEE2E2',
+        'dark-success-container': '#052E16',
+        'dark-on-success-container': '#86EFAC',
+        'dark-warning-container': '#451A03',
+        'dark-on-warning-container': '#FCD34D',
+        'dark-background': '#121214',
+        'dark-on-background': '#F4F4F5',
+        'dark-surface': '#18181B',
+        'dark-surface-dim': '#121214',
+        'dark-surface-bright': '#27272A',
+        'dark-surface-container-lowest': '#121214',
+        'dark-surface-container-low': '#18181B',
+        'dark-surface-container': '#1F1F23',
+        'dark-surface-container-high': '#27272A',
+        'dark-surface-container-highest': '#3F3F46',
+        'dark-on-surface': '#F4F4F5',
+        'dark-surface-variant': '#1F1F23',
+        'dark-on-surface-variant': '#A1A1AA',
+        'dark-outline': '#71717A',
+        'dark-outline-variant': '#27272A',
+        'dark-inverse-surface': '#FAF9F6',
+        'dark-inverse-on-surface': '#18181B',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Geist"', 'sans-serif'],
+        'headline': ['"Geist"', 'sans-serif'],
+        'title': ['"Geist"', 'sans-serif'],
+        'body': ['"Geist"', 'sans-serif'],
+        'label': ['"Geist"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '54px', letterSpacing: '-1.2px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.8px', fontWeight: '600' }],
+        'headline-lg': ['32px', { lineHeight: '40px', letterSpacing: '-0.6px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col lg:flex-row" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Mobile / Tablet Top Header -->
+    <header class="lg:hidden sticky top-0 z-30 h-14 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm min-w-0">
+        <button type="button" onclick="toggleMobileSidebar(true)" aria-label="Open admin navigation" class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
+        </button>
+        <div class="flex items-center gap-gutter-xs min-w-0">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCLsjzwU33fkcZWleLPhGLC951Vti9oNOFTdcdyfK_NVVnafwviBLvC5jhTsNh4p2qwMUErwHw6LuzlNvG7MFzEVG2iszO_dYwL87Bo-dPXXHmxDPxZ0L4jTNCesvvQcZlqsU75qOHBIXFaAqMGCDcmi7E5C2F07Ct8gFKQn3NJEEErJho9l-nuTjWaXHg9mt9hX4S6sF3Zz40XA_lhea4UyhB88ehj467X8HPrrKaYh70zdDn-ZPLeH3eS" alt="VIT AP Campus Events" class="w-6 h-6 shrink-0 rounded object-cover block dark:hidden">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCWcjSoJ4mdF-EyVEZMknxOvw7rq0pfS7uzhs0ETzdI_9wqgKZ-1jKZa3MbUTcwA32xhBRT9-sdf1yl0FYswO0CczNHkpW-AtA2W3q6IQLKiTl8g8ieILxvnGBk3-dFFBiVHW1DkHD7ha0PWS8jJeG1TP_zaUN2yKXUg7ISaaWV8oL28m_dVur73bYCfqZNx2s34_M08bd_-36j35wAdN--GiP0l5PjdKa0h1v5uJF-Kml0WXe6JENlLKDR" alt="VIT AP Campus Events" class="w-6 h-6 shrink-0 rounded object-cover hidden dark:block">
+          <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">Club Management</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-gutter-xs shrink-0">
+        <button type="button" onclick="handleAddClub()" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+          <span class="font-label text-label-sm">Add Club</span>
+        </button>
+        <button type="button" onclick="toggleTheme()" aria-label="Toggle theme" class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <span id="theme-icon-mobile" class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="mobile-sidebar-backdrop" onclick="toggleMobileSidebar(false)" class="hidden fixed inset-0 z-40 bg-light-inverse-surface/50 dark:bg-dark-background/70 lg:hidden"></div>
+
+    <!-- Collapsible Admin Sidebar -->
+    <aside id="admin-sidebar" data-collapsed="false" class="hidden lg:flex fixed lg:sticky top-0 left-0 z-50 lg:z-20 w-64 min-h-[1024px] lg:max-h-[1024px] bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant flex-col justify-between shrink-0 transition-all duration-state-change" data-stitch-vh="min-h-[1024px]===min-h-screen|||lg:max-h-[1024px]===lg:max-h-screen">
+      <div class="flex flex-col flex-1 min-h-0">
+        <!-- Sidebar Header -->
+        <div class="h-14 px-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-xs shrink-0">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCLsjzwU33fkcZWleLPhGLC951Vti9oNOFTdcdyfK_NVVnafwviBLvC5jhTsNh4p2qwMUErwHw6LuzlNvG7MFzEVG2iszO_dYwL87Bo-dPXXHmxDPxZ0L4jTNCesvvQcZlqsU75qOHBIXFaAqMGCDcmi7E5C2F07Ct8gFKQn3NJEEErJho9l-nuTjWaXHg9mt9hX4S6sF3Zz40XA_lhea4UyhB88ehj467X8HPrrKaYh70zdDn-ZPLeH3eS" alt="VIT AP Campus Events" class="w-7 h-7 shrink-0 rounded object-cover block dark:hidden">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCWcjSoJ4mdF-EyVEZMknxOvw7rq0pfS7uzhs0ETzdI_9wqgKZ-1jKZa3MbUTcwA32xhBRT9-sdf1yl0FYswO0CczNHkpW-AtA2W3q6IQLKiTl8g8ieILxvnGBk3-dFFBiVHW1DkHD7ha0PWS8jJeG1TP_zaUN2yKXUg7ISaaWV8oL28m_dVur73bYCfqZNx2s34_M08bd_-36j35wAdN--GiP0l5PjdKa0h1v5uJF-Kml0WXe6JENlLKDR" alt="VIT AP Campus Events" class="w-7 h-7 shrink-0 rounded object-cover hidden dark:block">
+            <div class="sidebar-label flex flex-col min-w-0">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface leading-tight truncate">Admin CMS</span>
+              <span class="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">VIT AP Campus Events</span>
+            </div>
+          </div>
+          <button type="button" onclick="toggleDesktopSidebar()" aria-label="Collapse sidebar" class="hidden lg:inline-flex items-center justify-center w-7 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+            <span id="collapse-icon" class="material-symbols-outlined text-[18px]" aria-hidden="true">dock_to_right</span>
+          </button>
+          <button type="button" onclick="toggleMobileSidebar(false)" aria-label="Close navigation" class="lg:hidden inline-flex items-center justify-center w-7 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <!-- Sidebar Navigation Groups -->
+        <nav aria-label="Admin navigation" class="flex-1 overflow-y-auto px-gutter-sm py-gutter-md flex flex-col gap-gutter-md">
+          <!-- Overview -->
+          <div class="flex flex-col gap-0.5">
+            <span class="sidebar-group-title px-gutter-sm pb-1 font-label text-[11px] uppercase tracking-wider text-light-outline dark:text-dark-outline">Overview</span>
+            <a href="../admin-dashboard/AdminDashboard.html" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">dashboard</span>
+                <span class="sidebar-label font-label text-label-md truncate">Dashboard</span>
+              </span>
+            </a>
+            <a href="../admin-dashboard/AdminDashboard.html" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">monitoring</span>
+                <span class="sidebar-label font-label text-label-md truncate">Analytics</span>
+              </span>
+            </a>
+          </div>
+
+          <!-- Event Management -->
+          <div class="flex flex-col gap-0.5">
+            <span class="sidebar-group-title px-gutter-sm pb-1 font-label text-[11px] uppercase tracking-wider text-light-outline dark:text-dark-outline">Event Management</span>
+            <a href="../admin-dashboard/AdminDashboard.html" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">event_note</span>
+                <span class="sidebar-label font-label text-label-md truncate">All Events</span>
+              </span>
+            </a>
+            <a href="../create-event/CreateEvent.html" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">add_circle</span>
+                <span class="sidebar-label font-label text-label-md truncate">Create Event</span>
+              </span>
+            </a>
+            <a href="../admin-future-events/AdminFutureEvents.html" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">upcoming</span>
+                <span class="sidebar-label font-label text-label-md truncate">Future Events</span>
+              </span>
+            </a>
+            <a href="../admin-od/AdminOdManagement.html" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">verified_user</span>
+                <span class="sidebar-label font-label text-label-md truncate">OD Management</span>
+              </span>
+            </a>
+          </div>
+
+          <!-- Community -->
+          <div class="flex flex-col gap-0.5">
+            <span class="sidebar-group-title px-gutter-sm pb-1 font-label text-[11px] uppercase tracking-wider text-light-outline dark:text-dark-outline">Community</span>
+            <a href="../admin-submissions/AdminSubmissions.html" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">inbox</span>
+                <span class="sidebar-label font-label text-label-md truncate">Event Submissions</span>
+              </span>
+              <span class="sidebar-label font-mono text-[11px] px-1.5 py-0.5 rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container">6</span>
+            </a>
+            <a href="../admin-issues/AdminIssues.html" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">bug_report</span>
+                <span class="sidebar-label font-label text-label-md truncate">Reported Issues</span>
+              </span>
+              <span class="sidebar-label font-mono text-[11px] px-1.5 py-0.5 rounded bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container">4</span>
+            </a>
+            <a href="../admin-messages/AdminMessages.html" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">mail</span>
+                <span class="sidebar-label font-label text-label-md truncate">Contact Messages</span>
+              </span>
+              <span class="sidebar-label font-mono text-[11px] px-1.5 py-0.5 rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container">5</span>
+            </a>
+            <a href="../admin-students/AdminStudents.html" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">group</span>
+                <span class="sidebar-label font-label text-label-md truncate">Student Management</span>
+              </span>
+            </a>
+            <a href="../admin-clubs/AdminClubs.html" aria-current="page" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">groups</span>
+                <span class="sidebar-label font-label text-label-md truncate">Clubs</span>
+              </span>
+              <span id="sidebar-clubs-count" class="sidebar-label font-mono text-[11px] px-1.5 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">108</span>
+            </a>
+          </div>
+
+          <!-- Platform -->
+          <div class="flex flex-col gap-0.5">
+            <span class="sidebar-group-title px-gutter-sm pb-1 font-label text-[11px] uppercase tracking-wider text-light-outline dark:text-dark-outline">Platform</span>
+            <a href="../admin-platform/AdminPlatform.html" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">gavel</span>
+                <span class="sidebar-label font-label text-label-md truncate">Legal &amp; Platform</span>
+              </span>
+            </a>
+            <a href="../admin-login/AdminLogin.html" class="w-full flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 rounded text-light-error dark:text-dark-error hover:bg-light-error-container/40 dark:hover:bg-dark-error-container/40">
+              <span class="flex items-center gap-gutter-sm min-w-0">
+                <span class="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">logout</span>
+                <span class="sidebar-label font-label text-label-md truncate">Sign Out</span>
+              </span>
+            </a>
+          </div>
+        </nav>
+      </div>
+
+      <!-- Sidebar Footer: Admin Profile -->
+      <div class="p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-xs shrink-0">
+        <div class="flex items-center gap-gutter-sm px-gutter-xs py-1">
+          <div class="w-7 h-7 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center font-label text-label-sm text-light-on-surface dark:text-dark-on-surface shrink-0">KR</div>
+          <div class="sidebar-label flex flex-col min-w-0">
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface truncate">Dr. K. Venkata Rao</span>
+            <span class="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">admin@vitap.ac.in · Role: Admin</span>
+          </div>
+        </div>
+        <a href="../clubs/Clubs.html" class="flex items-center gap-gutter-sm px-gutter-xs py-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">open_in_new</span>
+          <span class="sidebar-label font-label text-label-sm truncate">View Public Clubs</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main CMS Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Desktop Top Bar -->
+      <header class="hidden lg:flex sticky top-0 z-10 h-14 bg-light-surface/95 dark:bg-dark-surface/95 border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-xl items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Admin CMS</span>
+          <span class="text-light-outline dark:text-dark-outline">/</span>
+          <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Community</span>
+          <span class="text-light-outline dark:text-dark-outline">/</span>
+          <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Clubs</span>
+          <span class="ml-gutter-sm inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+            <span>Text-Only Registry</span>
+          </span>
+        </div>
+        <div class="flex items-center gap-gutter-sm">
+          <button type="button" onclick="toggleTheme()" aria-label="Toggle theme" class="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span id="theme-icon" class="material-symbols-outlined text-[16px]" aria-hidden="true">dark_mode</span>
+          </button>
+          <button type="button" onclick="handleAddClub()" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+            <span class="font-label text-label-md">Add New Club</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-gutter-md sm:p-gutter-lg lg:p-gutter-xl space-y-gutter-lg" data-firestore-collection="clubs" data-auth-role="admin">
+        <!-- Page Title & Prominent Primary CTA -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+          <div class="flex flex-col gap-1">
+            <h1 data-design-text-token="headline-md" class="font-headline text-headline-lg-mobile sm:text-headline-md text-light-on-background dark:text-dark-on-background">Club Management</h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Manage 100+ VIT-AP student clubs, recruitment cycles, featured placement, and publication visibility.</p>
+          </div>
+          <button type="button" onclick="handleAddClub()" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md h-10 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change shrink-0">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+            <span class="font-label text-label-lg">+ Add New Club</span>
+          </button>
+        </div>
+
+        <!-- Summary Statistics -->
+        <section aria-label="Club summary statistics" class="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+          <div class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Total Clubs</span>
+            <span id="stat-total" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums">108</span>
+            <span class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">7 campus categories</span>
+          </div>
+          <div class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Recruiting Now</span>
+            <span id="stat-recruiting" class="font-headline text-headline-md text-success tabular-nums">26</span>
+            <span class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">Active applications open</span>
+          </div>
+          <div class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Opening Soon</span>
+            <span id="stat-opening" class="font-headline text-headline-md text-warning tabular-nums">18</span>
+            <span class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">Scheduled next cycle</span>
+          </div>
+          <div class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Published Clubs</span>
+            <span id="stat-published" class="font-headline text-headline-md text-light-primary dark:text-dark-primary tabular-nums">96</span>
+            <span class="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">Visible on public directory</span>
+          </div>
+        </section>
+
+        <!-- Search & Filter Toolbar -->
+        <section aria-label="Search and filter clubs" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-sm">
+          <div class="relative flex-1 min-w-0">
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+            <input id="club-search" type="search" oninput="applyFilters()" placeholder="Search clubs by name or category..." class="w-full h-9 pl-9 pr-3 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary">
+          </div>
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <select id="filter-category" onchange="applyFilters()" aria-label="Filter by category" class="h-9 px-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+              <option value="All">All Categories</option>
+              <option value="Technical">Technical</option>
+              <option value="Cultural">Cultural</option>
+              <option value="Sports">Sports</option>
+              <option value="Entrepreneurship">Entrepreneurship</option>
+              <option value="Literary">Literary</option>
+              <option value="Arts">Arts</option>
+              <option value="Social Service">Social Service</option>
+            </select>
+            <select id="filter-recruitment" onchange="applyFilters()" aria-label="Filter by recruitment status" class="h-9 px-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+              <option value="All">All Recruitment</option>
+              <option value="Recruiting Now">Recruiting Now</option>
+              <option value="Opening Soon">Opening Soon</option>
+              <option value="Recruitment Closed">Recruitment Closed</option>
+              <option value="Not Announced">Not Announced</option>
+            </select>
+            <select id="filter-published" onchange="applyFilters()" aria-label="Filter by publication status" class="h-9 px-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+              <option value="All">All Publication</option>
+              <option value="Published">Published</option>
+              <option value="Unpublished">Unpublished</option>
+            </select>
+            <button type="button" onclick="resetFilters()" class="h-9 px-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+              Reset
+            </button>
+          </div>
+        </section>
+
+        <!-- Desktop Compact Management Table -->
+        <section aria-label="Clubs directory table" class="hidden md:block bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                  <th class="px-gutter-md py-gutter-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Club Name</th>
+                  <th class="px-gutter-sm py-gutter-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Category</th>
+                  <th class="px-gutter-sm py-gutter-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Recruitment Status</th>
+                  <th class="px-gutter-sm py-gutter-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Application Deadline</th>
+                  <th class="px-gutter-sm py-gutter-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Published Status</th>
+                  <th class="px-gutter-md py-gutter-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="clubs-table-body" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+                <!-- Populated by script with 25 clubs per page -->
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Mobile Compact List Cards -->
+        <section aria-label="Clubs list" id="clubs-mobile-list" class="md:hidden flex flex-col gap-gutter-sm">
+          <!-- Populated by script with 25 clubs per page -->
+        </section>
+
+        <!-- Empty State -->
+        <div id="clubs-empty-state" class="hidden bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[28px] text-light-outline dark:text-dark-outline" aria-hidden="true">search_off</span>
+          <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">No clubs match your current filters</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Try clearing your search query or adjusting the category, recruitment, or publication filters.</p>
+          <button type="button" onclick="resetFilters()" class="mt-1 px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">Reset Filters</button>
+        </div>
+
+        <!-- Pagination Bar (25 clubs per page) -->
+        <nav id="pagination-bar" aria-label="Clubs pagination" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md px-gutter-md py-gutter-sm flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+          <p id="pagination-summary" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Showing 1–25 of 108 clubs</p>
+          <div id="pagination-controls" class="flex items-center gap-1 flex-wrap">
+            <!-- Populated by script -->
+          </div>
+        </nav>
+      </main>
+    </div>
+
+    <!-- Manage Recruitment Modal -->
+    <div id="recruitment-modal" role="dialog" aria-modal="true" aria-labelledby="rec-modal-title" class="hidden fixed inset-0 z-50 flex items-center justify-center p-gutter-md bg-light-inverse-surface/50 dark:bg-dark-background/75">
+      <div class="w-full max-w-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div>
+            <h2 id="rec-modal-title" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Manage Recruitment</h2>
+            <p id="rec-modal-club" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Club Name</p>
+          </div>
+          <button type="button" onclick="closeRecruitmentModal()" aria-label="Close modal" class="w-8 h-8 inline-flex items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div class="flex flex-col gap-gutter-sm">
+          <label class="flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Recruitment Status</span>
+            <select id="rec-modal-status" class="h-9 px-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+              <option value="Recruiting Now">Recruiting Now</option>
+              <option value="Opening Soon">Opening Soon</option>
+              <option value="Recruitment Closed">Recruitment Closed</option>
+              <option value="Not Announced">Not Announced</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">Application Deadline</span>
+            <input id="rec-modal-deadline" type="text" placeholder="e.g. 22 Dec 2026 or —" class="h-9 px-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">
+          </label>
+        </div>
+        <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+          <button type="button" onclick="closeRecruitmentModal()" class="px-gutter-md py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Cancel</button>
+          <button type="button" onclick="saveRecruitmentModal()" class="px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">Save Changes</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Delete Confirmation Dialog -->
+    <div id="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" class="hidden fixed inset-0 z-50 flex items-center justify-center p-gutter-md bg-light-inverse-surface/50 dark:bg-dark-background/75">
+      <div class="w-full max-w-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+        <div class="flex items-start gap-gutter-sm">
+          <span class="w-9 h-9 rounded-full bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container inline-flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">warning</span>
+          </span>
+          <div class="flex flex-col gap-1">
+            <h2 id="delete-modal-title" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Delete Club?</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Are you sure you want to permanently remove <strong id="delete-modal-club" class="text-light-on-surface dark:text-dark-on-surface">this club</strong> from the university directory? This action cannot be undone.
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-gutter-sm">
+          <button type="button" onclick="closeDeleteModal()" class="px-gutter-md py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Cancel</button>
+          <button type="button" onclick="confirmDeleteClub()" class="px-gutter-md py-1.5 rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md">Delete Club</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Admin Toast -->
+    <div id="admin-toast" role="status" aria-live="polite" class="hidden fixed bottom-gutter-lg right-gutter-lg z-50 px-gutter-md py-gutter-sm rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface">
+      <span id="toast-msg" class="font-label text-label-md">Saved</span>
+    </div>
+  </div>
+
+  <script>
+    const PAGE_SIZE = 25;
+    let currentPage = 1;
+    let activeRecClubId = null;
+    let pendingDeleteId = null;
+
+    const SEED_CLUBS = [
+      { id: 'ieee-cs', name: 'IEEE Computer Society', category: 'Technical', recruitment: 'Recruiting Now', deadline: '18 Dec 2026', published: true, featured: true },
+      { id: 'gdg-vitap', name: 'GDG On Campus VIT-AP', category: 'Technical', recruitment: 'Recruiting Now', deadline: '20 Dec 2026', published: true, featured: true },
+      { id: 'vitopia-cultural', name: 'VITOPIA Cultural Council', category: 'Cultural', recruitment: 'Opening Soon', deadline: '04 Jan 2027', published: true, featured: true },
+      { id: 'ecell-vitap', name: 'E-Cell VIT-AP', category: 'Entrepreneurship', recruitment: 'Recruiting Now', deadline: '22 Dec 2026', published: true, featured: true },
+      { id: 'osc-vitap', name: 'Open Source Community', category: 'Technical', recruitment: 'Recruiting Now', deadline: '15 Dec 2026', published: true, featured: false },
+      { id: 'robotics-iot', name: 'Robotics & IoT Lab', category: 'Technical', recruitment: 'Opening Soon', deadline: '08 Jan 2027', published: true, featured: false },
+      { id: 'acm-w', name: 'ACM-W Chapter', category: 'Technical', recruitment: 'Recruiting Now', deadline: '19 Dec 2026', published: true, featured: false },
+      { id: 'lit-debate', name: 'Literary & Debate Society', category: 'Literary', recruitment: 'Recruiting Now', deadline: '21 Dec 2026', published: true, featured: false },
+      { id: 'fine-arts', name: 'Fine Arts & Photography', category: 'Arts', recruitment: 'Recruitment Closed', deadline: '01 Dec 2026', published: true, featured: false },
+      { id: 'athletics-squad', name: 'VIT-AP Athletics Squad', category: 'Sports', recruitment: 'Opening Soon', deadline: '10 Jan 2027', published: true, featured: false },
+      { id: 'nss-unit', name: 'NSS Student Unit', category: 'Social Service', recruitment: 'Recruiting Now', deadline: '24 Dec 2026', published: true, featured: false },
+      { id: 'fintech-quant', name: 'FinTech & Quant Club', category: 'Entrepreneurship', recruitment: 'Not Announced', deadline: '—', published: false, featured: false },
+      { id: 'cybersec-guild', name: 'CyberSecurity & CTF Guild', category: 'Technical', recruitment: 'Recruiting Now', deadline: '23 Dec 2026', published: true, featured: false },
+      { id: 'cloud-native', name: 'Cloud Native Computing Group', category: 'Technical', recruitment: 'Opening Soon', deadline: '12 Jan 2027', published: true, featured: false },
+      { id: 'classical-music', name: 'Raaga Classical Music Society', category: 'Cultural', recruitment: 'Recruiting Now', deadline: '26 Dec 2026', published: true, featured: false },
+      { id: 'dramatics-club', name: 'Abhinaya Dramatics Club', category: 'Cultural', recruitment: 'Recruitment Closed', deadline: '28 Nov 2026', published: true, featured: false },
+      { id: 'badminton-club', name: 'Shuttle Smash Badminton Club', category: 'Sports', recruitment: 'Recruiting Now', deadline: '27 Dec 2026', published: true, featured: false },
+      { id: 'chess-federation', name: 'VIT-AP Chess Collective', category: 'Sports', recruitment: 'Not Announced', deadline: '—', published: true, featured: false },
+      { id: 'mun-society', name: 'Model United Nations Society', category: 'Literary', recruitment: 'Opening Soon', deadline: '06 Jan 2027', published: true, featured: false },
+      { id: 'editorial-board', name: 'Campus Chronicle Editorial', category: 'Literary', recruitment: 'Recruiting Now', deadline: '29 Dec 2026', published: true, featured: false },
+      { id: 'uiux-studio', name: 'Design & UI/UX Studio', category: 'Arts', recruitment: 'Recruiting Now', deadline: '30 Dec 2026', published: true, featured: false },
+      { id: 'film-making', name: 'LensCraft Filmmaking Club', category: 'Arts', recruitment: 'Opening Soon', deadline: '15 Jan 2027', published: false, featured: false },
+      { id: 'rotaract-vitap', name: 'Rotaract Club of VIT-AP', category: 'Social Service', recruitment: 'Recruiting Now', deadline: '28 Dec 2026', published: true, featured: false },
+      { id: 'eco-warriors', name: 'Green Campus Eco Warriors', category: 'Social Service', recruitment: 'Not Announced', deadline: '—', published: true, featured: false },
+      { id: 'venture-studio', name: 'Student Venture Studio', category: 'Entrepreneurship', recruitment: 'Opening Soon', deadline: '11 Jan 2027', published: true, featured: false }
+    ];
+
+    const EXTRA_CATEGORIES = ['Technical', 'Cultural', 'Sports', 'Entrepreneurship', 'Literary', 'Arts', 'Social Service'];
+    const EXTRA_PREFIXES = [
+      'AI Research', 'Blockchain', 'Data Science', 'Embedded Systems', 'Aero Modelling',
+      'Western Dance', 'Acoustic Jam', 'Theatre Guild', 'Basketball', 'Cricket',
+      'Volleyball', 'Table Tennis', 'Product Management', 'Growth Hacking', 'Poetry Circle',
+      'Quiz Club', 'Calligraphy', 'Digital Illustration', 'Rural Outreach', 'Blood Donors',
+      'Quantum Computing', 'Game Dev', 'AR/VR Collective', 'Robotics', 'Astronomy',
+      'Folk Arts', 'Photography', 'Tennis', 'Swimming', 'Startup Founders'
+    ];
+    const EXTRA_STATUSES = ['Recruiting Now', 'Opening Soon', 'Recruitment Closed', 'Not Announced'];
+    const EXTRA_DEADLINES = {
+      'Recruiting Now': ['19 Dec 2026', '21 Dec 2026', '24 Dec 2026', '28 Dec 2026'],
+      'Opening Soon': ['05 Jan 2027', '09 Jan 2027', '14 Jan 2027', '18 Jan 2027'],
+      'Recruitment Closed': ['25 Nov 2026', '30 Nov 2026', '02 Dec 2026'],
+      'Not Announced': ['—']
+    };
+
+    const clubs = [...SEED_CLUBS];
+    for (let i = clubs.length; i < 108; i++) {
+      const cat = EXTRA_CATEGORIES[i % EXTRA_CATEGORIES.length];
+      const prefix = EXTRA_PREFIXES[i % EXTRA_PREFIXES.length];
+      const chapterNum = Math.floor(i / EXTRA_PREFIXES.length) + 1;
+      const status = EXTRA_STATUSES[(i * 3 + 1) % EXTRA_STATUSES.length];
+      const dlList = EXTRA_DEADLINES[status];
+      const deadline = dlList[i % dlList.length];
+      clubs.push({
+        id: 'club-' + (i + 1),
+        name: prefix + ' Society ' + (chapterNum > 1 ? 'Chapter ' + chapterNum : 'VIT-AP'),
+        category: cat,
+        recruitment: status,
+        deadline: deadline,
+        published: i % 9 !== 0,
+        featured: false
+      });
+    }
+
+    function getFilteredClubs() {
+      const q = (document.getElementById('club-search').value || '').trim().toLowerCase();
+      const cat = document.getElementById('filter-category').value;
+      const rec = document.getElementById('filter-recruitment').value;
+      const pub = document.getElementById('filter-published').value;
+
+      return clubs.filter(c => {
+        const matchQ = !q || c.name.toLowerCase().includes(q) || c.category.toLowerCase().includes(q);
+        const matchCat = cat === 'All' || c.category === cat;
+        const matchRec = rec === 'All' || c.recruitment === rec;
+        const matchPub = pub === 'All' || (pub === 'Published' ? c.published : !c.published);
+        return matchQ && matchCat && matchRec && matchPub;
+      });
+    }
+
+    function getRecruitmentBadge(status) {
+      if (status === 'Recruiting Now') {
+        return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-label text-[11px] whitespace-nowrap">Recruiting Now</span>';
+      }
+      if (status === 'Opening Soon') {
+        return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-[11px] whitespace-nowrap">Opening Soon</span>';
+      }
+      if (status === 'Recruitment Closed') {
+        return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-[11px] whitespace-nowrap">Recruitment Closed</span>';
+      }
+      return '<span class="inline-flex items-center px-2 py-0.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-[11px] whitespace-nowrap">Not Announced</span>';
+    }
+
+    function getPublishedBadge(published) {
+      if (published) {
+        return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-[11px] whitespace-nowrap">Published</span>';
+      }
+      return '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-[11px] whitespace-nowrap">Unpublished</span>';
+    }
+
+    function updateSummaryStats() {
+      const total = clubs.length;
+      const recruiting = clubs.filter(c => c.recruitment === 'Recruiting Now').length;
+      const opening = clubs.filter(c => c.recruitment === 'Opening Soon').length;
+      const published = clubs.filter(c => c.published).length;
+
+      document.getElementById('stat-total').textContent = total;
+      document.getElementById('stat-recruiting').textContent = recruiting;
+      document.getElementById('stat-opening').textContent = opening;
+      document.getElementById('stat-published').textContent = published;
+      const badge = document.getElementById('sidebar-clubs-count');
+      if (badge) badge.textContent = total;
+    }
+
+    function renderClubs() {
+      const filtered = getFilteredClubs();
+      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      const startIdx = (currentPage - 1) * PAGE_SIZE;
+      const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+
+      const tbody = document.getElementById('clubs-table-body');
+      const mobileList = document.getElementById('clubs-mobile-list');
+      const emptyState = document.getElementById('clubs-empty-state');
+      const paginationBar = document.getElementById('pagination-bar');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        mobileList.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        paginationBar.classList.add('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      paginationBar.classList.remove('hidden');
+
+      tbody.innerHTML = pageItems.map(club => {
+        const featuredTag = club.featured
+          ? '<span class="ml-1.5 px-1.5 py-0.5 rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-mono text-[10px]">Featured</span>'
+          : '';
+        return `
+          <tr class="hover:bg-light-surface-container-low/60 dark:hover:bg-dark-surface-container-low/60">
+            <td class="px-gutter-md py-gutter-sm">
+              <div class="flex items-center flex-wrap gap-y-0.5">
+                <span class="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">${club.name}</span>
+                ${featuredTag}
+              </div>
+            </td>
+            <td class="px-gutter-sm py-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${club.category}</td>
+            <td class="px-gutter-sm py-gutter-sm">${getRecruitmentBadge(club.recruitment)}</td>
+            <td class="px-gutter-sm py-gutter-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums whitespace-nowrap">${club.deadline}</td>
+            <td class="px-gutter-sm py-gutter-sm">${getPublishedBadge(club.published)}</td>
+            <td class="px-gutter-md py-gutter-sm text-right">
+              <div class="inline-flex items-center justify-end gap-1 flex-wrap">
+                <a href="../club-details/ClubDetails.html?club=${encodeURIComponent(club.id)}" class="px-2 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">View</a>
+                <button type="button" onclick="handleEditClub('${club.id}')" class="px-2 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">Edit</button>
+                <button type="button" onclick="openRecruitmentModal('${club.id}')" class="px-2 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low">Manage Recruitment</button>
+                <button type="button" onclick="toggleFeatured('${club.id}')" class="px-2 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">${club.featured ? 'Unfeature' : 'Feature'}</button>
+                <button type="button" onclick="togglePublished('${club.id}')" class="px-2 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">${club.published ? 'Unpublish' : 'Publish'}</button>
+                <button type="button" onclick="openDeleteModal('${club.id}')" class="px-2 py-1 rounded border border-light-error/40 dark:border-dark-error/40 font-label text-[11px] text-light-error dark:text-dark-error hover:bg-light-error-container/40 dark:hover:bg-dark-error-container/40">Delete</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      mobileList.innerHTML = pageItems.map(club => {
+        const featuredTag = club.featured
+          ? '<span class="px-1.5 py-0.5 rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-mono text-[10px]">Featured</span>'
+          : '';
+        return `
+          <article class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-start justify-between gap-gutter-sm">
+              <div class="min-w-0">
+                <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">${club.name}</h3>
+                <p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${club.category} · Deadline: ${club.deadline}</p>
+              </div>
+              ${featuredTag}
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${getRecruitmentBadge(club.recruitment)}
+              ${getPublishedBadge(club.published)}
+            </div>
+            <div class="pt-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center gap-1.5">
+              <a href="../club-details/ClubDetails.html?club=${encodeURIComponent(club.id)}" class="px-2 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface dark:text-dark-on-surface">View</a>
+              <button type="button" onclick="handleEditClub('${club.id}')" class="px-2 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface dark:text-dark-on-surface">Edit</button>
+              <button type="button" onclick="openRecruitmentModal('${club.id}')" class="px-2 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface dark:text-dark-on-surface">Manage Recruitment</button>
+              <button type="button" onclick="toggleFeatured('${club.id}')" class="px-2 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">${club.featured ? 'Unfeature' : 'Feature'}</button>
+              <button type="button" onclick="togglePublished('${club.id}')" class="px-2 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">${club.published ? 'Unpublish' : 'Publish'}</button>
+              <button type="button" onclick="openDeleteModal('${club.id}')" class="px-2 py-1 rounded border border-light-error/40 dark:border-dark-error/40 font-label text-[11px] text-light-error dark:text-dark-error">Delete</button>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      const endIdx = Math.min(startIdx + PAGE_SIZE, filtered.length);
+      document.getElementById('pagination-summary').textContent = `Showing ${startIdx + 1}–${endIdx} of ${filtered.length} clubs (25 per page)`;
+
+      const controls = [];
+      controls.push(`<button type="button" ${currentPage === 1 ? 'disabled' : ''} onclick="goToPage(${currentPage - 1})" class="px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface disabled:bg-light-surface-container-low dark:disabled:bg-dark-surface-container-low disabled:text-light-on-surface-variant dark:disabled:text-dark-on-surface-variant disabled:cursor-not-allowed">Previous</button>`);
+      for (let p = 1; p <= totalPages; p++) {
+        const activeClass = p === currentPage
+          ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary'
+          : 'border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low';
+        controls.push(`<button type="button" onclick="goToPage(${p})" class="w-8 h-7 rounded border font-mono text-mono-sm tabular-nums ${activeClass}">${p}</button>`);
+      }
+      controls.push(`<button type="button" ${currentPage === totalPages ? 'disabled' : ''} onclick="goToPage(${currentPage + 1})" class="px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface disabled:bg-light-surface-container-low dark:disabled:bg-dark-surface-container-low disabled:text-light-on-surface-variant dark:disabled:text-dark-on-surface-variant disabled:cursor-not-allowed">Next</button>`);
+      document.getElementById('pagination-controls').innerHTML = controls.join('');
+    }
+
+    function applyFilters() {
+      currentPage = 1;
+      renderClubs();
+    }
+
+    function resetFilters() {
+      document.getElementById('club-search').value = '';
+      document.getElementById('filter-category').value = 'All';
+      document.getElementById('filter-recruitment').value = 'All';
+      document.getElementById('filter-published').value = 'All';
+      currentPage = 1;
+      renderClubs();
+    }
+
+    function goToPage(p) {
+      currentPage = p;
+      renderClubs();
+    }
+
+    function toggleFeatured(id) {
+      const club = clubs.find(c => c.id === id);
+      if (!club) return;
+      club.featured = !club.featured;
+      renderClubs();
+      showToast(club.featured ? `${club.name} marked as Featured` : `${club.name} removed from Featured`);
+    }
+
+    function togglePublished(id) {
+      const club = clubs.find(c => c.id === id);
+      if (!club) return;
+      club.published = !club.published;
+      updateSummaryStats();
+      renderClubs();
+      showToast(club.published ? `${club.name} published to directory` : `${club.name} unpublished`);
+    }
+
+    function handleAddClub() {
+      showToast('Add New Club form will be connected in the next step');
+    }
+
+    function handleEditClub(id) {
+      const club = clubs.find(c => c.id === id);
+      if (!club) return;
+      showToast(`Editing ${club.name} (form coming next)`);
+    }
+
+    function openRecruitmentModal(id) {
+      const club = clubs.find(c => c.id === id);
+      if (!club) return;
+      activeRecClubId = id;
+      document.getElementById('rec-modal-club').textContent = club.name;
+      document.getElementById('rec-modal-status').value = club.recruitment;
+      document.getElementById('rec-modal-deadline').value = club.deadline;
+      document.getElementById('recruitment-modal').classList.remove('hidden');
+    }
+
+    function closeRecruitmentModal() {
+      activeRecClubId = null;
+      document.getElementById('recruitment-modal').classList.add('hidden');
+    }
+
+    function saveRecruitmentModal() {
+      const club = clubs.find(c => c.id === activeRecClubId);
+      if (!club) return;
+      club.recruitment = document.getElementById('rec-modal-status').value;
+      const dl = document.getElementById('rec-modal-deadline').value.trim();
+      club.deadline = dl || '—';
+      closeRecruitmentModal();
+      updateSummaryStats();
+      renderClubs();
+      showToast(`Recruitment updated for ${club.name}`);
+    }
+
+    function openDeleteModal(id) {
+      const club = clubs.find(c => c.id === id);
+      if (!club) return;
+      pendingDeleteId = id;
+      document.getElementById('delete-modal-club').textContent = club.name;
+      document.getElementById('delete-modal').classList.remove('hidden');
+    }
+
+    function closeDeleteModal() {
+      pendingDeleteId = null;
+      document.getElementById('delete-modal').classList.add('hidden');
+    }
+
+    function confirmDeleteClub() {
+      if (!pendingDeleteId) return;
+      const idx = clubs.findIndex(c => c.id === pendingDeleteId);
+      if (idx !== -1) {
+        const removed = clubs.splice(idx, 1)[0];
+        updateSummaryStats();
+        renderClubs();
+        showToast(`Deleted ${removed.name}`);
+      }
+      closeDeleteModal();
+    }
+
+    function toggleMobileSidebar(open) {
+      const sidebar = document.getElementById('admin-sidebar');
+      const backdrop = document.getElementById('mobile-sidebar-backdrop');
+      sidebar.classList.toggle('hidden', !open);
+      sidebar.classList.toggle('flex', open);
+      backdrop.classList.toggle('hidden', !open);
+    }
+
+    function toggleDesktopSidebar() {
+      const sidebar = document.getElementById('admin-sidebar');
+      const collapsed = sidebar.getAttribute('data-collapsed') === 'true';
+      sidebar.setAttribute('data-collapsed', collapsed ? 'false' : 'true');
+      sidebar.classList.toggle('w-64', collapsed);
+      sidebar.classList.toggle('w-16', !collapsed);
+      sidebar.querySelectorAll('.sidebar-label, .sidebar-group-title').forEach(el => {
+        el.classList.toggle('hidden', !collapsed);
+      });
+      document.getElementById('collapse-icon').textContent = collapsed ? 'dock_to_right' : 'dock_to_left';
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      const icon = document.getElementById('theme-icon');
+      const mIcon = document.getElementById('theme-icon-mobile');
+      if (icon) icon.textContent = isDark ? 'light_mode' : 'dark_mode';
+      if (mIcon) mIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+      try { localStorage.setItem('vitap_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('admin-toast');
+      document.getElementById('toast-msg').textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2400);
+    }
+
+    try {
+      if (localStorage.getItem('vitap_theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+        const icon = document.getElementById('theme-icon');
+        const mIcon = document.getElementById('theme-icon-mobile');
+        if (icon) icon.textContent = 'light_mode';
+        if (mIcon) mIcon.textContent = 'light_mode';
+      }
+    } catch (e) {}
+
+    updateSummaryStats();
+    renderClubs();
+  </script>
+
+
+</body></html>

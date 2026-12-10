@@ -18,6 +18,7 @@ export function isPublicAnalyticsPath(pathname: string): boolean {
   if (
     clean === '/' ||
     clean === '/calendar' ||
+    clean === '/clubs' ||
     clean === '/saved-events' ||
     clean === '/event-details' ||
     clean === '/submit-event' ||
@@ -27,6 +28,7 @@ export function isPublicAnalyticsPath(pathname: string): boolean {
     clean === '/cookie-policy' ||
     clean === '/contact-us' ||
     clean === '/report-issue' ||
+    /^\/clubs\/[A-Za-z0-9_-]{1,128}$/.test(clean) ||
     /^\/events\/[A-Za-z0-9_-]{1,128}$/.test(clean)
   ) {
     return true;

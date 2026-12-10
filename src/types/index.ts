@@ -202,3 +202,36 @@ export interface FeaturedCarouselConfig {
   featuredEventOrder: string[];
   featuredAutoplayIntervalSec: number;
 }
+
+export type ClubRecruitmentStatus =
+  | 'Recruiting Now'
+  | 'Opening Soon'
+  | 'Recruitment Closed'
+  | 'Not Recruiting';
+
+export interface CampusClub {
+  id: string;
+  name: string;
+  category?: string;
+  shortDescription?: string;
+  detailedDescription?: string;
+  activities?: string;
+  featured?: boolean;
+  facultyCoordinator?: string;
+  studentCoordinator?: string;
+  officialEmail?: string;
+  contactNumber?: string;
+  instagramUrl?: string;
+  linkedinUrl?: string;
+  websiteUrl?: string;
+  recruitmentStatus: ClubRecruitmentStatus;
+  recruitmentOpenDate?: string;
+  recruitmentDeadline?: string;
+  eligibility?: string;
+  selectionProcess?: string;
+  recruitmentInstructions?: string;
+  applyUrl?: string;
+  publishState: 'Published' | 'Draft';
+  createdAt?: string;
+  updatedAt?: string;
+}

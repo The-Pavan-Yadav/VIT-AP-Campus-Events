@@ -87,6 +87,9 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               <NavLink to="/calendar" className={navLinkClass}>
                 Calendar
               </NavLink>
+              <NavLink to="/clubs" className={navLinkClass}>
+                Clubs
+              </NavLink>
               <NavLink to="/saved-events" className={navLinkClass}>
                 Saved Events
                 {savedEventIds.length > 0 && (
@@ -150,6 +153,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
             {[
               { to: '/', label: 'Discover Events' },
               { to: '/calendar', label: 'Calendar' },
+              { to: '/clubs', label: 'Clubs' },
               { to: '/saved-events', label: `Saved Events (${savedEventIds.length})` },
               { to: '/submit-event', label: 'Submit an Event' },
               { to: '/about', label: 'About Us' },
@@ -222,6 +226,14 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                     className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     Event Calendar
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/clubs"
+                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                  >
+                    Campus Clubs
                   </Link>
                 </li>
                 <li>
@@ -312,10 +324,11 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
         aria-label="Mobile navigation"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-t border-light-outline-variant dark:border-dark-outline-variant"
       >
-        <div className="h-[52px] grid grid-cols-4">
+        <div className="h-[52px] grid grid-cols-5">
           {[
             { to: '/', icon: 'explore', label: 'Discover', end: true },
             { to: '/calendar', icon: 'calendar_month', label: 'Calendar' },
+            { to: '/clubs', icon: 'groups', label: 'Clubs' },
             { to: '/saved-events', icon: 'bookmark', label: 'Saved' },
             {
               to: hasActiveStudentSession ? studentTargetPath : '/student/login',

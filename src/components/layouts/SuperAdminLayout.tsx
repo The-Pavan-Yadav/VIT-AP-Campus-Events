@@ -33,6 +33,7 @@ export function SuperAdminLayout({
   const { theme, toggleTheme } = useTheme();
   const {
     admins,
+    clubs,
     orderedFeaturedEvents,
     submissions,
     issues,
@@ -89,6 +90,16 @@ export function SuperAdminLayout({
       heading: 'Platform Management',
       items: [
         { to: '/super-admin/events', icon: 'event_note', label: 'Event Management' },
+        {
+          to: '/super-admin/clubs',
+          icon: 'groups',
+          label: 'Club Management',
+          end: true,
+          badge: clubs.length,
+          badgeTone: 'neutral',
+        },
+        { to: '/super-admin/clubs/new', icon: 'add_business', label: 'Add Club' },
+        { to: '/super-admin/clubs/recruitment', icon: 'badge', label: 'Recruitment Management' },
         { to: '/super-admin/students', icon: 'group', label: 'Student Management' },
         {
           to: '/super-admin/featured-events',

@@ -153,18 +153,22 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 </script>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
 </head>
 <body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased">
   <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
 
-    <!-- Shared Public Navigation Shell -->
+    <!-- Shared Public Navigation Shell (Synchronized with Production + Clubs Preserved) -->
     <header class="sticky top-0 z-30 h-16 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant">
       <div class="max-w-7xl mx-auto h-full px-gutter-lg flex items-center justify-between gap-gutter-lg">
         <div class="flex items-center gap-gutter-xl">
           <a href="../public-homepage/PublicHomepage.html" class="flex items-center gap-gutter-sm shrink-0">
-            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBkTSE8bjrHOVtjvlInkp5Nup2NeOExizs-Ick9IpJh-0vlPTSv1A_woAqJ0GBliPag-B1qZqagXu4SG6O6WHma5nFN52UZ5qTAKGwiCNGmVUoNQSVl8sWNW0pqzdZgSit3_2c5gWGuKC5pOL4ypHusj773dri3QrbwUR80_mULPS7wSInhvCDVo5YVOzvOCetFY9aZuV8KElxe0xtjVfou96bh05yQWob1b27z5NkECvhJCxQ1FWe-9Ku_" alt="VIT AP Campus Events" class="w-7 h-7 shrink-0 rounded object-cover block dark:hidden">
-          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBXRq4WkhlwWqGAEWlXJyM4V1oIfLwkYnc3wm_HmnorP9JW7ue6Wy3G_5OvmHOC6IPMzRK7I-6ChjbeNNZisFMdUUCtrLCewWvICbBvlLFQY75if-R1Lmkc1Qz12lYEPY6gTGw0oe8_LxDL7Ip3UjtiYMhKSA-q8rmyO1MLgih0BpzG-ISxqiWUzxxGNEfbL_Cfs4bnTbcJkWpaWo4UyxMfkqXrkFaMB_l6UhM9kXEVayKuSNWV2Q2hoqnS" alt="VIT AP Campus Events" class="w-7 h-7 shrink-0 rounded object-cover hidden dark:block">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCLsjzwU33fkcZWleLPhGLC951Vti9oNOFTdcdyfK_NVVnafwviBLvC5jhTsNh4p2qwMUErwHw6LuzlNvG7MFzEVG2iszO_dYwL87Bo-dPXXHmxDPxZ0L4jTNCesvvQcZlqsU75qOHBIXFaAqMGCDcmi7E5C2F07Ct8gFKQn3NJEEErJho9l-nuTjWaXHg9mt9hX4S6sF3Zz40XA_lhea4UyhB88ehj467X8HPrrKaYh70zdDn-ZPLeH3eS" alt="VIT AP Campus Events" class="w-7 h-7 shrink-0 rounded object-cover block dark:hidden">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCWcjSoJ4mdF-EyVEZMknxOvw7rq0pfS7uzhs0ETzdI_9wqgKZ-1jKZa3MbUTcwA32xhBRT9-sdf1yl0FYswO0CczNHkpW-AtA2W3q6IQLKiTl8g8ieILxvnGBk3-dFFBiVHW1DkHD7ha0PWS8jJeG1TP_zaUN2yKXUg7ISaaWV8oL28m_dVur73bYCfqZNx2s34_M08bd_-36j35wAdN--GiP0l5PjdKa0h1v5uJF-Kml0WXe6JENlLKDR" alt="VIT AP Campus Events" class="w-7 h-7 shrink-0 rounded object-cover hidden dark:block">
             <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">VIT AP Campus Events</span>
           </a>
           <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-gutter-lg">
@@ -174,8 +178,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <a href="#" aria-current="page" class="text-light-on-surface dark:text-dark-on-surface border-b-2 border-light-primary dark:border-dark-primary py-gutter-md">
               <span data-design-text-token="label-lg" class="font-label text-label-lg">Calendar</span>
             </a>
+            <a href="../clubs/Clubs.html" class="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface py-gutter-md transition-colors duration-state-change">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Clubs</span>
+            </a>
             <a href="../saved-events/SavedEvents.html" class="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface py-gutter-md transition-colors duration-state-change">
               <span data-design-text-token="label-lg" class="font-label text-label-lg">Saved Events</span>
+            </a>
+            <a href="../submit-event/SubmitEvent.html" class="text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface py-gutter-md transition-colors duration-state-change">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Submit an Event</span>
             </a>
           </nav>
         </div>
@@ -201,197 +211,222 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       } catch (e) {}
     </script>
 
-    <main class="flex-1 max-w-7xl w-full mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-gutter-xl">
-      <!-- Header with Month Nav & Monthly / Weekly / Agenda View Switcher -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-gutter-lg py-gutter-xl pb-20 md:pb-gutter-xl flex flex-col gap-gutter-lg">
+      <!-- Page Header -->
       <div class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
-        <div class="flex flex-col gap-gutter-xs">
-          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Campus Event Calendar</h1>
-          <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Switch between monthly, weekly, and agenda views to plan your semester.</p>
+        <div class="flex flex-col gap-1">
+          <span class="font-mono text-[11px] uppercase tracking-widest text-light-primary dark:text-dark-primary">DECEMBER 2026</span>
+          <h1 data-design-text-token="headline-lg" class="font-display text-headline-lg text-light-on-surface dark:text-dark-on-surface">Campus Event Calendar</h1>
         </div>
-        <div class="flex flex-wrap items-center gap-gutter-md">
-          <div role="tablist" aria-label="Calendar view" class="inline-flex p-gutter-xs rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
-            <button role="tab" aria-selected="true" onclick="switchView(&#39;monthly&#39;, this)" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
-              <span data-design-text-token="label-md" class="font-label text-label-md">Monthly</span>
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <div class="inline-flex items-center rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface h-9 px-1">
+            <button type="button" aria-label="Previous month" class="inline-flex items-center justify-center w-7 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_left</span>
             </button>
-            <button role="tab" aria-selected="false" onclick="switchView(&#39;weekly&#39;, this)" class="px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <span data-design-text-token="label-md" class="font-label text-label-md">Weekly</span>
-            </button>
-            <button role="tab" aria-selected="false" onclick="switchView(&#39;agenda&#39;, this)" class="px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <span data-design-text-token="label-md" class="font-label text-label-md">Agenda</span>
+            <button type="button" class="px-2.5 font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Today</button>
+            <button type="button" aria-label="Next month" class="inline-flex items-center justify-center w-7 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">chevron_right</span>
             </button>
           </div>
-          <div class="flex items-center gap-gutter-sm">
-            <button type="button" aria-label="Previous month" class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
-              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_left</span>
-            </button>
-            <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface px-gutter-sm">December 2026</span>
-            <button type="button" aria-label="Next month" class="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
-              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">chevron_right</span>
-            </button>
+          <div role="tablist" aria-label="Calendar view" class="inline-flex p-0.5 rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant h-9 items-center">
+            <button role="tab" aria-selected="false" onclick="switchView(&#39;week&#39;, this)" class="px-3 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md">Week</button>
+            <button role="tab" aria-selected="true" onclick="switchView(&#39;month&#39;, this)" class="px-3 h-7 rounded bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary font-label text-label-md">Month</button>
           </div>
         </div>
       </div>
 
       <!-- Category Chips -->
-      <div class="flex items-center gap-gutter-sm overflow-x-auto">
-        <button aria-pressed="true" type="button" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary">
-          <span data-design-text-token="label-md" class="font-label text-label-md">All Categories</span>
-        </button>
-        <button aria-pressed="false" type="button" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant">
-          <span data-design-text-token="label-md" class="font-label text-label-md">Hackathons</span>
-        </button>
-        <button aria-pressed="false" type="button" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant">
-          <span data-design-text-token="label-md" class="font-label text-label-md">Workshops</span>
-        </button>
-        <button aria-pressed="false" type="button" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant">
-          <span data-design-text-token="label-md" class="font-label text-label-md">Cultural Events</span>
-        </button>
-        <button aria-pressed="false" type="button" class="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant">
-          <span data-design-text-token="label-md" class="font-label text-label-md">Seminars</span>
-        </button>
+      <div id="cal-cats" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
+        <button aria-pressed="true" type="button" onclick="filterCal(this, &#39;all&#39;)" class="shrink-0 px-3.5 py-1.5 rounded-full bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary font-label text-label-md">All</button>
+        <button aria-pressed="false" type="button" onclick="filterCal(this, &#39;hackathons&#39;)" class="shrink-0 px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md">Hackathons</button>
+        <button aria-pressed="false" type="button" onclick="filterCal(this, &#39;workshops&#39;)" class="shrink-0 px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md">Workshops</button>
+        <button aria-pressed="false" type="button" onclick="filterCal(this, &#39;cultural&#39;)" class="shrink-0 px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md">Cultural</button>
+        <button aria-pressed="false" type="button" onclick="filterCal(this, &#39;sports&#39;)" class="shrink-0 px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md">Sports</button>
+        <button aria-pressed="false" type="button" onclick="filterCal(this, &#39;clubs&#39;)" class="shrink-0 px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md">Clubs</button>
+        <button aria-pressed="false" type="button" onclick="filterCal(this, &#39;seminars&#39;)" class="shrink-0 px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md">Seminars</button>
       </div>
 
-      <!-- Calendar Views + Upcoming Agenda -->
+      <!-- 2-Column Month Grid + Agenda -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
-        <!-- Monthly View -->
-        <div id="view-monthly" class="lg:col-span-8 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-x-auto">
-          <div class="min-w-[680px]">
-            <div class="grid grid-cols-7 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
-              <div class="py-gutter-sm text-center"><span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">SUN</span></div>
-              <div class="py-gutter-sm text-center"><span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">MON</span></div>
-              <div class="py-gutter-sm text-center"><span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">TUE</span></div>
-              <div class="py-gutter-sm text-center"><span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">WED</span></div>
-              <div class="py-gutter-sm text-center"><span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">THU</span></div>
-              <div class="py-gutter-sm text-center"><span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">FRI</span></div>
-              <div class="py-gutter-sm text-center"><span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">SAT</span></div>
-            </div>
-            <div class="grid grid-cols-7 divide-x divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-              <div class="min-h-24 p-gutter-sm bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-outline dark:text-dark-outline"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">29</span></div>
-              <div class="min-h-24 p-gutter-sm bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-outline dark:text-dark-outline"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">30</span></div>
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">1</span></div>
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">2</span></div>
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">3</span></div>
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">4</span></div>
-              <div class="min-h-24 p-gutter-sm flex flex-col gap-gutter-xs"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">5</span><span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">Track Meet</span></div>
+        <!-- Month Grid -->
+        <div id="view-month" class="lg:col-span-7 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-gutter-lg">
+          <h2 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface mb-4">December 2026</h2>
+          <div class="grid grid-cols-7 gap-2 mb-2 text-center font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+          </div>
+          <div class="grid grid-cols-7 gap-2">
+            <div class="aspect-square rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low p-2"></div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">01</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">02</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">03</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">04</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">05</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">06</div>
 
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">6</span></div>
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">7</span></div>
-              <div class="min-h-24 p-gutter-sm bg-light-primary-container dark:bg-dark-primary-container flex flex-col gap-gutter-xs">
-                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-primary dark:text-dark-primary">8 · Today</span>
-                <span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-xs rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary truncate">LLM Workshop</span>
-              </div>
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">9</span></div>
-              <div class="min-h-24 p-gutter-sm flex flex-col gap-gutter-xs"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">10</span><span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface truncate">Quant Algo</span></div>
-              <div class="min-h-24 p-gutter-sm flex flex-col gap-gutter-xs"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">11</span><span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface truncate">Figma Sprint</span></div>
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">12</span></div>
-
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">13</span></div>
-              <div class="min-h-24 p-gutter-sm flex flex-col gap-gutter-xs"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">14</span><span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-xs rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary truncate">VTAPP Hack</span></div>
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">15</span></div>
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">16</span></div>
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">17</span></div>
-              <div class="min-h-24 p-gutter-sm"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">18</span></div>
-              <div class="min-h-24 p-gutter-sm flex flex-col gap-gutter-xs"><span data-design-text-token="mono-sm" class="font-mono text-mono-sm">19</span><span data-design-text-token="label-sm" class="font-label text-label-sm px-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface truncate">VITOPIA</span></div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">07</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">08</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">09</div>
+            <div class="aspect-square rounded-lg border-2 border-light-primary dark:border-dark-primary p-2 flex flex-col justify-between">
+              <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary font-semibold">10</span>
+              <span class="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary"></span>
             </div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 flex flex-col justify-between">
+              <span class="font-mono text-mono-sm">11</span>
+              <span class="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+            </div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 flex flex-col justify-between">
+              <span class="font-mono text-mono-sm">12</span>
+              <span class="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+            </div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">13</div>
+
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 flex flex-col justify-between">
+              <span class="font-mono text-mono-sm">14</span>
+              <span class="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+            </div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">15</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">16</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">17</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">18</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 flex flex-col justify-between">
+              <span class="font-mono text-mono-sm">19</span>
+              <span class="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary"></span>
+            </div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">20</div>
+
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">21</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">22</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">23</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">24</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">25</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">26</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">27</div>
+
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">28</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">29</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">30</div>
+            <div class="aspect-square rounded-lg border border-light-outline-variant dark:border-dark-outline-variant p-2 font-mono text-mono-sm">31</div>
           </div>
         </div>
 
-        <!-- Weekly View (Hidden by default) -->
-        <div id="view-weekly" class="hidden lg:col-span-8 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
-          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Week of 07 Dec – 13 Dec 2026</h2>
-          <div class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-            <div class="py-gutter-md flex items-center justify-between gap-gutter-md">
-              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-primary dark:text-dark-primary">Tue · 08 Dec</span>
-              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">LLM Systems &amp; Inference Workshop · CB-204 Lab</span>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">02:30 PM</span>
-            </div>
-            <div class="py-gutter-md flex items-center justify-between gap-gutter-md">
-              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Thu · 10 Dec</span>
-              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">Winter Quant &amp; Algo Challenge · AB-2 102</span>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">06:00 PM</span>
-            </div>
-            <div class="py-gutter-md flex items-center justify-between gap-gutter-md">
-              <span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Fri · 11 Dec</span>
-              <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">Product Design &amp; Figma Sprint · Online</span>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">10:00 AM</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Agenda View (Hidden by default) -->
-        <div id="view-agenda" class="hidden lg:col-span-8 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
-          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Full December Agenda</h2>
-          <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Chronological list of all published VIT-AP campus events.</p>
-        </div>
-
-        <!-- Upcoming Event Agenda Sidebar -->
-        <aside class="lg:col-span-4 flex flex-col gap-gutter-md">
-          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">Upcoming Agenda</h2>
-          <div class="flex flex-col gap-gutter-sm">
-            <a href="../event-details/EventDetails.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline rounded-md p-gutter-md flex items-center justify-between gap-gutter-md transition-colors duration-state-change">
-              <div class="flex flex-col gap-gutter-xs">
-                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary dark:text-dark-primary">Today · 02:30 PM</span>
-                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">LLM Systems &amp; Inference</h3>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">IEEE CS · CB-204 Lab</p>
+        <!-- Agenda Sidebar -->
+        <aside class="lg:col-span-5 flex flex-col gap-4">
+          <h2 class="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">December 2026 Agenda</h2>
+          <div class="flex flex-col gap-3">
+            <article data-cal-item data-cat="seminars" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary">11 Dec 2026 · 03:00 PM</span>
+                <span class="px-2 py-0.5 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-[11px]">Not Confirmed</span>
               </div>
-              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">chevron_right</span>
-            </a>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">From VIT-AP to the World: MS Opportunities</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Seminars · Online (Google Meet)</p>
+              <a href="../event-details/EventDetails.html" class="inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline w-fit">
+                <span>View Details</span>
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">arrow_forward</span>
+              </a>
+            </article>
 
-            <a href="../event-details/EventDetails.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline rounded-md p-gutter-md flex items-center justify-between gap-gutter-md transition-colors duration-state-change">
-              <div class="flex flex-col gap-gutter-xs">
-                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">11 Dec · 10:00 AM</span>
-                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Product Design &amp; Figma Sprint</h3>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">ACM-W · Online</p>
+            <article data-cal-item data-cat="hackathons" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary">12 Dec 2026 · 01:00 PM</span>
+                <span class="px-2 py-0.5 rounded-full bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container font-label text-[11px]">Not Confirmed</span>
               </div>
-              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">chevron_right</span>
-            </a>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Ideation for Startup – Pollution Control</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Hackathons · VIT-AP University</p>
+              <a href="../event-details/EventDetails.html" class="inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline w-fit">
+                <span>View Details</span>
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">arrow_forward</span>
+              </a>
+            </article>
 
-            <a href="../event-details/EventDetails.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline rounded-md p-gutter-md flex items-center justify-between gap-gutter-md transition-colors duration-state-change">
-              <div class="flex flex-col gap-gutter-xs">
-                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">14 Dec · 09:00 AM</span>
-                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">VTAPP National Hackathon</h3>
-                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">SCOPE · AB-1 Auditorium</p>
+            <article data-cal-item data-cat="workshops" class="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-4 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary">14 Dec 2026 · 02:30 PM</span>
+                <span class="px-2 py-0.5 rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-label text-[11px]">OD Available</span>
               </div>
-              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">chevron_right</span>
-            </a>
+              <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">LLM Systems &amp; Inference Workshop</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Workshops · CB-204 Lab</p>
+              <a href="../event-details/EventDetails.html" class="inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline w-fit">
+                <span>View Details</span>
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">arrow_forward</span>
+              </a>
+            </article>
           </div>
         </aside>
       </div>
     </main>
 
-    <!-- Shared Footer -->
+    <!-- Footer (Synchronized with Production + Clubs Link) -->
     <footer class="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
-      <div class="max-w-7xl mx-auto px-gutter-lg py-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-md">
-        <div class="flex flex-col sm:flex-row sm:items-center gap-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">VIT AP Campus Events</span>
-          <span data-design-text-token="body-sm" class="font-body text-body-sm">An independent student-built platform for the VIT-AP community.</span>
+      <div class="max-w-7xl mx-auto px-gutter-lg py-gutter-xl">
+        <div class="grid grid-cols-2 lg:grid-cols-12 gap-gutter-lg pb-gutter-lg border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <div class="col-span-2 lg:col-span-5 flex flex-col gap-gutter-sm">
+            <a href="../public-homepage/PublicHomepage.html" class="inline-flex items-center gap-gutter-sm w-fit">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCLsjzwU33fkcZWleLPhGLC951Vti9oNOFTdcdyfK_NVVnafwviBLvC5jhTsNh4p2qwMUErwHw6LuzlNvG7MFzEVG2iszO_dYwL87Bo-dPXXHmxDPxZ0L4jTNCesvvQcZlqsU75qOHBIXFaAqMGCDcmi7E5C2F07Ct8gFKQn3NJEEErJho9l-nuTjWaXHg9mt9hX4S6sF3Zz40XA_lhea4UyhB88ehj467X8HPrrKaYh70zdDn-ZPLeH3eS" alt="VIT AP Campus Events" class="w-10 h-10 shrink-0 rounded-lg object-cover block dark:hidden">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCWcjSoJ4mdF-EyVEZMknxOvw7rq0pfS7uzhs0ETzdI_9wqgKZ-1jKZa3MbUTcwA32xhBRT9-sdf1yl0FYswO0CczNHkpW-AtA2W3q6IQLKiTl8g8ieILxvnGBk3-dFFBiVHW1DkHD7ha0PWS8jJeG1TP_zaUN2yKXUg7ISaaWV8oL28m_dVur73bYCfqZNx2s34_M08bd_-36j35wAdN--GiP0l5PjdKa0h1v5uJF-Kml0WXe6JENlLKDR" alt="VIT AP Campus Events" class="w-10 h-10 shrink-0 rounded-lg object-cover hidden dark:block">
+              <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">VIT AP Campus Events</span>
+            </a>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-sm">Your campus. Your opportunities.</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Designed and developed by students, for students.</p>
+          </div>
+          <div class="col-span-1 lg:col-span-3 flex flex-col gap-gutter-sm">
+            <h2 class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Platform</h2>
+            <ul class="flex flex-col gap-gutter-xs">
+              <li><a href="../about/AboutUs.html" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">About Us</a></li>
+              <li><a href="../public-homepage/PublicHomepage.html" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Discover Events</a></li>
+              <li><a href="#" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Event Calendar</a></li>
+              <li><a href="../clubs/Clubs.html" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Campus Clubs</a></li>
+              <li><a href="../submit-event/SubmitEvent.html" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Submit an Event</a></li>
+            </ul>
+          </div>
+          <div class="col-span-1 lg:col-span-4 flex flex-col gap-gutter-sm">
+            <h2 class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Legal &amp; Support</h2>
+            <ul class="flex flex-col gap-gutter-xs">
+              <li><a href="../privacy-policy/PrivacyPolicy.html" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Privacy Policy</a></li>
+              <li><a href="../terms-and-conditions/TermsAndConditions.html" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Terms and Conditions</a></li>
+              <li><a href="../cookie-policy/CookiePolicy.html" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Cookie Policy</a></li>
+              <li><a href="../contact-us/ContactUs.html" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Contact Us</a></li>
+              <li><a href="../report-issue/ReportIssue.html" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Report an Issue</a></li>
+            </ul>
+          </div>
         </div>
-        <div class="flex items-center gap-gutter-md">
-          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Your campus. Your opportunities.</span>
-          <a href="../admin-login/AdminLogin.html" aria-label="Admin Portal" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface">
+        <div class="pt-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">© 2026 VIT AP Campus Events. All rights reserved.</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">An independent student-built platform, not officially affiliated with VIT-AP University.</span>
+          </div>
+          <a href="../admin-login/AdminLogin.html" aria-label="Admin Portal" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-outline dark:text-dark-outline self-end sm:self-auto shrink-0">
             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">shield</span>
           </a>
         </div>
       </div>
     </footer>
-
   </div>
+
   <script>
     function toggleTheme() {
       const isDark = document.documentElement.classList.toggle('dark');
       const icon = document.getElementById('theme-icon');
       if (icon) icon.textContent = isDark ? 'light_mode' : 'dark_mode';
     }
-    function switchView(view, btn) {
-      ['monthly', 'weekly', 'agenda'].forEach(v => {
-        document.getElementById('view-' + v).classList.toggle('hidden', v !== view);
-      });
-      btn.parentElement.querySelectorAll('button').forEach(b => {
-        b.setAttribute('aria-selected', 'false');
-        b.className = 'px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant';
+    function switchView(mode, btn) {
+      document.querySelectorAll('[role="tab"]').forEach(t => {
+        t.setAttribute('aria-selected', 'false');
+        t.className = 'px-3 h-7 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md';
       });
       btn.setAttribute('aria-selected', 'true');
-      btn.className = 'px-gutter-md py-gutter-xs rounded-sm bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface';
+      btn.className = 'px-3 h-7 rounded bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary font-label text-label-md';
+    }
+    function filterCal(btn, cat) {
+      document.querySelectorAll('#cal-cats button').forEach(b => {
+        b.setAttribute('aria-pressed', 'false');
+        b.className = 'shrink-0 px-3.5 py-1.5 rounded-full bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md';
+      });
+      btn.setAttribute('aria-pressed', 'true');
+      btn.className = 'shrink-0 px-3.5 py-1.5 rounded-full bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary font-label text-label-md';
+      document.querySelectorAll('[data-cal-item]').forEach(item => {
+        item.classList.toggle('hidden', cat !== 'all' && item.dataset.cat !== cat);
+      });
     }
   </script>
 

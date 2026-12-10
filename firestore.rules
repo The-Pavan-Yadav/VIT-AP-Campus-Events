@@ -157,6 +157,28 @@ service cloud.firestore {
     //   - enabled: bool (required)
     //   - createdAt / updatedAt: timestamp or string (optional, 1..60)
     //
+    // Collection: clubs (strictly text-based; NO image/logo keys)
+    // Document ID: clubId
+    // Fields:
+    //   - id: string (optional, 1..128, immutable)
+    //   - name: string (required, 1..160)
+    //   - publishState: string (required, 'Published' | 'Draft')
+    //   - category: string (optional, 0..80)
+    //   - shortDescription: string (optional, 0..500)
+    //   - detailedDescription: string (optional, 0..10000)
+    //   - activities: string (optional, 0..5000)
+    //   - featured: bool (optional)
+    //   - facultyCoordinator / studentCoordinator: string (optional, 0..200)
+    //   - officialEmail: string (optional, empty or valid email <= 150)
+    //   - contactNumber: string (optional, 0..40)
+    //   - instagramUrl / linkedinUrl / websiteUrl / applyUrl: string (optional, empty or http(s) URL <= 2048)
+    //   - recruitmentStatus: string (optional, 'Recruiting Now' | 'Opening Soon' | 'Recruitment Closed' | 'Not Recruiting')
+    //   - recruitmentOpenDate / recruitmentDeadline: string (optional, 0..40)
+    //   - eligibility: string (optional, 0..500)
+    //   - selectionProcess / recruitmentInstructions: string (optional, 0..2000)
+    //   - createdAt / updatedAt: timestamp or string (optional, 1..60)
+    //   - createdBy / updatedBy: string (optional, 0..128, createdBy immutable)
+    //
     // Collection: admins
     // Document ID: adminId
     // Fields:
@@ -277,6 +299,11 @@ service cloud.firestore {
     function isValidTsOrStr(val) {
       return val is timestamp ||
              (val is string && val != "" && val.size() <= 60);
+    }
+
+    function isValidOptStr(d, field, maxLen) {
+      return !(field in d) ||
+             (d[field] is string && d[field].size() <= maxLen);
     }
 
     function isValidAppRouteOrUrl(val) {
@@ -525,6 +552,52 @@ service cloud.firestore {
              (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt));
     }
 
+    function isValidClub(d) {
+      let k = d.keys();
+      return k.hasAll(['name', 'publishState']) &&
+             k.hasOnly([
+               'id', 'name', 'category', 'shortDescription', 'detailedDescription',
+               'activities', 'featured', 'facultyCoordinator', 'studentCoordinator',
+               'officialEmail', 'contactNumber', 'instagramUrl', 'linkedinUrl',
+               'websiteUrl', 'recruitmentStatus', 'recruitmentOpenDate',
+               'recruitmentDeadline', 'eligibility', 'selectionProcess',
+               'recruitmentInstructions', 'applyUrl', 'publishState',
+               'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+             ]) &&
+             (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
+             (d.name is string && d.name != '' && d.name.size() <= 160) &&
+             d.publishState in ['Published', 'Draft'] &&
+             isValidOptStr(d, 'category', 80) &&
+             isValidOptStr(d, 'shortDescription', 500) &&
+             isValidOptStr(d, 'detailedDescription', 10000) &&
+             isValidOptStr(d, 'activities', 5000) &&
+             (!('featured' in d) || d.featured is bool) &&
+             isValidOptStr(d, 'facultyCoordinator', 200) &&
+             isValidOptStr(d, 'studentCoordinator', 200) &&
+             (!('officialEmail' in d) || d.officialEmail == '' || isValidEmail(d.officialEmail)) &&
+             isValidOptStr(d, 'contactNumber', 40) &&
+             isValidOptUrl(d.get('instagramUrl', '')) &&
+             isValidOptUrl(d.get('linkedinUrl', '')) &&
+             isValidOptUrl(d.get('websiteUrl', '')) &&
+             (!('recruitmentStatus' in d) ||
+              d.recruitmentStatus in [
+                'Recruiting Now',
+                'Opening Soon',
+                'Recruitment Closed',
+                'Not Recruiting'
+              ]) &&
+             isValidOptStr(d, 'recruitmentOpenDate', 40) &&
+             isValidOptStr(d, 'recruitmentDeadline', 40) &&
+             isValidOptStr(d, 'eligibility', 500) &&
+             isValidOptStr(d, 'selectionProcess', 2000) &&
+             isValidOptStr(d, 'recruitmentInstructions', 2000) &&
+             isValidOptUrl(d.get('applyUrl', '')) &&
+             (!('createdAt' in d) || isValidTsOrStr(d.createdAt)) &&
+             (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt)) &&
+             isValidOptStr(d, 'createdBy', 128) &&
+             isValidOptStr(d, 'updatedBy', 128);
+    }
+
     function isValidAdminAccount(d) {
       let k = d.keys();
       return k.hasAll(['name', 'email', 'role', 'department', 'status', 'lastLogin']) &&
@@ -709,6 +782,19 @@ service cloud.firestore {
                        (!('id' in request.resource.data) || request.resource.data.id == categoryId) &&
                        areImmutableFieldsUnchanged(['id', 'createdAt']) &&
                        isValidCategory(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Text-based campus clubs & societies (public read for Published; Admin CMS create/update/delete)
+    match /clubs/{clubId} {
+      allow read: if isAdmin() || resource.data.publishState == 'Published';
+      allow create: if isAdmin() &&
+                       (!('id' in request.resource.data) || request.resource.data.id == clubId) &&
+                       isValidClub(request.resource.data);
+      allow update: if isAdmin() &&
+                       (!('id' in request.resource.data) || request.resource.data.id == clubId) &&
+                       areImmutableFieldsUnchanged(['id', 'createdAt', 'createdBy']) &&
+                       isValidClub(request.resource.data);
       allow delete: if isAdmin();
     }
 

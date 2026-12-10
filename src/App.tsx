@@ -12,6 +12,8 @@ import { ThemeProvider } from './context/ThemeContext';
 import { AdminAnalyticsPage } from './pages/admin/AdminAnalyticsPage';
 import { AdminAnnouncementsPage } from './pages/admin/AdminAnnouncementsPage';
 import { AdminCategoriesPage } from './pages/admin/AdminCategoriesPage';
+import { AdminClubFormPage } from './pages/admin/AdminClubFormPage';
+import { AdminClubsPage } from './pages/admin/AdminClubsPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminEventsPage } from './pages/admin/AdminEventsPage';
 import { AdminFeaturedEventsPage } from './pages/admin/AdminFeaturedEventsPage';
@@ -21,6 +23,7 @@ import { AdminLegalPage } from './pages/admin/AdminLegalPage';
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminMessagesPage } from './pages/admin/AdminMessagesPage';
 import { AdminOdPage } from './pages/admin/AdminOdPage';
+import { AdminRecruitmentPage } from './pages/admin/AdminRecruitmentPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { AdminStudentsPage } from './pages/admin/AdminStudentsPage';
 import { AdminSubmissionsPage } from './pages/admin/AdminSubmissionsPage';
@@ -32,6 +35,8 @@ import { PrivacyPolicyPage } from './pages/legal/PrivacyPolicyPage';
 import { ReportIssuePage } from './pages/legal/ReportIssuePage';
 import { TermsPage } from './pages/legal/TermsPage';
 import { CalendarPage } from './pages/public/CalendarPage';
+import { ClubDetailsPage } from './pages/public/ClubDetailsPage';
+import { ClubsPage } from './pages/public/ClubsPage';
 import { EventDetailsPage } from './pages/public/EventDetailsPage';
 import { HomePage } from './pages/public/HomePage';
 import { SavedEventsPage } from './pages/public/SavedEventsPage';
@@ -92,6 +97,8 @@ export function App() {
             <Route path="/events/:id" element={<EventDetailsPage />} />
             <Route path="/event-details" element={<EventDetailsPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/clubs" element={<ClubsPage />} />
+            <Route path="/clubs/:id" element={<ClubDetailsPage />} />
             <Route path="/saved" element={<Navigate to="/saved-events" replace />} />
             <Route path="/saved-events" element={<SavedEventsPage />} />
             <Route path="/submit-event" element={<SubmitEventPage />} />
@@ -138,6 +145,10 @@ export function App() {
             <Route path="/admin/drafts" element={<RequireAdmin><AdminEventsPage view="drafts" /></RequireAdmin>} />
             <Route path="/admin/past-events" element={<RequireAdmin><AdminEventsPage view="past" /></RequireAdmin>} />
             <Route path="/admin/od" element={<RequireAdmin><AdminOdPage /></RequireAdmin>} />
+            <Route path="/admin/clubs" element={<RequireAdmin><AdminClubsPage /></RequireAdmin>} />
+            <Route path="/admin/clubs/new" element={<RequireAdmin><AdminClubFormPage /></RequireAdmin>} />
+            <Route path="/admin/clubs/:id/edit" element={<RequireAdmin><AdminClubFormPage /></RequireAdmin>} />
+            <Route path="/admin/clubs/recruitment" element={<RequireAdmin><AdminRecruitmentPage /></RequireAdmin>} />
             <Route path="/admin/submissions" element={<RequireAdmin><AdminSubmissionsPage /></RequireAdmin>} />
             <Route path="/admin/issues" element={<RequireAdmin><AdminIssuesPage /></RequireAdmin>} />
             <Route path="/admin/messages" element={<RequireAdmin><AdminMessagesPage /></RequireAdmin>} />
@@ -219,6 +230,38 @@ export function App() {
               element={
                 <SuperAdminShell breadcrumb="Edit Event">
                   <CreateEventPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/clubs"
+              element={
+                <SuperAdminShell breadcrumb="Club Management">
+                  <AdminClubsPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/clubs/new"
+              element={
+                <SuperAdminShell breadcrumb="Add Club">
+                  <AdminClubFormPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/clubs/:id/edit"
+              element={
+                <SuperAdminShell breadcrumb="Edit Club">
+                  <AdminClubFormPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/clubs/recruitment"
+              element={
+                <SuperAdminShell breadcrumb="Recruitment Management">
+                  <AdminRecruitmentPage />
                 </SuperAdminShell>
               }
             />

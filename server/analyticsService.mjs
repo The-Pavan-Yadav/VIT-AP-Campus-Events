@@ -15,6 +15,7 @@ const PRIVATE_OR_NON_PUBLIC_PREFIXES = [
 const PUBLIC_PATHS = new Set([
   '/',
   '/calendar',
+  '/clubs',
   '/saved-events',
   '/event-details',
   '/submit-event',
@@ -34,6 +35,7 @@ export function isPublicTrafficPathServer(pathname) {
     return false;
   }
   if (PUBLIC_PATHS.has(clean)) return true;
+  if (/^\/clubs\/[A-Za-z0-9_-]{1,128}$/.test(clean)) return true;
   if (/^\/events\/[A-Za-z0-9_-]{1,128}$/.test(clean)) return true;
   return false;
 }

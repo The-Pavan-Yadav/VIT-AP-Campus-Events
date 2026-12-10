@@ -32,7 +32,7 @@ export function AdminLayout({
 }: AdminLayoutProps) {
   const { theme, toggleTheme } = useTheme();
   const { isSuperAdminShell } = usePortalShell();
-  const { events, orderedFeaturedEvents, submissions, issues, messages, showToast } =
+  const { events, clubs, orderedFeaturedEvents, submissions, issues, messages, showToast } =
     useAppState();
   const { adminProfile, signOutAdmin } = useAdminAuth();
   const navigate = useNavigate();
@@ -43,6 +43,7 @@ export function AdminLayout({
 
   const featuredCount = orderedFeaturedEvents.length;
   const draftsCount = events.filter((e) => e.publishState === 'Draft').length;
+  const recruitingClubsCount = clubs.filter((c) => c.recruitmentStatus === 'Recruiting Now').length;
   const pendingSubmissions = submissions.filter((s) => s.status === 'Pending Review').length;
   const openIssues = issues.filter((i) => i.status !== 'Resolved').length;
   const unreadMessages = messages.filter((m) => m.status === 'Unread').length;
@@ -78,6 +79,27 @@ export function AdminLayout({
         },
         { to: '/admin/past-events', icon: 'history', label: 'Past Events' },
         { to: '/admin/od', icon: 'verified_user', label: 'OD Management' },
+      ],
+    },
+    {
+      heading: 'Club Management',
+      items: [
+        {
+          to: '/admin/clubs',
+          icon: 'groups',
+          label: 'All Clubs',
+          end: true,
+          badge: clubs.length,
+          badgeTone: 'neutral',
+        },
+        { to: '/admin/clubs/new', icon: 'add_business', label: 'Add Club' },
+        {
+          to: '/admin/clubs/recruitment',
+          icon: 'badge',
+          label: 'Recruitment',
+          badge: recruitingClubsCount,
+          badgeTone: 'burgundy',
+        },
       ],
     },
     {
