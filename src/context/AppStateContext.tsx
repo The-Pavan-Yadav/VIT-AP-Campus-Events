@@ -1503,16 +1503,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   ) => {
     const ref = doc(collection(db, 'event_submissions'));
     const submittedAt = new Date().toISOString();
-    await setDoc(
-      ref,
-      stripUndefined({
-        ...sub,
-        id: ref.id,
-        submittedByUid: auth.currentUser?.uid,
-        status: 'Pending Review',
-        submittedAt,
-      }),
-    );
+    // Enforce text-only student event submissions (posters are uploaded exclusively by admins).
+    const payload: Record<string, unknown> = {
+      ...sub,
+      id: ref.id,
+      submittedByUid: auth.currentUser?.uid,
+      status: 'Pending Review',
+      submittedAt,
+    };
+    delete payload.posterUrl;
+    delete payload.posterPublicId;
+    await setDoc(ref, stripUndefined(payload));
     showToast('Event submitted for admin review', 'success');
   };
 

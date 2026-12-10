@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
 import {
+  ALLOWED_MEDIA_PURPOSES,
   buildPrivateDownloadUrl,
   createRateLimiter,
   decodeAndValidateBase64Image,
@@ -11,6 +12,7 @@ import {
   signCloudinaryParams,
   uploadImageToCloudinary,
 } from '../server/cloudinaryService.mjs';
+import { handleApiRequest } from '../server/superAdminServer.mjs';
 import {
   buildCloudinaryTransformedUrl,
   getOriginalCloudinaryUrl,
@@ -188,4 +190,67 @@ test('cloudinaryUrl builds responsive f_auto,q_auto transformations and ignores 
   const external = 'https://example.com/poster.jpg';
   assert.equal(buildCloudinaryTransformedUrl(external, { width: 800 }), external);
   assert.equal(getResponsivePosterProps(external).srcSet, undefined);
+});
+
+test('Backend API blocks student poster uploads while preserving admin event_poster & student issue_screenshot permissions', async () => {
+  assert.equal('submission_poster' in ALLOWED_MEDIA_PURPOSES, false);
+  assert.deepEqual(ALLOWED_MEDIA_PURPOSES.event_poster.roles, ['admin', 'super_admin']);
+  assert.deepEqual(ALLOWED_MEDIA_PURPOSES.issue_screenshot.roles, ['admin', 'super_admin', 'student']);
+
+  const adminAuth = {
+    async verifyIdToken(token) {
+      if (token === 'student-token') {
+        return {
+          uid: 'stu-123',
+          email: 'student@vitapstudent.ac.in',
+          email_verified: true,
+        };
+      }
+      throw new Error('invalid');
+    },
+  };
+  const adminDb = {
+    collection() {
+      return {
+        doc() {
+          return {
+            async get() {
+              return { exists: true, data: () => ({ status: 'Active' }) };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const makeUploadReq = (purpose) => {
+    let status = 200;
+    let body = null;
+    const req = {
+      method: 'POST',
+      url: '/api/media/upload',
+      headers: {
+        host: 'vitap-campus-events.vercel.app',
+        authorization: 'Bearer student-token',
+      },
+      body: { purpose, mimeType: 'image/png', dataBase64: VALID_PNG_1X1.toString('base64') },
+      socket: { remoteAddress: '203.0.113.10' },
+    };
+    const res = {
+      setHeader() {},
+      writeHead(code) { status = code; },
+      end(raw) { body = raw ? JSON.parse(raw) : null; },
+    };
+    return { req, res, result: () => ({ status, body }) };
+  };
+
+  // Deprecated student submission_poster purpose must be rejected with HTTP 400
+  const subAttempt = makeUploadReq('submission_poster');
+  await handleApiRequest(subAttempt.req, subAttempt.res, { adminDb, adminAuth });
+  assert.equal(subAttempt.result().status, 400);
+
+  // Admin-only event_poster purpose must be rejected for students with HTTP 403
+  const posterAttempt = makeUploadReq('event_poster');
+  await handleApiRequest(posterAttempt.req, posterAttempt.res, { adminDb, adminAuth });
+  assert.equal(posterAttempt.result().status, 403);
 });

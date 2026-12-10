@@ -12,11 +12,6 @@ export const ALLOWED_MEDIA_PURPOSES = {
     accessMode: 'upload',
     roles: ['admin', 'super_admin'],
   },
-  submission_poster: {
-    folder: 'vitap-campus-events/submissions',
-    accessMode: 'upload',
-    roles: ['admin', 'super_admin', 'student'],
-  },
   issue_screenshot: {
     folder: 'vitap-campus-events/issue-screenshots',
     accessMode: 'authenticated',

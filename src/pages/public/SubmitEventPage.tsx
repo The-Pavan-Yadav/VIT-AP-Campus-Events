@@ -1,18 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ImageUploadDropzone } from '../../components/common/ImageUploadDropzone';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import { useAppState } from '../../context/AppStateContext';
 import { useStudentAuth } from '../../context/StudentAuthContext';
 import { getNowIst } from '../../lib/eventLifecycle';
-import { auth } from '../../lib/firebase';
 import { FALLBACK_PUBLIC_FILTER_CATEGORIES } from '../../lib/firestoreData';
-import { mediaApi } from '../../lib/superAdminApi';
 import { EventCategory, OdStatus } from '../../types';
 
 export function SubmitEventPage() {
-  const { submitPublicEvent, platformSettings, categories, showToast } = useAppState();
+  const { submitPublicEvent, platformSettings, categories } = useAppState();
   const { isStudent, emailVerified, studentProfile } = useStudentAuth();
   const { isAdmin, adminProfile } = useAdminAuth();
 
@@ -37,8 +34,6 @@ export function SubmitEventPage() {
   const [timeLabel, setTimeLabel] = useState('15:00');
   const [venue, setVenue] = useState('');
   const [odRequested, setOdRequested] = useState<OdStatus>('not-confirmed');
-  const [posterUrl, setPosterUrl] = useState('');
-  const [posterPublicId, setPosterPublicId] = useState('');
   const [description, setDescription] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -78,13 +73,9 @@ export function SubmitEventPage() {
         timeLabel: timeLabel.trim(),
         venue: venue.trim(),
         odRequested,
-        posterUrl: posterUrl || undefined,
-        posterPublicId: posterPublicId || undefined,
         description: description.trim(),
       });
       setSubmitted(true);
-      setPosterUrl('');
-      setPosterPublicId('');
     } catch (err) {
       setErrorMsg(
         err instanceof Error
@@ -280,38 +271,6 @@ export function SubmitEventPage() {
                   />
                 </div>
               </label>
-            </div>
-
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md">Event Poster (Optional)</span>
-              <ImageUploadDropzone
-                purpose="submission_poster"
-                imageUrl={posterUrl}
-                publicId={posterPublicId}
-                altText={title || 'Submission poster preview'}
-                title="Drag & drop event poster or browse"
-                emptySubtitle="2:3 portrait, landscape, or square JPG, JPEG, PNG, or WebP"
-                disabled={submitting}
-                onUploaded={(asset) => {
-                  setPosterUrl(asset.url);
-                  setPosterPublicId(asset.publicId);
-                }}
-                onRemoveRequested={async (targetId) => {
-                  if (targetId === posterPublicId) {
-                    setPosterUrl('');
-                    setPosterPublicId('');
-                  }
-                  if (targetId && auth.currentUser) {
-                    try {
-                      const token = await auth.currentUser.getIdToken();
-                      await mediaApi.deleteIfUnreferenced(token, { publicId: targetId });
-                    } catch {
-                      // ignore
-                    }
-                  }
-                }}
-                onToast={showToast}
-              />
             </div>
 
             <label className="flex flex-col gap-gutter-xs">

@@ -1,6 +1,6 @@
 import { MAX_POSTER_BYTES, TARGET_OPTIMIZED_POSTER_BYTES } from './cloudinaryUrl';
 
-export type MediaUploadPurpose = 'event_poster' | 'submission_poster' | 'issue_screenshot';
+export type MediaUploadPurpose = 'event_poster' | 'issue_screenshot';
 
 export interface ValidatedClientImage {
   ok: boolean;

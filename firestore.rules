@@ -89,8 +89,8 @@ service cloud.firestore {
     //   - odRequested: string (required, 'available' | 'pending' | 'not-confirmed' | 'none')
     //   - description: string (required, 10..5000)
     //   - status: string (required, 'Pending Review' on create; 'Pending Review' | 'Approved' | 'Rejected')
-    //   - posterUrl: string (optional, empty or http(s) URL <= 2048)
-    //   - posterPublicId: string (optional, 0..300)
+    //   - posterUrl: string (optional; omitted or empty on non-admin create; empty or http(s) URL <= 2048)
+    //   - posterPublicId: string (optional; omitted or empty on non-admin create; 0..300)
     //   - submittedAt: timestamp or string (required, 1..60, immutable)
     //   - reviewedAt: timestamp or string (optional, 1..60)
     //   - reviewedBy: string (optional, 1..128)
@@ -613,10 +613,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Verified active student or admin event submissions; strict Pending Review intake
+    // Verified active student (text-only) or admin event submissions; strict Pending Review intake
     match /event_submissions/{submissionId} {
       allow read: if isAdmin();
-      allow create: if (isAdmin() || (isVerifiedVitapStudent() && isActiveStudentDoc())) &&
+      allow create: if (isAdmin() ||
+                        (isVerifiedVitapStudent() &&
+                         isActiveStudentDoc() &&
+                         request.resource.data.get('posterUrl', '') == '' &&
+                         request.resource.data.get('posterPublicId', '') == '')) &&
                        request.resource.data.get('status', '') == 'Pending Review' &&
                        (!('id' in request.resource.data) || request.resource.data.id == submissionId) &&
                        (!('submittedByUid' in request.resource.data) ||

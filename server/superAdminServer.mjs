@@ -235,8 +235,8 @@ function mediaAssetDocId(publicId) {
   return crypto.createHash('sha256').update(String(publicId)).digest('hex').slice(0, 40);
 }
 
-async function resolveMediaUploader(req, adminDb, purpose) {
-  const decoded = await verifyBearerToken(req);
+async function resolveMediaUploader(req, adminDb, purpose, adminAuth = getAuth()) {
+  const decoded = await verifyBearerToken(req, adminAuth);
   const spec = ALLOWED_MEDIA_PURPOSES[purpose];
   if (!spec) {
     const err = new Error('Unsupported upload purpose.');
@@ -748,7 +748,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     if (req.method === 'POST' && url.pathname === '/api/media/upload') {
       const body = await readJsonBody(req, 1_650_000);
       const purpose = typeof body.purpose === 'string' ? body.purpose.trim() : '';
-      const caller = await resolveMediaUploader(req, adminDb, purpose);
+      const caller = await resolveMediaUploader(req, adminDb, purpose, adminAuth);
 
       const userLimit = caller.isAdmin ? 30 : 10;
       const uidGate = mediaUploadLimiter.consume(`uid:${caller.uid}`, userLimit);
