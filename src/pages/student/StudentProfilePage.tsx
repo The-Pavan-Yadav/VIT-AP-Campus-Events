@@ -332,7 +332,7 @@ export function StudentProfilePage() {
       >
         <div className="flex flex-col gap-gutter-md">
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            This permanently deletes your Firestore profile (<strong>{studentProfile.regNo}</strong>) and Firebase Authentication account. Type <span className="font-mono font-semibold">DELETE</span> to confirm.
+            This permanently deletes your student profile (<strong>{studentProfile.regNo}</strong>) and account. Type <span className="font-mono font-semibold">DELETE</span> to confirm.
           </p>
           <input
             type="text"

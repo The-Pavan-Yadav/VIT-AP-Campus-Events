@@ -333,7 +333,7 @@ export function CalendarPage() {
             <div className="flex flex-col gap-gutter-sm">
               {eventsLoading && published.length === 0 ? (
                 <div className="p-gutter-lg rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Loading live schedule from Cloud Firestore...
+                  Loading...
                 </div>
               ) : eventsError && published.length === 0 ? (
                 <div className="p-gutter-lg rounded-md border border-error/40 bg-light-surface dark:bg-dark-surface font-body text-body-md text-error">

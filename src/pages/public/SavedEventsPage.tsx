@@ -56,7 +56,7 @@ export function SavedEventsPage() {
               hourglass_top
             </span>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Loading your saved campus events...
+              Loading...
             </p>
           </div>
         ) : eventsError && allPublished.length === 0 ? (

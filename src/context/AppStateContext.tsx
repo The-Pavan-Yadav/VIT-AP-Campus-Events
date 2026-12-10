@@ -472,7 +472,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           return eventsCursorRef.current;
         }
         setEventsError(
-          err instanceof Error ? err.message : 'Unable to load events from Cloud Firestore.',
+          err instanceof Error ? err.message : 'Unable to load events right now. Please try again.',
         );
         setEventsLoading(false);
         return null;

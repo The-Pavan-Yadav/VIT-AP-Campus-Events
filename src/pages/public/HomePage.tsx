@@ -162,7 +162,7 @@ export function HomePage() {
               hourglass_top
             </span>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Loading live campus events...
+              Loading...
             </p>
           </div>
         ) : eventsError && publishedEvents.length === 0 ? (
@@ -466,7 +466,7 @@ export function HomePage() {
                 hourglass_top
               </span>
               <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Loading live campus events from Cloud Firestore...
+                Loading...
               </p>
             </div>
           ) : eventsError && publishedEvents.length === 0 ? (

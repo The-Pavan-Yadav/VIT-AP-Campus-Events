@@ -43,18 +43,20 @@ export function EventDetailsPage() {
             <span className="material-symbols-outlined text-[36px] text-light-outline dark:text-dark-outline">
               {eventsLoading ? 'hourglass_top' : eventsError ? 'cloud_off' : 'event_busy'}
             </span>
-            <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-              {eventsLoading
-                ? 'Loading event details...'
-                : eventsError
-                ? 'Unable to load event'
-                : 'Event not found'}
-            </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
-              {eventsLoading
-                ? 'Fetching live event schedule and OD status from Cloud Firestore.'
-                : eventsError || 'This campus event may have been removed or is not yet published.'}
-            </p>
+            {eventsLoading ? (
+              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Loading...
+              </p>
+            ) : (
+              <>
+                <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                  {eventsError ? 'Unable to load event' : 'Event not found'}
+                </h1>
+                <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
+                  {eventsError || 'This campus event may have been removed or is not yet published.'}
+                </p>
+              </>
+            )}
             <Link
               to="/"
               className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
