@@ -4,7 +4,15 @@ import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 
 export function AdminSubmissionsPage() {
-  const { submissions, submissionsLoading, reviewSubmission, showToast } = useAppState();
+  const {
+    submissions,
+    submissionsLoading,
+    hasMoreSubmissions,
+    loadingMoreSubmissions,
+    loadMoreSubmissions,
+    reviewSubmission,
+    showToast,
+  } = useAppState();
   const [filter, setFilter] = useState<'All' | 'Pending Review' | 'Approved' | 'Rejected'>(
     'All',
   );
@@ -124,6 +132,18 @@ export function AdminSubmissionsPage() {
               </div>
             </article>
             ))
+          )}
+          {hasMoreSubmissions && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                disabled={loadingMoreSubmissions}
+                onClick={() => void loadMoreSubmissions()}
+                className="px-4 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-label text-label-md text-light-primary dark:text-dark-primary disabled:opacity-50"
+              >
+                {loadingMoreSubmissions ? 'Loading more...' : 'Load More Submissions'}
+              </button>
+            </div>
           )}
         </div>
       </div>

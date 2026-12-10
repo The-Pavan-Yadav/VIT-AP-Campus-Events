@@ -3,7 +3,15 @@ import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 
 export function AdminMessagesPage() {
-  const { messages, messagesLoading, updateMessageStatus, showToast } = useAppState();
+  const {
+    messages,
+    messagesLoading,
+    hasMoreMessages,
+    loadingMoreMessages,
+    loadMoreMessages,
+    updateMessageStatus,
+    showToast,
+  } = useAppState();
   const [selectedId, setSelectedId] = useState<string>('');
   const [replyText, setReplyText] = useState('');
   const [updating, setUpdating] = useState(false);
@@ -72,6 +80,18 @@ export function AdminMessagesPage() {
                 </button>
               );
             })
+          )}
+          {hasMoreMessages && (
+            <div className="p-gutter-sm flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMoreMessages}
+                onClick={() => void loadMoreMessages()}
+                className="w-full py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-primary dark:text-dark-primary disabled:opacity-50"
+              >
+                {loadingMoreMessages ? 'Loading more...' : 'Load More Messages'}
+              </button>
+            </div>
           )}
         </div>
 

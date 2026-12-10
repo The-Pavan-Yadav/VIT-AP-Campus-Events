@@ -83,7 +83,11 @@ export function createAnalyticsCollectorState() {
     return true;
   };
 
-  return { collectLimiter, trackLimiter, claimKey };
+  const clearKeys = () => {
+    seenIdempotencyKeys.clear();
+  };
+
+  return { collectLimiter, trackLimiter, claimKey, clearKeys };
 }
 
 export function sanitizePageViewBatch(rawBatch) {

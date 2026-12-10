@@ -10,9 +10,20 @@ import { superAdminApi } from '../../lib/superAdminApi';
 import { AdminAuditLog } from '../../types';
 
 function useEnrichedAuditLogs() {
-  const { admins, auditLogs, auditLogsLoading, showToast } = useAppState();
+  const {
+    admins,
+    auditLogs,
+    auditLogsLoading,
+    hasMoreAuditLogs,
+    loadingMoreAuditLogs,
+    loadMoreAuditLogs,
+    showToast,
+  } = useAppState();
   const { getVerifiedIdToken } = useSuperAdminAuth();
   const [apiLogs, setApiLogs] = useState<AdminAuditLog[] | null>(null);
+  const [apiHasMore, setApiHasMore] = useState<boolean>(false);
+  const [apiCursor, setApiCursor] = useState<string | null>(null);
+  const [apiLoadingMore, setApiLoadingMore] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const enriched = useMemo(() => {
@@ -55,6 +66,8 @@ function useEnrichedAuditLogs() {
           timestamp: formatFirestoreTimestamp(l.timestamp),
         })),
       );
+      setApiHasMore(Boolean(res.hasMore));
+      setApiCursor(res.nextCursor ?? null);
       showToast('Audit records synced from server', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to fetch audit logs', 'error');
@@ -63,11 +76,43 @@ function useEnrichedAuditLogs() {
     }
   };
 
+  const loadMore = async () => {
+    if (apiLogs !== null) {
+      if (!apiHasMore || !apiCursor || apiLoadingMore) return;
+      setApiLoadingMore(true);
+      try {
+        const idToken = await getVerifiedIdToken(false);
+        const res = await superAdminApi.listAuditLogs(idToken, 200, apiCursor);
+        const nextItems = res.logs.map((l) => ({
+          ...l,
+          timestamp: formatFirestoreTimestamp(l.timestamp),
+        }));
+        setApiLogs((prev) => {
+          const byId = new Map<string, AdminAuditLog>();
+          for (const item of prev ?? []) byId.set(item.id, item);
+          for (const item of nextItems) byId.set(item.id, item);
+          return Array.from(byId.values());
+        });
+        setApiHasMore(Boolean(res.hasMore));
+        setApiCursor(res.nextCursor ?? null);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Unable to load more logs', 'error');
+      } finally {
+        setApiLoadingMore(false);
+      }
+      return;
+    }
+    await loadMoreAuditLogs();
+  };
+
   return {
     logs: enriched,
     loading: auditLogsLoading,
     refreshing,
     refreshFromServer,
+    hasMore: apiLogs !== null ? apiHasMore : hasMoreAuditLogs,
+    loadingMore: apiLogs !== null ? apiLoadingMore : loadingMoreAuditLogs,
+    loadMore,
   };
 }
 
@@ -170,7 +215,8 @@ export function SuperAdminRecentActivityPage() {
 }
 
 export function SuperAdminActivityLogsPage() {
-  const { logs, loading, refreshing, refreshFromServer } = useEnrichedAuditLogs();
+  const { logs, loading, refreshing, refreshFromServer, hasMore, loadingMore, loadMore } =
+    useEnrichedAuditLogs();
   const [search, setSearch] = useState('');
 
   const filtered = useMemo(() => {
@@ -295,13 +341,26 @@ export function SuperAdminActivityLogsPage() {
             </tbody>
           </table>
         </div>
+        {hasMore && (
+          <div className="p-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex justify-center">
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+              className="px-4 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-primary dark:text-dark-primary disabled:opacity-50"
+            >
+              {loadingMore ? 'Loading more audit logs...' : 'Load More Audit Logs'}
+            </button>
+          </div>
+        )}
       </section>
     </SuperAdminLayout>
   );
 }
 
 export function SuperAdminLoginHistoryPage() {
-  const { logs, loading, refreshing, refreshFromServer } = useEnrichedAuditLogs();
+  const { logs, loading, refreshing, refreshFromServer, hasMore, loadingMore, loadMore } =
+    useEnrichedAuditLogs();
 
   const authEvents = useMemo(
     () =>
@@ -387,6 +446,18 @@ export function SuperAdminLoginHistoryPage() {
             </tbody>
           </table>
         </div>
+        {hasMore && (
+          <div className="p-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex justify-center">
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+              className="px-4 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-primary dark:text-dark-primary disabled:opacity-50"
+            >
+              {loadingMore ? 'Loading more audit logs...' : 'Load More Audit Logs'}
+            </button>
+          </div>
+        )}
       </section>
     </SuperAdminLayout>
   );

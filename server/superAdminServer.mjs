@@ -1622,12 +1622,13 @@ export async function handleApiRequest(req, res, deps = {}) {
       const safeLimit = Number.isFinite(requestedLimit)
         ? Math.min(200, Math.max(1, Math.round(requestedLimit)))
         : 100;
+      const beforeCursor = url.searchParams.get('before')?.trim() || '';
 
-      const logsSnap = await adminDb
-        .collection('admin_logs')
-        .orderBy('timestamp', 'desc')
-        .limit(safeLimit)
-        .get();
+      let logsQuery = adminDb.collection('admin_logs').orderBy('timestamp', 'desc');
+      if (beforeCursor) {
+        logsQuery = logsQuery.where('timestamp', '<', beforeCursor);
+      }
+      const logsSnap = await logsQuery.limit(safeLimit).get();
 
       const needsAdminDirectoryLookup = logsSnap.docs.some((docSnap) => {
         const d = docSnap.data();
@@ -1677,7 +1678,14 @@ export async function handleApiRequest(req, res, deps = {}) {
         };
       });
 
-      send(200, { logs });
+      const lastDoc = logsSnap.docs[logsSnap.docs.length - 1];
+      const nextCursor =
+        lastDoc && typeof lastDoc.data()?.timestamp === 'string' ? lastDoc.data().timestamp : null;
+      send(200, {
+        logs,
+        hasMore: logsSnap.docs.length === safeLimit,
+        nextCursor,
+      });
       return;
     }
 
@@ -1996,34 +2004,55 @@ export async function handleApiRequest(req, res, deps = {}) {
       const summaryRef = adminDb.collection('platform_analytics').doc('summary');
       const nowIso = new Date().toISOString();
 
-      const [dailySnap, sessionsSnap, eventsSnap] = await Promise.all([
-        adminDb.collection('platform_analytics_daily').limit(400).get(),
-        adminDb.collection('analytics_sessions').limit(400).get(),
-        resetEventCounters
-          ? adminDb.collection('events').limit(400).get()
-          : Promise.resolve({ docs: [] }),
+      const collectAllRefs = async (collectionName) => {
+        const docs = [];
+        let lastDoc = null;
+        while (true) {
+          let q = adminDb.collection(collectionName).limit(400);
+          if (lastDoc && typeof q.startAfter === 'function') {
+            q = q.startAfter(lastDoc);
+          }
+          const snap = await q.get();
+          docs.push(...snap.docs);
+          if (snap.docs.length < 400 || typeof q.startAfter !== 'function') break;
+          lastDoc = snap.docs[snap.docs.length - 1];
+        }
+        return docs;
+      };
+
+      const [dailyDocs, sessionDocs, eventDocs] = await Promise.all([
+        collectAllRefs('platform_analytics_daily'),
+        collectAllRefs('analytics_sessions'),
+        resetEventCounters ? collectAllRefs('events') : Promise.resolve([]),
       ]);
 
-      const batch = adminDb.batch();
-      batch.set(summaryRef, {
-        totalPageViews: 0,
-        uniqueVisitors: 0,
-        resetAt: nowIso,
-        resetBy: superAdmin.uid,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+      // Write summary reset + delete ephemeral analytics docs + zero corrupted event counters.
+      // NEVER deletes events, students, admins, or admin_logs documents.
+      const pendingOps = [
+        (batch) =>
+          batch.set(summaryRef, {
+            totalPageViews: 0,
+            uniqueVisitors: 0,
+            resetAt: nowIso,
+            resetBy: superAdmin.uid,
+            updatedAt: FieldValue.serverTimestamp(),
+          }),
+        ...dailyDocs.map((d) => (batch) => batch.delete(d.ref)),
+        ...sessionDocs.map((s) => (batch) => batch.delete(s.ref)),
+        ...eventDocs.map((evDoc) => (batch) => batch.update(evDoc.ref, { views: 0, clicks: 0 })),
+      ];
 
-      for (const d of dailySnap.docs) {
-        batch.delete(d.ref);
-      }
-      for (const s of sessionsSnap.docs) {
-        batch.delete(s.ref);
-      }
-      for (const evDoc of eventsSnap.docs) {
-        batch.update(evDoc.ref, { views: 0, clicks: 0 });
+      for (let i = 0; i < pendingOps.length; i += 400) {
+        const chunk = pendingOps.slice(i, i + 400);
+        const batch = adminDb.batch();
+        for (const apply of chunk) apply(batch);
+        await batch.commit();
       }
 
-      await batch.commit();
+      if (typeof activeAnalyticsState.clearKeys === 'function') {
+        activeAnalyticsState.clearKeys();
+      }
+
       await recordAuditLog(adminDb, {
         adminId: 'SUPER-ADMIN',
         adminName: superAdmin.name || 'Super Admin',
@@ -2032,7 +2061,7 @@ export async function handleApiRequest(req, res, deps = {}) {
           ? 'Reset platform traffic and corrupted event analytics counters'
           : 'Reset platform page-view and visitor analytics counters',
         targetRecord: resetEventCounters
-          ? `platform_analytics + ${eventsSnap.docs.length} events`
+          ? `platform_analytics + ${eventDocs.length} events`
           : 'platform_analytics/summary',
         targetIp: clientIp,
       });
@@ -2040,7 +2069,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       send(200, {
         ok: true,
         resetEventCounters,
-        resetEventsCount: eventsSnap.docs.length,
+        resetEventsCount: eventDocs.length,
         resetAt: nowIso,
       });
       return;

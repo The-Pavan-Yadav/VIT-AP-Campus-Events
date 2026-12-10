@@ -23,7 +23,7 @@ function formatAnnouncementDate(iso?: string): string {
 }
 
 export function AdminAnnouncementsPage() {
-  const { platformSettings, showToast } = useAppState();
+  const { platformSettings, refreshData, showToast } = useAppState();
 
   const [announcements, setAnnouncements] = useState<CampusAnnouncement[]>([]);
   const [loading, setLoading] = useState(true);
@@ -129,7 +129,9 @@ export function AdminAnnouncementsPage() {
         );
       }
       resetFormToNew();
-      await fetchAnnouncements();
+      invalidateCache('admin:platform_settings');
+      invalidateCache('super_admin:logs');
+      await Promise.all([fetchAnnouncements(), refreshData('public')]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save announcement.', 'error');
     } finally {
@@ -156,7 +158,9 @@ export function AdminAnnouncementsPage() {
             ? 'Announcement unpublished and hidden from public website'
             : 'Announcement removed from public website';
       showToast(message, 'success');
-      await fetchAnnouncements();
+      invalidateCache('admin:platform_settings');
+      invalidateCache('super_admin:logs');
+      await Promise.all([fetchAnnouncements(), refreshData('public')]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to update announcement.', 'error');
     } finally {
@@ -172,7 +176,9 @@ export function AdminAnnouncementsPage() {
       await adminAnnouncementsApi.clearPublic(token);
       if (editingItem) setPublishNow(false);
       showToast('Active announcement removed from public website', 'success');
-      await fetchAnnouncements();
+      invalidateCache('admin:platform_settings');
+      invalidateCache('super_admin:logs');
+      await Promise.all([fetchAnnouncements(), refreshData('public')]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to remove live banner.', 'error');
     } finally {
@@ -190,6 +196,9 @@ export function AdminAnnouncementsPage() {
         resetFormToNew();
       }
       setAnnouncements((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+      invalidateCache('admin:platform_settings');
+      invalidateCache('super_admin:logs');
+      void refreshData('public');
       showToast('Announcement permanently deleted', 'success');
       setDeleteTarget(null);
     } catch (err) {

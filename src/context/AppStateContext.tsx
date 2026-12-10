@@ -16,8 +16,11 @@ import {
   limit,
   orderBy,
   query,
+  Query,
+  QueryDocumentSnapshot,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   writeBatch,
@@ -38,6 +41,7 @@ import {
   invalidateCache,
   isQuotaOrUnavailableError,
   recordFirestoreWrite,
+  setCacheEntry,
 } from '../lib/firestoreCache';
 import {
   DEFAULT_PLATFORM_SETTINGS,
@@ -80,20 +84,41 @@ interface AppStateContextValue {
   pastEvents: CampusEvent[];
   eventsLoading: boolean;
   eventsError: string | null;
+  hasMoreEvents: boolean;
+  loadingMoreEvents: boolean;
+  loadMoreEvents: () => Promise<void>;
   categories: AdminCategoryConfig[];
   savedEventIds: string[];
   studentsDirectory: StudentProfileData[];
   studentsLoading: boolean;
+  hasMoreStudents: boolean;
+  loadingMoreStudents: boolean;
+  loadMoreStudents: () => Promise<void>;
   submissions: EventSubmission[];
   submissionsLoading: boolean;
+  hasMoreSubmissions: boolean;
+  loadingMoreSubmissions: boolean;
+  loadMoreSubmissions: () => Promise<void>;
   issues: ReportedIssue[];
   issuesLoading: boolean;
+  hasMoreIssues: boolean;
+  loadingMoreIssues: boolean;
+  loadMoreIssues: () => Promise<void>;
   messages: ContactMessage[];
   messagesLoading: boolean;
+  hasMoreMessages: boolean;
+  loadingMoreMessages: boolean;
+  loadMoreMessages: () => Promise<void>;
   admins: AdminAccount[];
   adminsLoading: boolean;
+  hasMoreAdmins: boolean;
+  loadingMoreAdmins: boolean;
+  loadMoreAdmins: () => Promise<void>;
   auditLogs: AdminAuditLog[];
   auditLogsLoading: boolean;
+  hasMoreAuditLogs: boolean;
+  loadingMoreAuditLogs: boolean;
+  loadMoreAuditLogs: () => Promise<void>;
   platformSettings: PlatformSettings;
   platformAnalytics: PlatformAnalyticsSummary;
   featuredConfig: FeaturedCarouselConfig;
@@ -156,6 +181,94 @@ const PUBLIC_CONFIG_TTL_MS = 3 * 60_000;
 const CATEGORIES_TTL_MS = 15 * 60_000;
 const PRIVILEGED_COLLECTION_TTL_MS = 2 * 60_000;
 
+const EVENTS_ADMIN_PAGE_SIZE = 150;
+const EVENTS_PUBLIC_PAGE_SIZE = 100;
+const STUDENTS_PAGE_SIZE = 150;
+const SUBMISSIONS_PAGE_SIZE = 100;
+const ISSUES_PAGE_SIZE = 100;
+const MESSAGES_PAGE_SIZE = 100;
+const ADMINS_PAGE_SIZE = 100;
+const AUDIT_LOGS_PAGE_SIZE = 150;
+
+interface PaginatedCachePayload<T> {
+  items: T[];
+  hasMore: boolean;
+}
+
+function mergePaginatedUnique<T extends { id: string }>(
+  existing: T[],
+  incoming: T[],
+  sortFn?: (items: T[]) => T[],
+): T[] {
+  const byId = new Map<string, T>();
+  for (const item of existing) byId.set(item.id, item);
+  for (const item of incoming) byId.set(item.id, item);
+  const merged = Array.from(byId.values());
+  return sortFn ? sortFn(merged) : merged;
+}
+
+async function loadNextCollectionPage<T extends { id: string }>({
+  hasMore,
+  isLoadingMore,
+  cursorRef,
+  setLoadingMore,
+  setHasMore,
+  setItems,
+  pageSize,
+  buildQuery,
+  mapDoc,
+  reloadFirstPage,
+  cacheKey,
+  persistSession = false,
+  sortItems,
+}: {
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  cursorRef: React.MutableRefObject<QueryDocumentSnapshot | null>;
+  setLoadingMore: (v: boolean) => void;
+  setHasMore: (v: boolean) => void;
+  setItems: React.Dispatch<React.SetStateAction<T[]>>;
+  pageSize: number;
+  buildQuery: (cursor: QueryDocumentSnapshot) => Query;
+  mapDoc: (snap: QueryDocumentSnapshot) => T;
+  reloadFirstPage: () => Promise<QueryDocumentSnapshot | null>;
+  cacheKey: string;
+  persistSession?: boolean;
+  sortItems?: (items: T[]) => T[];
+}): Promise<void> {
+  if (!hasMore || isLoadingMore) return;
+  setLoadingMore(true);
+  try {
+    let cursor = cursorRef.current;
+    if (!cursor) {
+      cursor = await reloadFirstPage();
+    }
+    if (!cursor) {
+      setHasMore(false);
+      return;
+    }
+    const snap = await getDocs(buildQuery(cursor));
+    const fetched = snap.docs.map(mapDoc);
+    const nextCursor = snap.docs[snap.docs.length - 1] ?? null;
+    if (nextCursor) {
+      cursorRef.current = nextCursor;
+    }
+    const nextHasMore = snap.docs.length === pageSize;
+    setHasMore(nextHasMore);
+    setItems((prev) => {
+      const merged = mergePaginatedUnique(prev, fetched, sortItems);
+      setCacheEntry<PaginatedCachePayload<T>>(
+        cacheKey,
+        { items: merged, hasMore: nextHasMore },
+        persistSession,
+      );
+      return merged;
+    });
+  } finally {
+    setLoadingMore(false);
+  }
+}
+
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const { isSuperAdmin, loading: superAuthLoading } = useSuperAdminAuth();
   const { isAdmin, loading: adminAuthLoading } = useAdminAuth();
@@ -170,27 +283,48 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   rawEventsCountRef.current = rawEvents.length;
   const [eventsLoading, setEventsLoading] = useState<boolean>(true);
   const [eventsError, setEventsError] = useState<string | null>(null);
+  const [hasMoreEvents, setHasMoreEvents] = useState<boolean>(false);
+  const [loadingMoreEvents, setLoadingMoreEvents] = useState<boolean>(false);
+  const eventsCursorRef = useRef<QueryDocumentSnapshot | null>(null);
 
   const [categories, setCategories] = useState<AdminCategoryConfig[]>([]);
   const [visitorSavedIds, setVisitorSavedIds] = useState<string[]>([]);
 
   const [studentsDirectory, setStudentsDirectory] = useState<StudentProfileData[]>([]);
   const [studentsLoading, setStudentsLoading] = useState<boolean>(false);
+  const [hasMoreStudents, setHasMoreStudents] = useState<boolean>(false);
+  const [loadingMoreStudents, setLoadingMoreStudents] = useState<boolean>(false);
+  const studentsCursorRef = useRef<QueryDocumentSnapshot | null>(null);
 
   const [submissions, setSubmissions] = useState<EventSubmission[]>([]);
   const [submissionsLoading, setSubmissionsLoading] = useState<boolean>(false);
+  const [hasMoreSubmissions, setHasMoreSubmissions] = useState<boolean>(false);
+  const [loadingMoreSubmissions, setLoadingMoreSubmissions] = useState<boolean>(false);
+  const submissionsCursorRef = useRef<QueryDocumentSnapshot | null>(null);
 
   const [issues, setIssues] = useState<ReportedIssue[]>([]);
   const [issuesLoading, setIssuesLoading] = useState<boolean>(false);
+  const [hasMoreIssues, setHasMoreIssues] = useState<boolean>(false);
+  const [loadingMoreIssues, setLoadingMoreIssues] = useState<boolean>(false);
+  const issuesCursorRef = useRef<QueryDocumentSnapshot | null>(null);
 
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [messagesLoading, setMessagesLoading] = useState<boolean>(false);
+  const [hasMoreMessages, setHasMoreMessages] = useState<boolean>(false);
+  const [loadingMoreMessages, setLoadingMoreMessages] = useState<boolean>(false);
+  const messagesCursorRef = useRef<QueryDocumentSnapshot | null>(null);
 
   const [admins, setAdmins] = useState<AdminAccount[]>([]);
   const [adminsLoading, setAdminsLoading] = useState<boolean>(false);
+  const [hasMoreAdmins, setHasMoreAdmins] = useState<boolean>(false);
+  const [loadingMoreAdmins, setLoadingMoreAdmins] = useState<boolean>(false);
+  const adminsCursorRef = useRef<QueryDocumentSnapshot | null>(null);
 
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
   const [auditLogsLoading, setAuditLogsLoading] = useState<boolean>(false);
+  const [hasMoreAuditLogs, setHasMoreAuditLogs] = useState<boolean>(false);
+  const [loadingMoreAuditLogs, setLoadingMoreAuditLogs] = useState<boolean>(false);
+  const auditLogsCursorRef = useRef<QueryDocumentSnapshot | null>(null);
 
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(
     DEFAULT_PLATFORM_SETTINGS,
@@ -236,6 +370,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       try {
         const idToken = await current.getIdToken(false);
         await adminSessionApi.recordAction(idToken, eventText.slice(0, 500), targetRecord);
+        invalidateCache('super_admin:logs');
       } catch {
         // ignore non-critical audit write error
       }
@@ -244,9 +379,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   );
 
   const loadEvents = useCallback(
-    async (forceRefresh = false) => {
+    async (forceRefresh = false): Promise<QueryDocumentSnapshot | null> => {
       const cacheKey = hasPrivilegedSession ? 'events:admin' : 'events:public';
       const ttl = hasPrivilegedSession ? PRIVILEGED_COLLECTION_TTL_MS : PUBLIC_EVENTS_TTL_MS;
+      const pageSize = hasPrivilegedSession ? EVENTS_ADMIN_PAGE_SIZE : EVENTS_PUBLIC_PAGE_SIZE;
 
       if (rawEventsCountRef.current === 0) {
         setEventsLoading(true);
@@ -254,15 +390,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setEventsError(null);
 
       try {
-        const mapped = await cachedFetch(
+        const page = await cachedFetch<PaginatedCachePayload<CampusEvent>>(
           cacheKey,
           ttl,
           async () => {
             const eventsRef = collection(db, 'events');
             const runQuery = () => {
               const q = hasPrivilegedSession
-                ? query(eventsRef, limit(150))
-                : query(eventsRef, where('publishState', '==', 'Published'), limit(100));
+                ? query(eventsRef, limit(pageSize))
+                : query(eventsRef, where('publishState', '==', 'Published'), limit(pageSize));
               return getDocs(q);
             };
 
@@ -288,11 +424,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
               snapshot = await runQuery();
             }
 
+            eventsCursorRef.current = snapshot.docs[snapshot.docs.length - 1] ?? null;
             const list = snapshot.docs.map((docSnap) =>
               mapDocToCampusEvent(docSnap.id, docSnap.data() as Record<string, unknown>),
             );
             list.sort((a, b) => a.isoDate.localeCompare(b.isoDate));
-            return list;
+            return { items: list, hasMore: snapshot.docs.length === pageSize };
           },
           {
             forceRefresh,
@@ -300,7 +437,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           },
         );
 
+        const mapped = Array.isArray(page) ? page : page.items;
+        const pageHasMore = Array.isArray(page) ? false : page.hasMore;
         setRawEvents(mapped);
+        setHasMoreEvents(pageHasMore);
         setEventsLoading(false);
         setEventsError(null);
 
@@ -325,15 +465,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             }
           }
         }
+        return eventsCursorRef.current;
       } catch (err) {
         if (isQuotaOrUnavailableError(err) && rawEventsCountRef.current > 0) {
           setEventsLoading(false);
-          return;
+          return eventsCursorRef.current;
         }
         setEventsError(
           err instanceof Error ? err.message : 'Unable to load events from Cloud Firestore.',
         );
         setEventsLoading(false);
+        return null;
       }
     },
     [hasPrivilegedSession, logAdminAction],
@@ -452,14 +594,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setAdminsLoading(true);
     setAuditLogsLoading(true);
     await Promise.allSettled([
-      cachedFetch(
+      cachedFetch<PaginatedCachePayload<AdminAccount>>(
         'super_admin:admins',
         PRIVILEGED_COLLECTION_TTL_MS,
         async () => {
           const snapshot = await getDocs(
-            query(collection(db, 'admins'), orderBy('createdAt', 'desc'), limit(100)),
+            query(collection(db, 'admins'), orderBy('createdAt', 'desc'), limit(ADMINS_PAGE_SIZE)),
           );
-          return snapshot.docs.map((docSnap) => {
+          adminsCursorRef.current = snapshot.docs[snapshot.docs.length - 1] ?? null;
+          const items = snapshot.docs.map((docSnap) => {
             const data = docSnap.data();
             return {
               uid: docSnap.id,
@@ -472,20 +615,30 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
               lastLogin: String(data.lastLogin ?? 'Never'),
             } as AdminAccount;
           });
+          return { items, hasMore: snapshot.docs.length === ADMINS_PAGE_SIZE };
         },
         { forceRefresh },
       )
-        .then((list) => setAdmins(list))
+        .then((page) => {
+          const items = Array.isArray(page) ? page : page.items;
+          setAdmins(items);
+          setHasMoreAdmins(Array.isArray(page) ? false : page.hasMore);
+        })
         .finally(() => setAdminsLoading(false)),
 
-      cachedFetch(
+      cachedFetch<PaginatedCachePayload<AdminAuditLog>>(
         'super_admin:logs',
         60_000,
         async () => {
           const snapshot = await getDocs(
-            query(collection(db, 'admin_logs'), orderBy('timestamp', 'desc'), limit(150)),
+            query(
+              collection(db, 'admin_logs'),
+              orderBy('timestamp', 'desc'),
+              limit(AUDIT_LOGS_PAGE_SIZE),
+            ),
           );
-          return snapshot.docs.map((docSnap) => {
+          auditLogsCursorRef.current = snapshot.docs[snapshot.docs.length - 1] ?? null;
+          const items = snapshot.docs.map((docSnap) => {
             const data = docSnap.data();
             return {
               id: docSnap.id,
@@ -502,10 +655,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
               targetIp: String(data.targetIp ?? 'unknown'),
             } as AdminAuditLog;
           });
+          return { items, hasMore: snapshot.docs.length === AUDIT_LOGS_PAGE_SIZE };
         },
         { forceRefresh },
       )
-        .then((logs) => setAuditLogs(logs))
+        .then((page) => {
+          const logs = Array.isArray(page) ? page : page.items;
+          setAuditLogs(logs);
+          setHasMoreAuditLogs(Array.isArray(page) ? false : page.hasMore);
+        })
         .finally(() => setAuditLogsLoading(false)),
     ]);
   }, []);
@@ -563,11 +721,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setPlatformAnalytics(summary);
       }),
 
-      cachedFetch(
+      cachedFetch<PaginatedCachePayload<StudentProfileData>>(
         'admin:students',
         PRIVILEGED_COLLECTION_TTL_MS,
         async () => {
-          const snapshot = await getDocs(query(collection(db, 'students'), limit(150)));
+          const snapshot = await getDocs(
+            query(collection(db, 'students'), limit(STUDENTS_PAGE_SIZE)),
+          );
+          studentsCursorRef.current = snapshot.docs[snapshot.docs.length - 1] ?? null;
           const list: StudentProfileData[] = snapshot.docs.map((docSnap) => {
             const data = docSnap.data();
             return {
@@ -591,59 +752,93 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             };
           });
           list.sort((a, b) => a.regNo.localeCompare(b.regNo));
-          return list;
+          return { items: list, hasMore: snapshot.docs.length === STUDENTS_PAGE_SIZE };
         },
         { forceRefresh },
       )
-        .then((list) => setStudentsDirectory(list))
+        .then((page) => {
+          const list = Array.isArray(page) ? page : page.items;
+          setStudentsDirectory(list);
+          setHasMoreStudents(Array.isArray(page) ? false : page.hasMore);
+        })
         .finally(() => setStudentsLoading(false)),
 
-      cachedFetch(
+      cachedFetch<PaginatedCachePayload<EventSubmission>>(
         'admin:submissions',
         PRIVILEGED_COLLECTION_TTL_MS,
         async () => {
           const snapshot = await getDocs(
-            query(collection(db, 'event_submissions'), orderBy('submittedAt', 'desc'), limit(100)),
+            query(
+              collection(db, 'event_submissions'),
+              orderBy('submittedAt', 'desc'),
+              limit(SUBMISSIONS_PAGE_SIZE),
+            ),
           );
-          return snapshot.docs.map((d) =>
+          submissionsCursorRef.current = snapshot.docs[snapshot.docs.length - 1] ?? null;
+          const items = snapshot.docs.map((d) =>
             mapDocToSubmission(d.id, d.data() as Record<string, unknown>),
           );
+          return { items, hasMore: snapshot.docs.length === SUBMISSIONS_PAGE_SIZE };
         },
         { forceRefresh },
       )
-        .then((list) => setSubmissions(list))
+        .then((page) => {
+          const list = Array.isArray(page) ? page : page.items;
+          setSubmissions(list);
+          setHasMoreSubmissions(Array.isArray(page) ? false : page.hasMore);
+        })
         .finally(() => setSubmissionsLoading(false)),
 
-      cachedFetch(
+      cachedFetch<PaginatedCachePayload<ReportedIssue>>(
         'admin:issues',
         PRIVILEGED_COLLECTION_TTL_MS,
         async () => {
           const snapshot = await getDocs(
-            query(collection(db, 'reported_issues'), orderBy('reportedAt', 'desc'), limit(100)),
+            query(
+              collection(db, 'reported_issues'),
+              orderBy('reportedAt', 'desc'),
+              limit(ISSUES_PAGE_SIZE),
+            ),
           );
-          return snapshot.docs.map((d) =>
+          issuesCursorRef.current = snapshot.docs[snapshot.docs.length - 1] ?? null;
+          const items = snapshot.docs.map((d) =>
             mapDocToIssue(d.id, d.data() as Record<string, unknown>),
           );
+          return { items, hasMore: snapshot.docs.length === ISSUES_PAGE_SIZE };
         },
         { forceRefresh },
       )
-        .then((list) => setIssues(list))
+        .then((page) => {
+          const list = Array.isArray(page) ? page : page.items;
+          setIssues(list);
+          setHasMoreIssues(Array.isArray(page) ? false : page.hasMore);
+        })
         .finally(() => setIssuesLoading(false)),
 
-      cachedFetch(
+      cachedFetch<PaginatedCachePayload<ContactMessage>>(
         'admin:messages',
         PRIVILEGED_COLLECTION_TTL_MS,
         async () => {
           const snapshot = await getDocs(
-            query(collection(db, 'contact_messages'), orderBy('receivedAt', 'desc'), limit(100)),
+            query(
+              collection(db, 'contact_messages'),
+              orderBy('receivedAt', 'desc'),
+              limit(MESSAGES_PAGE_SIZE),
+            ),
           );
-          return snapshot.docs.map((d) =>
+          messagesCursorRef.current = snapshot.docs[snapshot.docs.length - 1] ?? null;
+          const items = snapshot.docs.map((d) =>
             mapDocToMessage(d.id, d.data() as Record<string, unknown>),
           );
+          return { items, hasMore: snapshot.docs.length === MESSAGES_PAGE_SIZE };
         },
         { forceRefresh },
       )
-        .then((list) => setMessages(list))
+        .then((page) => {
+          const list = Array.isArray(page) ? page : page.items;
+          setMessages(list);
+          setHasMoreMessages(Array.isArray(page) ? false : page.hasMore);
+        })
         .finally(() => setMessagesLoading(false)),
     ]);
   }, []);
@@ -678,8 +873,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         invalidateCache('public_config:');
         invalidateCache('categories:');
         await loadPublicConfigAndCategories(true);
+        if (hasPrivilegedSession) {
+          invalidateCache('admin:platform_settings');
+        }
       }
-      if ((scope === 'admins' || scope === 'logs' || scope === 'all') && isSuperAdmin) {
+      if (
+        (scope === 'admins' || scope === 'logs' || scope === 'analytics' || scope === 'all') &&
+        isSuperAdmin
+      ) {
         invalidateCache('super_admin:');
         await loadSuperAdminCollections(true);
       }
@@ -697,6 +898,233 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       loadSuperAdminCollections,
     ],
   );
+
+  const loadMoreEvents = useCallback(async () => {
+    const cacheKey = hasPrivilegedSession ? 'events:admin' : 'events:public';
+    const pageSize = hasPrivilegedSession ? EVENTS_ADMIN_PAGE_SIZE : EVENTS_PUBLIC_PAGE_SIZE;
+    await loadNextCollectionPage<CampusEvent>({
+      hasMore: hasMoreEvents,
+      isLoadingMore: loadingMoreEvents,
+      cursorRef: eventsCursorRef,
+      setLoadingMore: setLoadingMoreEvents,
+      setHasMore: setHasMoreEvents,
+      setItems: setRawEvents,
+      pageSize,
+      cacheKey,
+      persistSession: !hasPrivilegedSession,
+      buildQuery: (cursor) =>
+        hasPrivilegedSession
+          ? query(collection(db, 'events'), startAfter(cursor), limit(pageSize))
+          : query(
+              collection(db, 'events'),
+              where('publishState', '==', 'Published'),
+              startAfter(cursor),
+              limit(pageSize),
+            ),
+      mapDoc: (snap) => mapDocToCampusEvent(snap.id, snap.data() as Record<string, unknown>),
+      reloadFirstPage: () => loadEvents(true),
+      sortItems: (list) => [...list].sort((a, b) => a.isoDate.localeCompare(b.isoDate)),
+    });
+  }, [hasMoreEvents, hasPrivilegedSession, loadEvents, loadingMoreEvents]);
+
+  const loadMoreStudents = useCallback(async () => {
+    if (!hasPrivilegedSession) return;
+    await loadNextCollectionPage<StudentProfileData>({
+      hasMore: hasMoreStudents,
+      isLoadingMore: loadingMoreStudents,
+      cursorRef: studentsCursorRef,
+      setLoadingMore: setLoadingMoreStudents,
+      setHasMore: setHasMoreStudents,
+      setItems: setStudentsDirectory,
+      pageSize: STUDENTS_PAGE_SIZE,
+      cacheKey: 'admin:students',
+      buildQuery: (cursor) =>
+        query(collection(db, 'students'), startAfter(cursor), limit(STUDENTS_PAGE_SIZE)),
+      mapDoc: (docSnap) => {
+        const data = docSnap.data();
+        return {
+          id: docSnap.id,
+          name: String(data.name ?? ''),
+          initials: String(data.initials ?? 'ST'),
+          email: String(data.email ?? ''),
+          regNo: String(data.regNo ?? ''),
+          branch: String(data.branch ?? ''),
+          year: String(data.year ?? ''),
+          interests: Array.isArray(data.interests) ? (data.interests as EventCategory[]) : [],
+          emailNotifications: Boolean(data.emailNotifications),
+          odAlerts: Boolean(data.odAlerts),
+          status: data.status === 'Suspended' ? 'Suspended' : 'Active',
+          savedCount: typeof data.savedCount === 'number' ? data.savedCount : 0,
+          savedEventIds: Array.isArray(data.savedEventIds)
+            ? data.savedEventIds.map(String)
+            : [],
+        };
+      },
+      reloadFirstPage: async () => {
+        await loadAdminOperationalCollections(true);
+        return studentsCursorRef.current;
+      },
+      sortItems: (list) => [...list].sort((a, b) => a.regNo.localeCompare(b.regNo)),
+    });
+  }, [hasMoreStudents, hasPrivilegedSession, loadAdminOperationalCollections, loadingMoreStudents]);
+
+  const loadMoreSubmissions = useCallback(async () => {
+    if (!hasPrivilegedSession) return;
+    await loadNextCollectionPage<EventSubmission>({
+      hasMore: hasMoreSubmissions,
+      isLoadingMore: loadingMoreSubmissions,
+      cursorRef: submissionsCursorRef,
+      setLoadingMore: setLoadingMoreSubmissions,
+      setHasMore: setHasMoreSubmissions,
+      setItems: setSubmissions,
+      pageSize: SUBMISSIONS_PAGE_SIZE,
+      cacheKey: 'admin:submissions',
+      buildQuery: (cursor) =>
+        query(
+          collection(db, 'event_submissions'),
+          orderBy('submittedAt', 'desc'),
+          startAfter(cursor),
+          limit(SUBMISSIONS_PAGE_SIZE),
+        ),
+      mapDoc: (d) => mapDocToSubmission(d.id, d.data() as Record<string, unknown>),
+      reloadFirstPage: async () => {
+        await loadAdminOperationalCollections(true);
+        return submissionsCursorRef.current;
+      },
+    });
+  }, [hasMoreSubmissions, hasPrivilegedSession, loadAdminOperationalCollections, loadingMoreSubmissions]);
+
+  const loadMoreIssues = useCallback(async () => {
+    if (!hasPrivilegedSession) return;
+    await loadNextCollectionPage<ReportedIssue>({
+      hasMore: hasMoreIssues,
+      isLoadingMore: loadingMoreIssues,
+      cursorRef: issuesCursorRef,
+      setLoadingMore: setLoadingMoreIssues,
+      setHasMore: setHasMoreIssues,
+      setItems: setIssues,
+      pageSize: ISSUES_PAGE_SIZE,
+      cacheKey: 'admin:issues',
+      buildQuery: (cursor) =>
+        query(
+          collection(db, 'reported_issues'),
+          orderBy('reportedAt', 'desc'),
+          startAfter(cursor),
+          limit(ISSUES_PAGE_SIZE),
+        ),
+      mapDoc: (d) => mapDocToIssue(d.id, d.data() as Record<string, unknown>),
+      reloadFirstPage: async () => {
+        await loadAdminOperationalCollections(true);
+        return issuesCursorRef.current;
+      },
+    });
+  }, [hasMoreIssues, hasPrivilegedSession, loadAdminOperationalCollections, loadingMoreIssues]);
+
+  const loadMoreMessages = useCallback(async () => {
+    if (!hasPrivilegedSession) return;
+    await loadNextCollectionPage<ContactMessage>({
+      hasMore: hasMoreMessages,
+      isLoadingMore: loadingMoreMessages,
+      cursorRef: messagesCursorRef,
+      setLoadingMore: setLoadingMoreMessages,
+      setHasMore: setHasMoreMessages,
+      setItems: setMessages,
+      pageSize: MESSAGES_PAGE_SIZE,
+      cacheKey: 'admin:messages',
+      buildQuery: (cursor) =>
+        query(
+          collection(db, 'contact_messages'),
+          orderBy('receivedAt', 'desc'),
+          startAfter(cursor),
+          limit(MESSAGES_PAGE_SIZE),
+        ),
+      mapDoc: (d) => mapDocToMessage(d.id, d.data() as Record<string, unknown>),
+      reloadFirstPage: async () => {
+        await loadAdminOperationalCollections(true);
+        return messagesCursorRef.current;
+      },
+    });
+  }, [hasMoreMessages, hasPrivilegedSession, loadAdminOperationalCollections, loadingMoreMessages]);
+
+  const loadMoreAdmins = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    await loadNextCollectionPage<AdminAccount>({
+      hasMore: hasMoreAdmins,
+      isLoadingMore: loadingMoreAdmins,
+      cursorRef: adminsCursorRef,
+      setLoadingMore: setLoadingMoreAdmins,
+      setHasMore: setHasMoreAdmins,
+      setItems: setAdmins,
+      pageSize: ADMINS_PAGE_SIZE,
+      cacheKey: 'super_admin:admins',
+      buildQuery: (cursor) =>
+        query(
+          collection(db, 'admins'),
+          orderBy('createdAt', 'desc'),
+          startAfter(cursor),
+          limit(ADMINS_PAGE_SIZE),
+        ),
+      mapDoc: (docSnap) => {
+        const data = docSnap.data();
+        return {
+          uid: docSnap.id,
+          id: typeof data.id === 'string' && data.id ? data.id : docSnap.id,
+          name: String(data.name ?? ''),
+          email: String(data.email ?? ''),
+          role: (data.role as AdminAccount['role']) ?? 'Events Moderator',
+          department: String(data.department ?? ''),
+          status: data.status === 'Suspended' ? 'Suspended' : 'Active',
+          lastLogin: String(data.lastLogin ?? 'Never'),
+        } as AdminAccount;
+      },
+      reloadFirstPage: async () => {
+        await loadSuperAdminCollections(true);
+        return adminsCursorRef.current;
+      },
+    });
+  }, [hasMoreAdmins, isSuperAdmin, loadSuperAdminCollections, loadingMoreAdmins]);
+
+  const loadMoreAuditLogs = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    await loadNextCollectionPage<AdminAuditLog>({
+      hasMore: hasMoreAuditLogs,
+      isLoadingMore: loadingMoreAuditLogs,
+      cursorRef: auditLogsCursorRef,
+      setLoadingMore: setLoadingMoreAuditLogs,
+      setHasMore: setHasMoreAuditLogs,
+      setItems: setAuditLogs,
+      pageSize: AUDIT_LOGS_PAGE_SIZE,
+      cacheKey: 'super_admin:logs',
+      buildQuery: (cursor) =>
+        query(
+          collection(db, 'admin_logs'),
+          orderBy('timestamp', 'desc'),
+          startAfter(cursor),
+          limit(AUDIT_LOGS_PAGE_SIZE),
+        ),
+      mapDoc: (docSnap) => {
+        const data = docSnap.data();
+        return {
+          id: docSnap.id,
+          timestamp: formatFirestoreTimestamp(data.timestamp),
+          adminId: String(data.adminId ?? 'SYSTEM'),
+          adminName:
+            typeof data.adminName === 'string' && data.adminName ? data.adminName : undefined,
+          actorUid: typeof data.actorUid === 'string' ? data.actorUid : undefined,
+          event: String(data.event ?? ''),
+          targetRecord:
+            typeof data.targetRecord === 'string' && data.targetRecord
+              ? data.targetRecord
+              : undefined,
+          targetIp: String(data.targetIp ?? 'unknown'),
+        } as AdminAuditLog;
+      },
+      reloadFirstPage: async () => {
+        await loadSuperAdminCollections(true);
+        return auditLogsCursorRef.current;
+      },
+    });
+  }, [hasMoreAuditLogs, isSuperAdmin, loadSuperAdminCollections, loadingMoreAuditLogs]);
 
   const savedEventIds = useMemo(() => {
     if (studentUser && isStudent && emailVerified && studentProfile) {
@@ -1282,20 +1710,41 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         pastEvents,
         eventsLoading,
         eventsError,
+        hasMoreEvents,
+        loadingMoreEvents,
+        loadMoreEvents,
         categories,
         savedEventIds,
         studentsDirectory,
         studentsLoading,
+        hasMoreStudents,
+        loadingMoreStudents,
+        loadMoreStudents,
         submissions,
         submissionsLoading,
+        hasMoreSubmissions,
+        loadingMoreSubmissions,
+        loadMoreSubmissions,
         issues,
         issuesLoading,
+        hasMoreIssues,
+        loadingMoreIssues,
+        loadMoreIssues,
         messages,
         messagesLoading,
+        hasMoreMessages,
+        loadingMoreMessages,
+        loadMoreMessages,
         admins,
         adminsLoading,
+        hasMoreAdmins,
+        loadingMoreAdmins,
+        loadMoreAdmins,
         auditLogs,
         auditLogsLoading,
+        hasMoreAuditLogs,
+        loadingMoreAuditLogs,
+        loadMoreAuditLogs,
         platformSettings,
         platformAnalytics,
         featuredConfig,

@@ -6,7 +6,15 @@ import { adminStudentsApi } from '../../lib/superAdminApi';
 import { StudentProfileData } from '../../types';
 
 export function AdminStudentsPage() {
-  const { studentsDirectory, studentsLoading, showToast, refreshData } = useAppState();
+  const {
+    studentsDirectory,
+    studentsLoading,
+    hasMoreStudents,
+    loadingMoreStudents,
+    loadMoreStudents,
+    showToast,
+    refreshData,
+  } = useAppState();
   const [search, setSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Suspended'>('All');
@@ -238,6 +246,18 @@ export function AdminStudentsPage() {
               </tbody>
             </table>
           </div>
+          {hasMoreStudents && (
+            <div className="p-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMoreStudents}
+                onClick={() => void loadMoreStudents()}
+                className="px-4 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-primary dark:text-dark-primary disabled:opacity-50"
+              >
+                {loadingMoreStudents ? 'Loading more students...' : 'Load More Students'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </AdminLayout>

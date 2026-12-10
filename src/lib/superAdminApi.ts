@@ -113,12 +113,15 @@ export const superAdminApi = {
       patch,
     ),
 
-  listAuditLogs: (idToken: string, limit = 150) =>
-    callBackendEndpoint<{ logs: AdminAuditLog[] }>(
-      `/api/super-admin/audit-logs?limit=${limit}`,
-      'GET',
-      idToken,
-    ),
+  listAuditLogs: (idToken: string, limit = 150, before?: string) => {
+    const qs = new URLSearchParams({ limit: String(limit) });
+    if (before) qs.set('before', before);
+    return callBackendEndpoint<{
+      logs: AdminAuditLog[];
+      hasMore?: boolean;
+      nextCursor?: string | null;
+    }>(`/api/super-admin/audit-logs?${qs.toString()}`, 'GET', idToken);
+  },
 
   resetAnalytics: (idToken: string, payload: { resetEventCounters: boolean }) =>
     callBackendEndpoint<{

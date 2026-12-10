@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  cachedFetch,
+  invalidateCache,
+  setCacheEntry,
+} from '../src/lib/firestoreCache.ts';
+import {
   createPublicPageViewTracker,
   detectCorruptedHistoricalViews,
   isEligiblePublicAnalyticsVisit,
@@ -70,6 +75,46 @@ function createInMemoryFirestore(seedEvents: Array<{ id: string; views: number; 
   const db = {
     _store: store,
     collection(col: string) {
+      const makeQuery = (filters: Array<{ field: string; op: string; val: unknown }> = [], sortDir: 'asc' | 'desc' | null = null, sortField = '') => ({
+        where(field: string, op: string, val: unknown) {
+          return makeQuery([...filters, { field, op, val }], sortDir, sortField);
+        },
+        orderBy(field: string, dir: 'asc' | 'desc' = 'asc') {
+          return makeQuery(filters, dir, field);
+        },
+        limit(max = 100) {
+          return {
+            async get() {
+              const list: Array<{ id: string; ref: ReturnType<typeof makeDocRef>; raw: Record<string, unknown> }> = [];
+              for (const [k, v] of store.entries()) {
+                if (!k.startsWith(`${col}/`)) continue;
+                const id = k.slice(col.length + 1);
+                let ok = true;
+                for (const f of filters) {
+                  if (f.op === '<' && !(String(v[f.field] ?? '') < String(f.val))) ok = false;
+                  if (f.op === '==' && v[f.field] !== f.val) ok = false;
+                }
+                if (ok) list.push({ id, ref: makeDocRef(col, id), raw: { ...v } });
+              }
+              if (sortField) {
+                list.sort((a, b) => {
+                  const av = String(a.raw[sortField] ?? '');
+                  const bv = String(b.raw[sortField] ?? '');
+                  return sortDir === 'desc' ? bv.localeCompare(av) : av.localeCompare(bv);
+                });
+              }
+              const sliced = list.slice(0, max);
+              const docs = sliced.map((entry) => ({
+                id: entry.id,
+                ref: entry.ref,
+                data: () => ({ ...entry.raw }),
+              }));
+              return { docs, empty: docs.length === 0 };
+            },
+          };
+        },
+      });
+
       return {
         doc(id: string) {
           return makeDocRef(col, id);
@@ -79,19 +124,14 @@ function createInMemoryFirestore(seedEvents: Array<{ id: string; views: number; 
           store.set(`${col}/${id}`, { ...data });
           return makeDocRef(col, id);
         },
-        limit() {
-          return {
-            async get() {
-              const docs: Array<{ id: string; ref: ReturnType<typeof makeDocRef>; data: () => Record<string, unknown> }> = [];
-              for (const [k, v] of store.entries()) {
-                if (k.startsWith(`${col}/`)) {
-                  const id = k.slice(col.length + 1);
-                  docs.push({ id, ref: makeDocRef(col, id), data: () => ({ ...v }) });
-                }
-              }
-              return { docs, empty: docs.length === 0 };
-            },
-          };
+        orderBy(field: string, dir: 'asc' | 'desc' = 'asc') {
+          return makeQuery([], dir, field);
+        },
+        where(field: string, op: string, val: unknown) {
+          return makeQuery([{ field, op, val }]);
+        },
+        limit(max = 100) {
+          return makeQuery().limit(max);
         },
       };
     },
@@ -375,7 +415,28 @@ test('Backend analytics collector records 10 real visits accurately, deduplicate
   });
   assert.equal(adminResetAttempt.result().status, 403);
 
-  // 7. Authorized Super Admin CAN reset analytics cleanly and audit log records the action
+  // 7. Seed users, admins, and prior audit logs to prove Reset NEVER deletes events, users, or audit logs
+  adminDb._store.set('students/stu_1', { id: 'stu_1', name: 'Aarav', regNo: '23BCE0001' });
+  adminDb._store.set('admins/adm_1', { id: 'ADM-1001', name: 'Moderator' });
+  adminDb._store.set('admin_logs/prior_1', {
+    timestamp: '2026-12-09T09:00:00.000Z',
+    adminId: 'SUPER-ADMIN',
+    event: 'Existing historical audit record',
+    targetIp: '127.0.0.1',
+  });
+
+  // Track a click before reset to verify registrationClicks also tracks cleanly
+  const clickTrack = createMockReqRes({
+    method: 'POST',
+    url: '/api/public/events/ev_1/track',
+    ip: '203.0.113.56',
+    body: { type: 'click', idempotencyKey: 'click_ev_1_sess1' },
+  });
+  await handleApiRequest(clickTrack.req, clickTrack.res, { adminDb, adminAuth, analyticsState });
+  assert.equal(clickTrack.result().status, 200);
+  assert.equal(adminDb._store.get('events/ev_1')?.clicks, 1);
+
+  // Authorized Super Admin CAN reset analytics cleanly without deleting events, users, or audit logs
   const superReset = createMockReqRes({
     method: 'POST',
     url: '/api/super-admin/analytics/reset',
@@ -392,4 +453,98 @@ test('Backend analytics collector records 10 real visits accurately, deduplicate
   assert.equal(adminDb._store.get('platform_analytics/summary')?.totalPageViews, 0);
   assert.equal(adminDb._store.get('platform_analytics/summary')?.uniqueVisitors, 0);
   assert.equal(adminDb._store.get('events/ev_1')?.views, 0);
+  assert.equal(adminDb._store.get('events/ev_1')?.clicks, 0);
+  assert.equal(adminDb._store.has('events/ev_1'), true);
+  assert.equal(adminDb._store.has('students/stu_1'), true);
+  assert.equal(adminDb._store.has('admins/adm_1'), true);
+  assert.equal(adminDb._store.has('admin_logs/prior_1'), true);
+
+  // 8. After reset, same visitor on a new genuine visit is counted cleanly from zero
+  const postResetVisit = createMockReqRes({
+    method: 'POST',
+    url: '/api/public/analytics/collect',
+    ip: '203.0.113.99',
+    body: { visitorId: 'visitor_session_1234', pageViews: [{ path: '/', viewId: 'pv_post_reset_1' }] },
+  });
+  await handleApiRequest(postResetVisit.req, postResetVisit.res, { adminDb, adminAuth, analyticsState });
+  assert.equal(postResetVisit.result().status, 200);
+  assert.equal(adminDb._store.get('platform_analytics/summary')?.totalPageViews, 1);
+  assert.equal(adminDb._store.get('platform_analytics/summary')?.uniqueVisitors, 1);
+});
+
+test('Audit logs API paginates cleanly beyond query limits via before cursor', async () => {
+  const adminDb = createInMemoryFirestore();
+  const adminAuth = {
+    async verifyIdToken() {
+      return { uid: 'UIrYD9I1iVdDxjgzsP04vUi8i1M2', role: 'super_admin', super_admin: true };
+    },
+  };
+  for (let i = 1; i <= 5; i++) {
+    adminDb._store.set(`admin_logs/log_${i}`, {
+      timestamp: `2026-12-09T0${i}:00:00.000Z`,
+      adminId: 'SUPER-ADMIN',
+      event: `Log entry ${i}`,
+      targetIp: '127.0.0.1',
+    });
+  }
+
+  const page1 = createMockReqRes({
+    method: 'GET',
+    url: '/api/super-admin/audit-logs?limit=2',
+    headers: { authorization: 'Bearer super-token' },
+  });
+  await handleApiRequest(page1.req, page1.res, { adminDb, adminAuth });
+  assert.equal(page1.result().status, 200);
+  assert.equal((page1.result().body.logs as Array<{ id: string }>).length, 2);
+  assert.equal(page1.result().body.hasMore, true);
+
+  const cursor = String(page1.result().body.nextCursor);
+  const page2 = createMockReqRes({
+    method: 'GET',
+    url: `/api/super-admin/audit-logs?limit=2&before=${encodeURIComponent(cursor)}`,
+    headers: { authorization: 'Bearer super-token' },
+  });
+  await handleApiRequest(page2.req, page2.res, { adminDb, adminAuth });
+  assert.equal(page2.result().status, 200);
+  const logs2 = page2.result().body.logs as Array<{ event: string }>;
+  assert.equal(logs2.length, 2);
+  assert.equal(logs2[0].event, 'Log entry 3');
+  assert.equal(logs2[1].event, 'Log entry 2');
+});
+
+test('Cache invalidation and paginated cache updates maintain freshness after admin updates', async () => {
+  invalidateCache();
+  let fetchCount = 0;
+  const v1 = await cachedFetch('public_config:global', 60_000, async () => {
+    fetchCount += 1;
+    return { bannerText: 'Initial Banner' };
+  });
+  assert.equal(v1.bannerText, 'Initial Banner');
+
+  // Within TTL returns cached
+  const cached = await cachedFetch('public_config:global', 60_000, async () => {
+    fetchCount += 1;
+    return { bannerText: 'Should Not Fetch' };
+  });
+  assert.equal(cached.bannerText, 'Initial Banner');
+  assert.equal(fetchCount, 1);
+
+  // Admin updates announcement/settings -> invalidation forces fresh read
+  invalidateCache('public_config:');
+  const fresh = await cachedFetch('public_config:global', 60_000, async () => {
+    fetchCount += 1;
+    return { bannerText: 'Updated Announcement' };
+  });
+  assert.equal(fresh.bannerText, 'Updated Announcement');
+  assert.equal(fetchCount, 2);
+
+  // Appending paginated page updates cache entry in place
+  setCacheEntry('events:public', { items: [{ id: 'e1' }, { id: 'e2' }], hasMore: false }, false);
+  const afterPage2 = await cachedFetch<{ items: Array<{ id: string }>; hasMore: boolean }>(
+    'events:public',
+    60_000,
+    async () => ({ items: [{ id: 'e1' }], hasMore: true }),
+  );
+  assert.equal(afterPage2.items.length, 2);
+  invalidateCache();
 });

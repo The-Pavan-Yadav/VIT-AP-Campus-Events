@@ -150,7 +150,15 @@ export function AdminDirectoryPanel({
 }: {
   mode?: 'all' | 'suspended';
 }) {
-  const { admins, adminsLoading, showToast, refreshData } = useAppState();
+  const {
+    admins,
+    adminsLoading,
+    hasMoreAdmins,
+    loadingMoreAdmins,
+    loadMoreAdmins,
+    showToast,
+    refreshData,
+  } = useAppState();
   const { getVerifiedIdToken } = useSuperAdminAuth();
 
   const [search, setSearch] = useState('');
@@ -473,6 +481,18 @@ export function AdminDirectoryPanel({
             </tbody>
           </table>
         </div>
+        {hasMoreAdmins && (
+          <div className="p-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex justify-center">
+            <button
+              type="button"
+              disabled={loadingMoreAdmins}
+              onClick={() => void loadMoreAdmins()}
+              className="px-4 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-primary dark:text-dark-primary disabled:opacity-50"
+            >
+              {loadingMoreAdmins ? 'Loading more administrators...' : 'Load More Administrators'}
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Create Admin Account Modal */}

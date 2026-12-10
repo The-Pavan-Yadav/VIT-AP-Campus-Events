@@ -40,6 +40,9 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
     pastEvents,
     eventsLoading,
     eventsError,
+    hasMoreEvents,
+    loadingMoreEvents,
+    loadMoreEvents,
     categories,
     updateEvent,
     cancelEvent,
@@ -225,6 +228,18 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {hasMoreEvents && (
+          <div className="p-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex justify-center">
+            <button
+              type="button"
+              disabled={loadingMoreEvents}
+              onClick={() => void loadMoreEvents()}
+              className="px-4 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-primary dark:text-dark-primary disabled:opacity-50"
+            >
+              {loadingMoreEvents ? 'Loading more events...' : 'Load More Events'}
+            </button>
           </div>
         )}
       </div>

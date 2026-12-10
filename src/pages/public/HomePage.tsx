@@ -15,6 +15,9 @@ export function HomePage() {
     events,
     eventsLoading,
     eventsError,
+    hasMoreEvents,
+    loadingMoreEvents,
+    loadMoreEvents,
     categories,
     featuredConfig,
     orderedFeaturedEvents,
@@ -255,6 +258,19 @@ export function HomePage() {
                   ))}
                 </div>
               </section>
+            )}
+
+            {hasMoreEvents && (
+              <div className="px-3 pt-1 flex justify-center">
+                <button
+                  type="button"
+                  disabled={loadingMoreEvents}
+                  onClick={() => void loadMoreEvents()}
+                  className="px-4 py-2 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-label text-label-md text-light-primary dark:text-dark-primary disabled:opacity-50"
+                >
+                  {loadingMoreEvents ? 'Loading more events...' : 'Load More Events'}
+                </button>
+              </div>
             )}
           </>
         )}
@@ -542,6 +558,19 @@ export function HomePage() {
                     ))}
                   </div>
                 </section>
+              )}
+
+              {hasMoreEvents && (
+                <div className="pt-2 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={loadingMoreEvents}
+                    onClick={() => void loadMoreEvents()}
+                    className="px-5 py-2 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface hover:border-light-primary dark:hover:border-dark-primary font-label text-label-md text-light-primary dark:text-dark-primary disabled:opacity-50"
+                  >
+                    {loadingMoreEvents ? 'Loading more events...' : 'Load More Events'}
+                  </button>
+                </div>
               )}
             </>
           )}

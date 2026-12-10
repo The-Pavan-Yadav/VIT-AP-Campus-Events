@@ -8,7 +8,15 @@ import { mediaApi } from '../../lib/superAdminApi';
 import { ReportedIssue } from '../../types';
 
 export function AdminIssuesPage() {
-  const { issues, issuesLoading, updateIssueStatus, showToast } = useAppState();
+  const {
+    issues,
+    issuesLoading,
+    hasMoreIssues,
+    loadingMoreIssues,
+    loadMoreIssues,
+    updateIssueStatus,
+    showToast,
+  } = useAppState();
   const [filter, setFilter] = useState<'All' | ReportedIssue['status']>('All');
   const [selected, setSelected] = useState<ReportedIssue | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -184,6 +192,18 @@ export function AdminIssuesPage() {
               </div>
             </article>
             ))
+          )}
+          {hasMoreIssues && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                disabled={loadingMoreIssues}
+                onClick={() => void loadMoreIssues()}
+                className="px-4 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-label text-label-md text-light-primary dark:text-dark-primary disabled:opacity-50"
+              >
+                {loadingMoreIssues ? 'Loading more...' : 'Load More Issues'}
+              </button>
+            </div>
           )}
         </div>
       </div>
