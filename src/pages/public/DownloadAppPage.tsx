@@ -593,7 +593,7 @@ export function DownloadAppPage() {
     try {
       const data = await cachedFetch<PublicAppUpdateResponse>(
         'public:app_update',
-        5 * 60_000,
+        60_000,
         () => publicMetricsApi.fetchPublicAppUpdate(forceRefresh),
         { forceRefresh, persistSession: true },
       );
@@ -740,6 +740,7 @@ export function DownloadAppPage() {
               <>
                 <a
                   href={latestRelease.downloadUrl}
+                  download={`VIT-AP-Campus-Events-v${latestRelease.versionName}.apk`}
                   rel="noopener noreferrer"
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 h-11 sm:h-12 px-6 sm:px-7 rounded-xl md:rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-burgundy-soft dark:hover:opacity-95 transition-all duration-state-change shadow-sm active:scale-[0.99]"
                 >
@@ -763,6 +764,8 @@ export function DownloadAppPage() {
                     </>
                   )}
                   <span aria-hidden="true">·</span>
+                  <span>Android 8.0+</span>
+                  <span aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1 text-success">
                     <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
                       verified_user
@@ -776,6 +779,10 @@ export function DownloadAppPage() {
                     <span className="text-warning font-medium">· Recommended Update</span>
                   )}
                 </div>
+
+                <p className="mt-1 font-body text-[11.5px] sm:text-[12px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
+                  Your browser may display a standard security warning when downloading apps outside Google Play. This application is digitally signed and securely distributed through GitHub Releases.
+                </p>
               </>
             ) : (
               <div className="flex flex-col items-center gap-2.5 w-full">
@@ -1260,6 +1267,7 @@ export function DownloadAppPage() {
 
           <a
             href={latestRelease.downloadUrl}
+            download={`VIT-AP-Campus-Events-v${latestRelease.versionName}.apk`}
             rel="noopener noreferrer"
             className="shrink-0 inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-[12px] whitespace-nowrap active:scale-[0.98]"
           >

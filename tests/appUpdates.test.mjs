@@ -371,5 +371,12 @@ test('Public /download landing page integrates with /api/public/app-update, navi
   assert.ok(downloadSrc.includes('snap-x snap-mandatory'), 'Mobile showcase previews are horizontally swipeable');
   assert.ok(downloadSrc.includes('grid-cols-2'), 'Mobile feature grid uses compact two-column layout');
   assert.ok(downloadSrc.includes('safe-area-inset-bottom'), 'Sticky mobile CTA respects safe areas');
+  assert.ok(
+    downloadSrc.includes(
+      'Your browser may display a standard security warning when downloading apps outside Google Play. This application is digitally signed and securely distributed through GitHub Releases.',
+    ),
+    'Download page displays browser security warning notice below download CTA',
+  );
+  assert.ok(!downloadSrc.includes('VIT-AP-Campus-Events-Releases'), 'APK URL must come dynamically from backend, never hardcoded');
   assert.ok(!downloadSrc.includes('example.com'), 'No dummy download links permitted in DownloadAppPage');
 });
