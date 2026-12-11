@@ -32,8 +32,8 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     isActive
-      ? 'text-light-on-surface dark:text-dark-on-surface border-b-2 border-light-primary dark:border-dark-primary py-gutter-md font-label text-label-lg'
-      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface py-gutter-md transition-colors duration-state-change font-label text-label-lg';
+      ? 'text-light-on-surface dark:text-dark-on-surface border-b-2 border-light-primary dark:border-dark-primary py-gutter-md font-label text-label-lg whitespace-nowrap'
+      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface py-gutter-md transition-colors duration-state-change font-label text-label-lg whitespace-nowrap';
 
   return (
     <div className="min-h-screen flex flex-col overflow-x-clip bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
@@ -71,16 +71,16 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
       {/* Sticky Top Header */}
       <header className="sticky top-0 z-30 h-12 md:h-16 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
         <div className="max-w-7xl mx-auto h-full px-2.5 sm:px-3 md:px-gutter-lg flex items-center justify-between gap-1.5 md:gap-gutter-md">
-          <div className="flex items-center gap-gutter-xl min-w-0 flex-1 md:flex-initial">
+          <div className="flex items-center gap-gutter-md lg:gap-gutter-xl min-w-0 flex-1 md:flex-initial">
             <Link to="/" className="flex items-center gap-1.5 md:gap-gutter-sm min-w-0">
               <BrandLogo size="sm" rounded="rounded" className="md:hidden" />
               <BrandLogo size="md" rounded="rounded" className="hidden md:inline-flex" />
-              <span className="font-title text-[13px] sm:text-[14px] md:text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
+              <span className="font-title text-[13px] sm:text-[14px] lg:text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
                 VIT AP Campus Events
               </span>
             </Link>
 
-            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-gutter-lg">
+            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-gutter-md lg:gap-gutter-lg">
               <NavLink to="/" end className={navLinkClass}>
                 Discover
               </NavLink>
