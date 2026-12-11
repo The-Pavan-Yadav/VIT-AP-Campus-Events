@@ -291,7 +291,8 @@ export async function uploadImageToCloudinary(
 
   const { cloudName, apiKey, apiSecret } = getCloudinaryConfig(env);
   const timestamp = Math.floor(Date.now() / 1000);
-  const transformation = 'c_limit,w_1920,h_1920,q_auto:good';
+  const transformation =
+    purpose === 'event_poster' ? 'c_limit,w_2400,h_2400,q_auto:best' : 'c_limit,w_1920,h_1920,q_auto:good';
   const signParams = {
     folder: spec.folder,
     overwrite: 'false',

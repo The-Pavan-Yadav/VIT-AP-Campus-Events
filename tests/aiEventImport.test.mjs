@@ -524,14 +524,14 @@ test('Client image compression helpers accept up to 20 MB images, separate PDF l
     reductionPercent: 0,
   });
 
-  // Never re-encode/enlarge already-optimized files within dimensions & <= 150 KB
+  // Never compress valid posters already <= 1 MB within 4096px dimensions
   assert.equal(
     shouldKeepOriginalImage({
-      originalBytes: 112 * 1024,
-      width: 1000,
-      height: 1500,
-      maxDimension: 1600,
-      targetMaxBytes: 150 * 1024,
+      originalBytes: 780 * 1024,
+      width: 1600,
+      height: 2400,
+      maxDimension: 2400,
+      targetMaxBytes: 450 * 1024,
       hardMaxBytes: 1024 * 1024,
     }),
     true,
@@ -539,12 +539,12 @@ test('Client image compression helpers accept up to 20 MB images, separate PDF l
   // Keep original if compressed candidate is larger than original
   assert.equal(
     shouldKeepOriginalImage({
-      originalBytes: 220 * 1024,
-      candidateBytes: 260 * 1024,
-      width: 1080,
-      height: 1350,
-      maxDimension: 1400,
-      targetMaxBytes: 150 * 1024,
+      originalBytes: 850 * 1024,
+      candidateBytes: 910 * 1024,
+      width: 1200,
+      height: 1800,
+      maxDimension: 2400,
+      targetMaxBytes: 450 * 1024,
       hardMaxBytes: 1024 * 1024,
     }),
     true,

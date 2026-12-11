@@ -303,7 +303,7 @@ export function ImageUploadDropzone({
       <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
         <div className="flex flex-wrap items-center gap-gutter-md">
           <p className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Maximum file size: 1 MB (auto-optimizes images up to 20 MB)
+            Maximum file size: 1 MB (≤ 1 MB kept untouched; large posters up to 20 MB optimized)
           </p>
           <label className="inline-flex items-center gap-1.5 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer">
             <input
@@ -313,7 +313,7 @@ export function ImageUploadDropzone({
               onChange={(e) => setOptimizeForWeb(e.target.checked)}
               className="rounded border-light-outline-variant dark:border-dark-outline-variant text-light-primary focus:ring-light-primary"
             />
-            <span>Optimize (~100–150 KB)</span>
+            <span>Quality-first optimize (&gt; 1 MB → ≤ 1 MB)</span>
           </label>
         </div>
 

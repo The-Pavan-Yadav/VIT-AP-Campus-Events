@@ -174,11 +174,11 @@ test('cloudinaryUrl builds responsive f_auto,q_auto transformations and ignores 
   const transformed = buildCloudinaryTransformedUrl(raw, { width: 800 });
   assert.equal(
     transformed,
-    'https://res.cloudinary.com/demo/image/upload/f_auto,q_auto:good,c_limit,w_800/v17000/vitap-campus-events/posters/hack.webp',
+    'https://res.cloudinary.com/demo/image/upload/f_auto,q_auto:best,c_limit,w_800/v17000/vitap-campus-events/posters/hack.webp',
   );
   const resp = getResponsivePosterProps(raw);
-  assert.match(resp.srcSet ?? '', /w_480.*480w/);
-  assert.match(resp.srcSet ?? '', /w_1280.*1280w/);
+  assert.match(resp.srcSet ?? '', /w_720.*720w/);
+  assert.match(resp.srcSet ?? '', /w_1800.*1800w/);
 
   const fullOrig = getOriginalCloudinaryUrl(raw);
   assert.equal(

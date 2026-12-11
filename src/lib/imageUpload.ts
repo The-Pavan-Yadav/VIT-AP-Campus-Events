@@ -1,8 +1,11 @@
 import { MAX_POSTER_BYTES, TARGET_OPTIMIZED_POSTER_BYTES } from './cloudinaryUrl.ts';
 
 export const MAX_RAW_IMAGE_INPUT_BYTES = 20 * 1024 * 1024; // 20 MB local input cap
-export const TARGET_AI_POSTER_BYTES = 150 * 1024; // ~100-150 KB target for clean posters
-export const SOFT_READABILITY_POSTER_BYTES = 450 * 1024; // Readability tolerance ceiling so small poster text & QR codes stay sharp
+export const TARGET_AI_POSTER_BYTES = 450 * 1024; // 200-500 KB quality-first target for >1 MB posters
+export const SOFT_READABILITY_POSTER_BYTES = 950 * 1024; // Allow up to ~1 MB when needed for fine text & QR sharpness
+export const MAX_ORIGINAL_PRESERVE_DIM = 4096;
+
+const optimizedBlobRegistry = new WeakSet<Blob>();
 
 export type MediaUploadPurpose = 'event_poster' | 'issue_screenshot';
 
@@ -219,20 +222,21 @@ export function shouldKeepOriginalImage(params: {
   width: number;
   height: number;
   maxDimension: number;
-  targetMaxBytes: number;
+  targetMaxBytes?: number;
   hardMaxBytes: number;
 }): boolean {
-  const { originalBytes, candidateBytes, width, height, maxDimension, targetMaxBytes, hardMaxBytes } =
-    params;
-  const withinDims = Math.max(width, height) <= maxDimension;
-  if (originalBytes <= targetMaxBytes && originalBytes <= hardMaxBytes && withinDims) {
+  const { originalBytes, candidateBytes, width, height, maxDimension, hardMaxBytes } = params;
+  // Never compress valid posters already below 1 MB unless dimensions exceed server cap (4096px)
+  const safeOriginalBounds = Math.max(width, height) <= MAX_ORIGINAL_PRESERVE_DIM;
+  if (originalBytes <= hardMaxBytes && safeOriginalBounds) {
     return true;
   }
+  const withinTargetDim = Math.max(width, height) <= maxDimension;
   if (
     typeof candidateBytes === 'number' &&
     candidateBytes >= originalBytes &&
     originalBytes <= hardMaxBytes &&
-    withinDims
+    withinTargetDim
   ) {
     return true;
   }
@@ -329,9 +333,8 @@ function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string, quality: numb
 }
 
 /**
- * Adaptively compresses & scales a local poster image (PNG, JPG/JPEG, WebP up to 20 MB)
- * toward ~100-150 KB while preserving text readability, aspect ratio, and never enlarging
- * already-optimized assets. Runs 100% in the browser without external calls.
+ * Quality-first adaptive image compression (90-95% initial quality, preserves <=1 MB originals untouched).
+ * For posters >1 MB, targets 200-500 KB while permitting up to 1 MB to preserve small text, logos, and QR codes.
  */
 export async function optimizePosterImageClient(
   file: File,
@@ -339,8 +342,8 @@ export async function optimizePosterImageClient(
     targetMaxBytes = TARGET_AI_POSTER_BYTES,
     softMaxBytes = SOFT_READABILITY_POSTER_BYTES,
     hardMaxBytes = MAX_POSTER_BYTES,
-    maxDimension = 1600,
-    minReadableEdge = 1100,
+    maxDimension = 2400,
+    minReadableEdge = 1280,
   }: {
     targetMaxBytes?: number;
     softMaxBytes?: number;
@@ -363,7 +366,9 @@ export async function optimizePosterImageClient(
   const { width: origW, height: origH, img } = await loadHtmlImageFromBlob(file);
   const detectedQrUrls = await detectQrUrlsFromImageElement(img);
 
+  // Guard: never re-compress already-optimized blobs or valid originals already <= 1 MB
   if (
+    optimizedBlobRegistry.has(file) ||
     shouldKeepOriginalImage({
       originalBytes: file.size,
       width: origW,
@@ -411,72 +416,59 @@ export async function optimizePosterImageClient(
     for (const q of qualities) {
       const candidate = await canvasToBlob(canvas, mime, q);
       if (!candidate) continue;
-      if (!best || candidate.size < best.size) {
-        best = candidate;
-      }
       if (candidate.size <= targetMaxBytes) {
         return candidate;
+      }
+      if (!best || (best.size > hardMaxBytes && candidate.size < best.size)) {
+        best = candidate;
+      } else if (candidate.size <= hardMaxBytes && (!best || best.size > hardMaxBytes)) {
+        best = candidate;
       }
     }
     return best;
   };
 
-  // Never upscale; preserve exact aspect ratio
+  // Pass 1: Preserve original resolution up to 2400px with high-quality 95% -> 92% -> 90% -> 86%
   const initialScale = Math.min(1, maxDimension / Math.max(origW, origH));
   let curW = Math.max(1, Math.round(origW * initialScale));
   let curH = Math.max(1, Math.round(origH * initialScale));
 
   let mimeType: 'image/webp' | 'image/jpeg' = 'image/webp';
-  let bestBlob = await tryEncode(curW, curH, 'image/webp', [0.86, 0.78, 0.72]);
+  let bestBlob = await tryEncode(curW, curH, 'image/webp', [0.95, 0.92, 0.90, 0.86]);
   if (!bestBlob || bestBlob.type !== 'image/webp') {
     mimeType = 'image/jpeg';
-    bestBlob = await tryEncode(curW, curH, 'image/jpeg', [0.86, 0.78, 0.72]);
+    bestBlob = await tryEncode(curW, curH, 'image/jpeg', [0.95, 0.92, 0.90, 0.86]);
   }
   let bestW = curW;
   let bestH = curH;
 
-  // Adaptive step 2: moderate resolution scaling down toward minReadableEdge while keeping poster text sharp
-  if (bestBlob && bestBlob.size > targetMaxBytes) {
-    const curLong = Math.max(curW, curH);
-    const nextLong = Math.max(Math.min(curLong, minReadableEdge), Math.round(curLong * 0.78));
-    if (nextLong < curLong) {
-      const factor = nextLong / curLong;
-      curW = Math.max(1, Math.round(curW * factor));
-      curH = Math.max(1, Math.round(curH * factor));
-      const candidate = await tryEncode(curW, curH, mimeType, [0.76, 0.70, 0.65]);
-      if (candidate && candidate.size < bestBlob.size) {
+  // Pass 2: Only scale down gently if still exceeding hardMaxBytes (1 MB), prioritizing high quality (0.88-0.90)
+  if (bestBlob && bestBlob.size > Math.min(hardMaxBytes, softMaxBytes) && bestBlob.size > hardMaxBytes) {
+    const scaleSteps = [2048, 1760, 1500, minReadableEdge, 1024];
+    for (const nextEdge of scaleSteps) {
+      if (Math.max(origW, origH) <= nextEdge && bestBlob.size <= hardMaxBytes) break;
+      const factor = Math.min(1, nextEdge / Math.max(origW, origH));
+      const candW = Math.max(1, Math.round(origW * factor));
+      const candH = Math.max(1, Math.round(origH * factor));
+      const candidate = await tryEncode(candW, candH, mimeType, [0.90, 0.86, 0.82]);
+      if (candidate && (candidate.size <= hardMaxBytes || candidate.size < bestBlob.size)) {
         bestBlob = candidate;
-        bestW = curW;
-        bestH = curH;
+        bestW = candW;
+        bestH = candH;
       }
+      if (bestBlob.size <= hardMaxBytes) break;
     }
   }
 
-  // Adaptive step 3: ONLY reduce further if readability tolerance ceiling (softMaxBytes) or hardMaxBytes is exceeded
-  if (bestBlob && bestBlob.size > Math.min(softMaxBytes, hardMaxBytes)) {
-    for (let attempt = 0; attempt < 2 && bestBlob.size > hardMaxBytes; attempt += 1) {
-      const stepFactor = 0.76;
-      curW = Math.max(480, Math.round(curW * stepFactor));
-      curH = Math.max(480, Math.round(curH * stepFactor));
-      const candidate = await tryEncode(curW, curH, mimeType, [0.64, 0.56, 0.48]);
-      if (candidate && candidate.size < bestBlob.size) {
-        bestBlob = candidate;
-        bestW = curW;
-        bestH = curH;
-      }
-    }
-    if (bestBlob.size > softMaxBytes && bestBlob.size <= hardMaxBytes) {
-      // Optionally nudge slightly down once more if > softMaxBytes while preserving readable fonts
-      const stepW = Math.max(720, Math.round(curW * 0.85));
-      const stepH = Math.max(720, Math.round(curH * 0.85));
-      if (stepW < curW || stepH < curH) {
-        const candidate = await tryEncode(stepW, stepH, mimeType, [0.66, 0.60]);
-        if (candidate && candidate.size < bestBlob.size) {
-          bestBlob = candidate;
-          bestW = stepW;
-          bestH = stepH;
-        }
-      }
+  // Last resort for extreme multi-megapixel files still > 1 MB
+  if (bestBlob && bestBlob.size > hardMaxBytes) {
+    const candW = Math.max(640, Math.round(bestW * 0.8));
+    const candH = Math.max(640, Math.round(bestH * 0.8));
+    const fallback = await tryEncode(candW, candH, mimeType, [0.78, 0.72]);
+    if (fallback && fallback.size < bestBlob.size) {
+      bestBlob = fallback;
+      bestW = candW;
+      bestH = candH;
     }
   }
 
@@ -485,7 +477,7 @@ export async function optimizePosterImageClient(
   }
   if (bestBlob.size > hardMaxBytes) {
     throw new Error(
-      `Compressed image (${formatFileSizeLabel(bestBlob.size)}) still exceeds ${formatFileSizeLabel(hardMaxBytes)}. Please choose a simpler poster.`,
+      `Compressed image (${formatFileSizeLabel(bestBlob.size)}) still exceeds ${formatFileSizeLabel(hardMaxBytes)}. Please choose a smaller image.`,
     );
   }
 
@@ -522,10 +514,11 @@ export async function optimizePosterImageClient(
     type: mimeType,
     lastModified: file.lastModified,
   });
+  optimizedBlobRegistry.add(optimizedFile);
   const stats = computeCompressionReduction(file.size, optimizedFile.size);
   const qualityPreservedNote =
     optimizedFile.size > targetMaxBytes
-      ? 'Kept slightly larger to preserve small text & QR readability'
+      ? 'High-quality encoding preserved up to 1 MB for fine poster text & QR codes'
       : undefined;
 
   return {

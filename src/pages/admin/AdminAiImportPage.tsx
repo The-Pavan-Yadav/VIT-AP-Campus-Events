@@ -48,6 +48,7 @@ export function AdminAiImportPage() {
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const reviewSectionRef = useRef<HTMLElement>(null);
+  const originalImageFileRef = useRef<File | null>(null);
 
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [sourceFileKind, setSourceFileKind] = useState<'image' | 'pdf' | null>(null);
@@ -99,6 +100,7 @@ export function AdminAiImportPage() {
   }, [sourcePreviewUrl]);
 
   const clearAttachment = () => {
+    originalImageFileRef.current = null;
     setSourceFile(null);
     setSourceFileKind(null);
     setCompressionStats(null);
@@ -124,6 +126,7 @@ export function AdminAiImportPage() {
     }
 
     if (check.kind === 'pdf') {
+      originalImageFileRef.current = null;
       if (sourcePreviewUrl) URL.revokeObjectURL(sourcePreviewUrl);
       setSourceFile(file);
       setSourceFileKind('pdf');
@@ -136,6 +139,8 @@ export function AdminAiImportPage() {
 
     setOptimizingImage(true);
     try {
+      // Retain original image in browser memory without mutating it
+      originalImageFileRef.current = file;
       const optimized = await optimizePosterImageClient(file);
       if (sourcePreviewUrl) URL.revokeObjectURL(sourcePreviewUrl);
       setSourceFile(optimized.file);
@@ -150,7 +155,9 @@ export function AdminAiImportPage() {
         detectedQrUrls: optimized.detectedQrUrls,
       });
       setUploadedPosterMeta(null);
-      setSourcePreviewUrl(URL.createObjectURL(optimized.file));
+      // Display sharp original preview in browser memory when <= 6 MB; otherwise high-quality optimized preview
+      const previewSource = file.size <= 6 * 1024 * 1024 ? file : optimized.file;
+      setSourcePreviewUrl(URL.createObjectURL(previewSource));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to process selected poster image.';
       setErrorMsg(msg);
@@ -658,7 +665,7 @@ export function AdminAiImportPage() {
                     progress_activity
                   </span>
                   <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
-                    Compressing poster locally (~150 KB)...
+                    Optimizing poster quality locally...
                   </span>
                 </div>
               ) : sourceFile ? (
@@ -698,7 +705,7 @@ export function AdminAiImportPage() {
                               {compressionStats.reductionPercent}%)
                             </span>
                           ) : (
-                            <span>Already optimized · original kept</span>
+                            <span>Original quality preserved (≤ 1 MB)</span>
                           )}
                           {compressionStats.qualityPreservedNote && (
                             <span>Text clarity preserved</span>
@@ -755,7 +762,7 @@ export function AdminAiImportPage() {
                     Drop poster or PDF here, or browse
                   </span>
                   <span className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    PNG, JPG, WebP up to 20 MB (auto-compressed) · PDF max 3 MB
+                    PNG, JPG, WebP up to 20 MB (≤ 1 MB kept untouched) · PDF max 3 MB
                   </span>
                 </button>
               )}
