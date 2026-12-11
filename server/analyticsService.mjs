@@ -17,6 +17,7 @@ const PUBLIC_PATHS = new Set([
   '/calendar',
   '/clubs',
   '/saved-events',
+  '/download',
   '/event-details',
   '/submit-event',
   '/about',

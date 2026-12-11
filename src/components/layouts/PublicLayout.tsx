@@ -105,6 +105,16 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
           </div>
 
           <div className="flex items-center gap-1.5 md:gap-gutter-sm shrink-0">
+            <Link
+              to="/download"
+              className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 md:h-9 md:px-3 rounded-lg md:rounded border border-light-primary/30 dark:border-dark-primary/30 bg-light-primary-container/60 dark:bg-dark-primary-container/40 text-light-primary dark:text-dark-primary hover:bg-light-primary hover:text-light-on-primary dark:hover:bg-dark-primary dark:hover:text-dark-on-primary transition-colors duration-state-change whitespace-nowrap font-label text-[12px] md:text-label-md"
+            >
+              <span className="material-symbols-outlined text-[15px] md:text-[16px]" aria-hidden="true">
+                smartphone
+              </span>
+              <span>Get the App</span>
+            </Link>
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -156,6 +166,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               { to: '/clubs', label: 'Clubs' },
               { to: '/saved-events', label: `Saved Events (${savedEventIds.length})` },
               { to: '/submit-event', label: 'Submit an Event' },
+              { to: '/download', label: 'Get the App' },
               { to: '/about', label: 'About Us' },
               { to: '/contact-us', label: 'Contact Us' },
               { to: '/report-issue', label: 'Report an Issue' },
@@ -249,6 +260,14 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                     className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     Submit an Event
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/download"
+                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                  >
+                    Android App
                   </Link>
                 </li>
               </ul>

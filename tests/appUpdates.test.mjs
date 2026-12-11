@@ -347,3 +347,26 @@ test('verifyAndExtractApkMetadata extracts real SHA-256, size, versionCode, and 
   assert.equal(simplified.reminderIntervalHours, 24);
   assert.equal(simplified.updateType, 'Optional');
 });
+
+test('Public /download landing page integrates with /api/public/app-update, navigation, and footer cleanly', async () => {
+  const { isPublicAnalyticsPath } = await import('../src/lib/analyticsTracker.ts');
+  const { isPublicTrafficPathServer } = await import('../server/analyticsService.mjs');
+  const root = process.cwd();
+  const appSrc = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const layoutSrc = fs.readFileSync(path.join(root, 'src/components/layouts/PublicLayout.tsx'), 'utf8');
+  const apiSrc = fs.readFileSync(path.join(root, 'src/lib/superAdminApi.ts'), 'utf8');
+  const downloadSrc = fs.readFileSync(path.join(root, 'src/pages/public/DownloadAppPage.tsx'), 'utf8');
+
+  assert.equal(isPublicAnalyticsPath('/download'), true);
+  assert.equal(isPublicTrafficPathServer('/download'), true);
+  assert.ok(appSrc.includes('path="/download"'), 'Router mounts /download');
+  assert.ok(layoutSrc.includes('to="/download"'), 'Header and footer link to /download');
+  assert.ok(layoutSrc.includes('Get the App'), 'Header includes Get the App button');
+  assert.ok(layoutSrc.includes('Android App'), 'Footer includes Android App link');
+  assert.ok(apiSrc.includes('/api/public/app-update'), 'API helper connects to cached /api/public/app-update');
+  assert.ok(downloadSrc.includes('YOUR CAMPUS. ONE APP.'));
+  assert.ok(downloadSrc.includes('Campus life, at your fingertips.'));
+  assert.ok(downloadSrc.includes('Download for Android'));
+  assert.ok(downloadSrc.includes('Coming Soon'), 'Download page renders Coming Soon when no release is published');
+  assert.ok(!downloadSrc.includes('example.com'), 'No dummy download links permitted in DownloadAppPage');
+});

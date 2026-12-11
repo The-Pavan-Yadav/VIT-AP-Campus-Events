@@ -28,6 +28,7 @@ function lazyNamed<T extends ComponentType<any>>(
 }
 
 const SubmitEventPage = lazyNamed(() => import('./pages/public/SubmitEventPage'), 'SubmitEventPage');
+const DownloadAppPage = lazyNamed(() => import('./pages/public/DownloadAppPage'), 'DownloadAppPage');
 const AboutUsPage = lazyNamed(() => import('./pages/legal/AboutUsPage'), 'AboutUsPage');
 const ContactUsPage = lazyNamed(() => import('./pages/legal/ContactUsPage'), 'ContactUsPage');
 const CookiePolicyPage = lazyNamed(() => import('./pages/legal/CookiePolicyPage'), 'CookiePolicyPage');
@@ -132,6 +133,7 @@ export function App() {
             <Route path="/saved" element={<Navigate to="/saved-events" replace />} />
             <Route path="/saved-events" element={<SavedEventsPage />} />
             <Route path="/submit-event" element={<SubmitEventPage />} />
+            <Route path="/download" element={<DownloadAppPage />} />
 
             {/* Student Auth & Profile */}
             <Route path="/student/login" element={<StudentLoginPage />} />

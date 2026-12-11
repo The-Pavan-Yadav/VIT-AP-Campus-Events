@@ -20,6 +20,7 @@ export function isPublicAnalyticsPath(pathname: string): boolean {
     clean === '/calendar' ||
     clean === '/clubs' ||
     clean === '/saved-events' ||
+    clean === '/download' ||
     clean === '/event-details' ||
     clean === '/submit-event' ||
     clean === '/about' ||

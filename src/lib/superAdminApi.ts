@@ -12,6 +12,7 @@ import {
   NotificationOverviewStats,
   NotificationSettings,
   PlatformSettings,
+  PublicAppUpdateResponse,
   ScheduledNotificationItem,
   StudentProfileData,
 } from '../types';
@@ -290,6 +291,8 @@ export interface PublicBootstrapResponse {
 
 let cachedBootstrapEtag: string | null = null;
 let cachedBootstrapPayload: PublicBootstrapResponse | null = null;
+let cachedAppUpdateEtag: string | null = null;
+let cachedAppUpdatePayload: PublicAppUpdateResponse | null = null;
 let inFlightCacheInvalidation: Promise<void> | null = null;
 let lastCacheInvalidationMs = 0;
 
@@ -315,6 +318,31 @@ export const publicMetricsApi = {
     if (nextEtag) {
       cachedBootstrapEtag = nextEtag;
       cachedBootstrapPayload = nextPayload;
+    }
+    return nextPayload;
+  },
+
+  fetchPublicAppUpdate: async (forceRefresh = false): Promise<PublicAppUpdateResponse> => {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (cachedAppUpdateEtag && cachedAppUpdatePayload) {
+      headers['If-None-Match'] = cachedAppUpdateEtag;
+    }
+    const res = await fetch(`${API_BASE}/api/public/app-update`, {
+      method: 'GET',
+      headers,
+      cache: forceRefresh ? 'no-cache' : 'default',
+    });
+    if (res.status === 304 && cachedAppUpdatePayload) {
+      return cachedAppUpdatePayload;
+    }
+    if (!res.ok) {
+      throw new Error(`App release check failed (HTTP ${res.status})`);
+    }
+    const nextPayload = (await res.json()) as PublicAppUpdateResponse;
+    const nextEtag = res.headers.get('ETag');
+    if (nextEtag) {
+      cachedAppUpdateEtag = nextEtag;
+      cachedAppUpdatePayload = nextPayload;
     }
     return nextPayload;
   },
