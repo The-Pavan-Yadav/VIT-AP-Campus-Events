@@ -56,7 +56,7 @@ async function callBackendEndpoint<TResponse>(
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   idToken: string,
   body?: unknown,
-  options?: { keepalive?: boolean; timeoutMs?: number },
+  options?: { keepalive?: boolean; timeoutMs?: number; timeoutMessage?: string },
 ): Promise<TResponse> {
   if (!idToken) {
     throw new Error('Missing verified Firebase ID token.');
@@ -83,7 +83,8 @@ async function callBackendEndpoint<TResponse>(
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new Error(
-        'Request timed out after 30 seconds. Please retry or use a smaller poster image.',
+        options?.timeoutMessage ??
+          'Request timed out. Please retry.',
       );
     }
     throw err;
@@ -711,6 +712,11 @@ export const adminAiApi = {
       'POST',
       idToken,
       payload,
-      { timeoutMs: 30_000 },
+      {
+        timeoutMs: 26_000,
+        timeoutMessage: payload.attachmentBase64
+          ? 'Extraction request timed out after 26s while processing your poster/PDF. Please retry or upload a smaller image.'
+          : 'Extraction request timed out after 26s while reading your announcement text. Please retry.',
+      },
     ),
 };

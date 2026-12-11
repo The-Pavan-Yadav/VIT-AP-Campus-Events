@@ -7,13 +7,18 @@ import { usePortalShell } from '../../context/PortalShellContext';
 import {
   AiExtractedEventFormPrefill,
   blobToBase64,
+  buildEventPayloadFromAiDraft,
   buildPreviewCampusEventFromDraft,
   findPotentialDuplicateEvents,
   MAX_AI_IMPORT_TEXT_CHARS_UI,
   validateAiImportSourceFile,
 } from '../../lib/aiEventImport';
 import { auth } from '../../lib/firebase';
-import { compressImageForUpload } from '../../lib/imageUpload';
+import {
+  compressImageForUpload,
+  uploadImageWithProgress,
+  validateImageFileClient,
+} from '../../lib/imageUpload';
 import { adminAiApi } from '../../lib/superAdminApi';
 import { EventCategory, OdStatus } from '../../types';
 
@@ -32,7 +37,7 @@ const CATEGORY_OPTIONS: EventCategory[] = [
 ];
 
 export function AdminAiImportPage() {
-  const { events, pastEvents, showToast } = useAppState();
+  const { events, pastEvents, addEvent, updateEvent, showToast } = useAppState();
   const { routeBase } = usePortalShell();
   const navigate = useNavigate();
 
@@ -50,6 +55,14 @@ export function AdminAiImportPage() {
   const [wasDeduped, setWasDeduped] = useState(false);
   const [extractionDurationMs, setExtractionDurationMs] = useState<number | null>(null);
 
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [savedDraftId, setSavedDraftId] = useState<string | null>(null);
+  const [uploadedPosterMeta, setUploadedPosterMeta] = useState<{
+    url: string;
+    publicId: string;
+    fileSignature: string;
+  } | null>(null);
+
   useEffect(() => {
     return () => {
       if (sourcePreviewUrl) URL.revokeObjectURL(sourcePreviewUrl);
@@ -59,6 +72,7 @@ export function AdminAiImportPage() {
   const clearAttachment = () => {
     setSourceFile(null);
     setSourceFileKind(null);
+    setUploadedPosterMeta(null);
     if (sourcePreviewUrl) {
       URL.revokeObjectURL(sourcePreviewUrl);
       setSourcePreviewUrl('');
@@ -67,7 +81,7 @@ export function AdminAiImportPage() {
   };
 
   const handleSelectedAttachment = async (file: File | undefined) => {
-    if (!file || extracting) return;
+    if (!file || extracting || savingDraft) return;
     setErrorMsg(null);
     const check = await validateAiImportSourceFile(file);
     if (!check.ok || !check.kind) {
@@ -80,6 +94,7 @@ export function AdminAiImportPage() {
     if (sourcePreviewUrl) URL.revokeObjectURL(sourcePreviewUrl);
     setSourceFile(file);
     setSourceFileKind(check.kind);
+    setUploadedPosterMeta(null);
     setSourcePreviewUrl(check.kind === 'image' ? URL.createObjectURL(file) : '');
   };
 
@@ -150,6 +165,8 @@ export function AdminAiImportPage() {
       setDraft(res.formPrefill);
       setWasDeduped(Boolean(res.deduped));
       setExtractionDurationMs(res.timingsMs?.totalMs ?? null);
+      setSavedDraftId(null);
+      setUploadedPosterMeta(null);
       showToast(
         res.deduped
           ? 'Loaded verified extraction from recent cache'
@@ -168,12 +185,13 @@ export function AdminAiImportPage() {
 
   const duplicateMatches = useMemo(() => {
     if (!draft) return [];
+    const candidates = [...events, ...pastEvents].filter((ev) => ev.id !== savedDraftId);
     return findPotentialDuplicateEvents(
       draft.title,
       draft.startDateTime,
-      [...events, ...pastEvents],
+      candidates,
     );
-  }, [draft, events, pastEvents]);
+  }, [draft, events, pastEvents, savedDraftId]);
 
   const updateDraftField = <K extends keyof AiExtractedEventFormPrefill>(
     key: K,
@@ -229,8 +247,109 @@ export function AdminAiImportPage() {
     );
   }, [draft, sourceFileKind, sourcePreviewUrl]);
 
-  const handleOpenCreateForm = () => {
-    if (!draft) return;
+  const ensureDraftPosterUploaded = async (): Promise<{
+    url: string;
+    publicId: string;
+  }> => {
+    if (!sourceFile || sourceFileKind !== 'image') {
+      return { url: '', publicId: '' };
+    }
+    const fileSig = `${sourceFile.name}:${sourceFile.size}:${sourceFile.lastModified}`;
+    if (uploadedPosterMeta?.fileSignature === fileSig) {
+      return { url: uploadedPosterMeta.url, publicId: uploadedPosterMeta.publicId };
+    }
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error('Administrator sign-in is required to upload posters.');
+    }
+    const idToken = await user.getIdToken();
+    const check = await validateImageFileClient(sourceFile);
+    let uploadBlob: Blob = sourceFile;
+    let uploadMime: string = check.detectedMime ?? sourceFile.type ?? 'image/jpeg';
+    let uploadName = sourceFile.name;
+
+    if (!check.ok || sourceFile.size > 200 * 1024) {
+      const compressed = await compressImageForUpload(sourceFile);
+      uploadBlob = compressed.blob;
+      uploadMime = compressed.mimeType;
+      uploadName = compressed.fileName;
+    }
+    const uploaded = await uploadImageWithProgress({
+      idToken,
+      purpose: 'event_poster',
+      blob: uploadBlob,
+      mimeType: uploadMime,
+      fileName: uploadName,
+    });
+    setUploadedPosterMeta({
+      url: uploaded.url,
+      publicId: uploaded.publicId,
+      fileSignature: fileSig,
+    });
+    return { url: uploaded.url, publicId: uploaded.publicId };
+  };
+
+  const handleSaveAsDraft = async () => {
+    if (!draft || savingDraft || extracting) return;
+    if (!auth.currentUser) {
+      showToast('Administrator sign-in is required to save event drafts.', 'error');
+      return;
+    }
+
+    setSavingDraft(true);
+    try {
+      const { url: posterUrl, publicId: posterPublicId } = await ensureDraftPosterUploaded();
+      const payload = buildEventPayloadFromAiDraft(draft, {
+        posterUrl,
+        posterPublicId,
+        publishState: 'Draft',
+      });
+
+      const existingSaved =
+        savedDraftId ? [...events, ...pastEvents].find((ev) => ev.id === savedDraftId) : undefined;
+
+      if (existingSaved) {
+        await updateEvent(existingSaved.id, payload);
+        showToast('Draft updated cleanly without duplicates', 'success');
+      } else {
+        const created = await addEvent(payload);
+        setSavedDraftId(created.id);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to save draft to Firestore.', 'error');
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handleReviewAndPublish = async () => {
+    if (!draft || savingDraft || extracting) return;
+    if (savedDraftId) {
+      const existingSaved = [...events, ...pastEvents].find((ev) => ev.id === savedDraftId);
+      if (existingSaved) {
+        setSavingDraft(true);
+        try {
+          const { url: posterUrl, publicId: posterPublicId } = await ensureDraftPosterUploaded();
+          const payload = buildEventPayloadFromAiDraft(draft, {
+            posterUrl: posterUrl || existingSaved.posterUrl,
+            posterPublicId: posterPublicId || existingSaved.posterPublicId,
+            publishState: 'Draft',
+          });
+          await updateEvent(existingSaved.id, payload);
+        } catch (err) {
+          showToast(
+            err instanceof Error ? err.message : 'Unable to sync latest edits before opening editor.',
+            'error',
+          );
+          setSavingDraft(false);
+          return;
+        }
+        setSavingDraft(false);
+        navigate(`${routeBase}/events/${existingSaved.id}/edit`);
+        return;
+      }
+    }
+
     navigate(`${routeBase}/events/new`, {
       state: {
         aiPrefill: draft,
@@ -490,10 +609,11 @@ export function AdminAiImportPage() {
               </div>
               <button
                 type="button"
-                onClick={handleOpenCreateForm}
-                className="shrink-0 inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-95 transition-opacity"
+                disabled={savingDraft || extracting}
+                onClick={() => void handleReviewAndPublish()}
+                className="shrink-0 inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-95 disabled:opacity-50 transition-opacity"
               >
-                <span>Open in Create Event</span>
+                <span>Review &amp; Publish</span>
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   arrow_forward
                 </span>
@@ -1010,13 +1130,62 @@ export function AdminAiImportPage() {
               </div>
             )}
 
-            <div className="flex justify-end pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+            {savedDraftId && (
+              <div className="px-3.5 py-2.5 rounded-md border border-light-primary/30 dark:border-dark-primary/30 bg-light-primary-container/40 dark:bg-dark-primary-container/25 flex flex-wrap items-center justify-between gap-2 text-body-sm">
+                <div className="flex items-center gap-2 text-light-on-surface dark:text-dark-on-surface">
+                  <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary" aria-hidden="true">
+                    check_circle
+                  </span>
+                  <span>
+                    Saved in Admin Drafts (hidden from students &amp; public feeds; notifications disabled until published).
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Link
+                    to={routeBase === '/super-admin' ? '/super-admin/events' : '/admin/drafts'}
+                    className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+                  >
+                    View Drafts
+                  </Link>
+                  <Link
+                    to={`${routeBase}/events/${savedDraftId}/edit`}
+                    className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline"
+                  >
+                    Reopen Draft →
+                  </Link>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
               <button
                 type="button"
-                onClick={handleOpenCreateForm}
-                className="inline-flex items-center justify-center gap-1.5 h-10 px-6 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-95 transition-opacity"
+                disabled={savingDraft || extracting}
+                onClick={() => void handleSaveAsDraft()}
+                className="inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-label text-label-md hover:bg-light-surface-container dark:hover:bg-dark-surface-container disabled:opacity-50 transition-colors"
               >
-                <span>Review &amp; Complete in Create Event</span>
+                <span
+                  className={`material-symbols-outlined text-[18px] ${savingDraft ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                >
+                  {savingDraft ? 'progress_activity' : 'drafts'}
+                </span>
+                <span>
+                  {savingDraft
+                    ? 'Saving Draft...'
+                    : savedDraftId
+                      ? 'Update Saved Draft'
+                      : 'Save as Draft'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={savingDraft || extracting}
+                onClick={() => void handleReviewAndPublish()}
+                className="inline-flex items-center justify-center gap-1.5 h-10 px-6 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-95 disabled:opacity-50 transition-opacity"
+              >
+                <span>Review &amp; Publish</span>
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   arrow_forward
                 </span>

@@ -2618,7 +2618,9 @@ export async function handleApiRequest(req, res, deps = {}) {
 
     // AI Event Import Extraction (Authorized Active Admin / Super Admin only; GEMINI_API_KEY stays strictly server-side)
     if (req.method === 'POST' && url.pathname === '/api/admin/ai/extract-event') {
+      const authStart = performance.now();
       const ctx = await requireActiveAdminContext();
+      const firebaseAuthMs = Math.round(performance.now() - authStart);
 
       const uidGate = aiExtractLimiter.consume(`ai:${ctx.decodedToken.uid}`, 20);
       const ipGate = aiExtractLimiter.consume(`ai_ip:${clientIp}`, 40);
@@ -2637,7 +2639,9 @@ export async function handleApiRequest(req, res, deps = {}) {
         return;
       }
 
+      const bodyStart = performance.now();
       const body = await readJsonBody(req, 4_250_000);
+      const bodyReadMs = Math.round(performance.now() - bodyStart);
       const result = await extractEventWithGemini(
         {
           text: typeof body?.text === 'string' ? body.text : '',
@@ -2648,6 +2652,7 @@ export async function handleApiRequest(req, res, deps = {}) {
         {
           geminiClient: deps?.geminiClient,
           env: deps?.env ?? process.env,
+          requestTimings: { firebaseAuthMs, bodyReadMs },
         },
       );
 

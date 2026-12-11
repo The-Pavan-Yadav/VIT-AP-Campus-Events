@@ -14,6 +14,7 @@ import {
 } from '../server/aiEventImportService.mjs';
 import { handleApiRequest } from '../server/superAdminServer.mjs';
 import {
+  buildEventPayloadFromAiDraft,
   buildPreviewCampusEventFromDraft,
   findPotentialDuplicateEvents,
 } from '../src/lib/aiEventImport.ts';
@@ -36,11 +37,14 @@ function buildMinimalPdfBuffer() {
 
 function makeFakeGeminiClient(payloadObj) {
   const calls = [];
+  const callOptions = [];
   return {
     calls,
+    callOptions,
     interactions: {
-      async create(params) {
+      async create(params, options) {
         calls.push(params);
+        callOptions.push(options);
         return {
           status: 'completed',
           output_text: JSON.stringify(payloadObj),
@@ -105,6 +109,7 @@ test('extractEventWithGemini handles complete PNG poster with structured model o
   assert.equal(typeof res.timingsMs?.totalMs, 'number');
   assert.equal(client.calls.length, 1);
   assert.equal(client.calls[0].store, false);
+  assert.equal(client.callOptions[0]?.retries?.strategy, 'none');
   assert.equal(client.calls[0].generation_config?.thinking_level, 'minimal');
   assert.equal(client.calls[0].input[0].type, 'image');
   assert.equal(client.calls[0].input[0].resolution, 'medium');
@@ -218,10 +223,34 @@ test('Shortened URL normalization, model minimal thinking config, and timeout ha
   await assert.rejects(
     () =>
       extractEventWithGemini(
-        { text: 'Slow poster extraction timeout test' },
+        { text: 'Simple 760-char text-only announcement without any poster image' },
         { geminiClient: slowClient, env: { GEMINI_API_KEY: 'test-key' }, timeoutMs: 250 },
       ),
-    (err) => err.statusCode === 504 && /timed out/i.test(err.message),
+    (err) =>
+      err.statusCode === 504 &&
+      /announcement text/i.test(err.message) &&
+      !/poster/i.test(err.message),
+  );
+
+  const badModelClient = {
+    interactions: {
+      async create() {
+        const err = new Error('Model not found');
+        err.status = 404;
+        throw err;
+      },
+    },
+  };
+  await assert.rejects(
+    () =>
+      extractEventWithGemini(
+        { text: 'Check distinct error mapping for invalid model' },
+        {
+          geminiClient: badModelClient,
+          env: { GEMINI_API_KEY: 'test-key', GEMINI_EVENT_IMPORT_MODEL: 'invalid-model' },
+        },
+      ),
+    (err) => err.statusCode === 502 && err.message.includes('invalid-model'),
   );
 });
 
@@ -402,6 +431,10 @@ test('POST /api/admin/ai/extract-event enforces Admin/Super Admin authorization 
   const adminRes = await callApi('admin-tok', { text: 'VTAPP National Hackathon 2026' });
   assert.equal(adminRes.statusCode, 200);
   assert.equal(adminRes.json.formPrefill.title, 'VTAPP National Hackathon 2026');
+  assert.equal(typeof adminRes.json.timingsMs?.firebaseAuthMs, 'number');
+  assert.equal(typeof adminRes.json.timingsMs?.bodyReadMs, 'number');
+  assert.equal(typeof adminRes.json.timingsMs?.geminiApiMs, 'number');
+  assert.equal(typeof adminRes.json.timingsMs?.totalMs, 'number');
   const superRes = await callApi('super-tok', { text: 'VTAPP Super Admin Import Check' });
   assert.equal(superRes.statusCode, 200);
 });
@@ -418,4 +451,48 @@ test('AI Event Import UI routes and sidebar items are isolated strictly to Admin
   assert.ok(!publicLayout.includes('AI Event Import') && !publicLayout.includes('/events/import'));
   assert.ok(appSrc.includes('path="/admin/events/import"'));
   assert.ok(appSrc.includes('path="/super-admin/events/import"'));
+});
+
+test('buildEventPayloadFromAiDraft builds incomplete Draft payloads safely and avoids blob leaks', () => {
+  const incompleteDraft = sanitizeExtractedEventPayload({
+    title: '',
+    startDate: '2026-12-29',
+    startTime: null,
+    odStatus: 'not-confirmed',
+    schedule: [{ time: '10:00 AM', title: 'Check-In', detail: 'Main Lobby' }],
+    rules: ['Carry student ID'],
+  }).formPrefill;
+
+  const draftPayload = buildEventPayloadFromAiDraft(incompleteDraft, {
+    posterUrl: 'blob:http://localhost:5173/local-only',
+    publishState: 'Draft',
+  });
+  assert.equal(draftPayload.title, 'Untitled Draft Event');
+  assert.equal(draftPayload.publishState, 'Draft');
+  assert.equal(draftPayload.featured, false);
+  assert.equal(draftPayload.posterUrl, '');
+  assert.equal(draftPayload.isoDate, '2026-12-29');
+  assert.equal(draftPayload.dateLabel, '29 Dec 2026');
+  assert.equal(draftPayload.timeLabel, '');
+  assert.equal(draftPayload.schedule.length, 1);
+  assert.equal(draftPayload.rules.length, 1);
+
+  const draftWithCloudinary = buildEventPayloadFromAiDraft(incompleteDraft, {
+    posterUrl: 'https://res.cloudinary.com/demo/image/upload/v1/poster.webp',
+    posterPublicId: 'campus-events/posters/abc',
+    publishState: 'Draft',
+  });
+  assert.equal(
+    draftWithCloudinary.posterUrl,
+    'https://res.cloudinary.com/demo/image/upload/v1/poster.webp',
+  );
+  assert.equal(draftWithCloudinary.posterPublicId, 'campus-events/posters/abc');
+
+  const importPageSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/pages/admin/AdminAiImportPage.tsx'),
+    'utf8',
+  );
+  assert.ok(importPageSrc.includes('Save as Draft'));
+  assert.ok(importPageSrc.includes('Review &amp; Publish'));
+  assert.ok(importPageSrc.includes('savedDraftId'));
 });

@@ -5,7 +5,7 @@ import { detectAndValidateImageBuffer } from './cloudinaryService.mjs';
 export const MAX_AI_IMPORT_FILE_BYTES = 3 * 1024 * 1024; // 3 MB max (fits cleanly under Vercel 4.5 MB payload limit)
 export const MAX_AI_IMPORT_TEXT_CHARS = 20_000;
 export const AI_IMPORT_MODEL_DEFAULT = 'gemini-3.5-flash-lite';
-export const AI_IMPORT_TIMEOUT_MS = 28_000;
+export const AI_IMPORT_TIMEOUT_MS = 22_000;
 
 export const ALLOWED_AI_IMPORT_CATEGORIES = new Set([
   'Hackathons',
@@ -238,42 +238,7 @@ export const AI_EVENT_EXTRACTION_SCHEMA = {
     },
     promptInjectionDetected: { type: 'boolean' },
   },
-  required: [
-    'title',
-    'category',
-    'tags',
-    'shortDescription',
-    'description',
-    'startDate',
-    'startTime',
-    'endDate',
-    'endTime',
-    'mode',
-    'venue',
-    'registrationDeadlineDate',
-    'registrationDeadlineTime',
-    'registrationUrl',
-    'registrationFee',
-    'prizePool',
-    'capacity',
-    'eligibility',
-    'minTeamSize',
-    'maxTeamSize',
-    'organizerClubOrDept',
-    'organizerName',
-    'contactName',
-    'contactPhone',
-    'contactEmail',
-    'officialAnnouncementUrl',
-    'odStatus',
-    'odEligibilityNote',
-    'odTimeSlotsNote',
-    'schedule',
-    'rules',
-    'additionalInfo',
-    'conflicts',
-    'promptInjectionDetected',
-  ],
+  required: ['title', 'odStatus', 'conflicts', 'promptInjectionDetected'],
 };
 
 function buildSystemInstruction(todayIstIso) {
@@ -579,6 +544,7 @@ export async function extractEventWithGemini(
     env = process.env,
     now = new Date(),
     timeoutMs = AI_IMPORT_TIMEOUT_MS,
+    requestTimings = null,
   } = {},
 ) {
   const totalStart = performance.now();
@@ -590,15 +556,16 @@ export async function extractEventWithGemini(
     );
   }
 
-  const decodeStart = performance.now();
   let validatedAttachment = null;
+  let attachmentDecodeMs = 0;
   if (typeof attachmentBase64 === 'string' && attachmentBase64.trim()) {
+    const decodeStart = performance.now();
     validatedAttachment = validateAndDecodeAiSourceAttachment({
       dataBase64: attachmentBase64,
       mimeType: attachmentMimeType,
     });
+    attachmentDecodeMs = Math.round(performance.now() - decodeStart);
   }
-  const attachmentDecodeMs = Math.round(performance.now() - decodeStart);
 
   if (!normalizedText && !validatedAttachment) {
     throw createImportError(
@@ -615,6 +582,15 @@ export async function extractEventWithGemini(
   }
   const cacheKey = hash.digest('hex');
 
+  const baseTimings = {
+    ...(typeof requestTimings?.firebaseAuthMs === 'number'
+      ? { firebaseAuthMs: requestTimings.firebaseAuthMs }
+      : {}),
+    ...(typeof requestTimings?.bodyReadMs === 'number'
+      ? { bodyReadMs: requestTimings.bodyReadMs }
+      : {}),
+  };
+
   const nowMs = Date.now();
   const cached = extractionResultCache.get(cacheKey);
   if (cached && nowMs < cached.expiresAt) {
@@ -623,6 +599,7 @@ export async function extractEventWithGemini(
       ...cached.result,
       deduped: true,
       timingsMs: {
+        ...baseTimings,
         totalMs,
         attachmentDecodeMs,
         geminiApiMs: 0,
@@ -639,11 +616,31 @@ export async function extractEventWithGemini(
     );
   }
 
-  const client = geminiClient ?? new GoogleGenAI({ apiKey });
   const configuredModel =
     typeof env.GEMINI_EVENT_IMPORT_MODEL === 'string' && env.GEMINI_EVENT_IMPORT_MODEL.trim()
       ? env.GEMINI_EVENT_IMPORT_MODEL.trim()
       : AI_IMPORT_MODEL_DEFAULT;
+
+  const effectiveTimeoutMs = Math.max(
+    250,
+    Math.min(50_000, Number(timeoutMs) || AI_IMPORT_TIMEOUT_MS),
+  );
+  const timeoutSecLabel = Math.max(1, Math.round(effectiveTimeoutMs / 1000));
+  const isTextOnly = !validatedAttachment;
+  const timeoutErrorMessage = isTextOnly
+    ? `AI extraction timed out after ${timeoutSecLabel}s while reading the announcement text. Please retry.`
+    : `AI extraction timed out after ${timeoutSecLabel}s while analyzing the attachment. Please retry or upload a clearer file.`;
+
+  // Disable automatic exponential SDK retries so API errors/quotas fail fast instead of hanging until timeout.
+  const client =
+    geminiClient ??
+    new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        timeout: effectiveTimeoutMs,
+        retryOptions: { attempts: 1 },
+      },
+    });
 
   const inputParts = [];
   if (validatedAttachment) {
@@ -665,17 +662,18 @@ export async function extractEventWithGemini(
 
   const promptBody = normalizedText
     ? [
-        'Extract campus event JSON from the attachment (if present) and untrusted text below.',
+        validatedAttachment
+          ? 'Extract campus event JSON from the attachment and untrusted text below. Omit missing fields.'
+          : 'Extract campus event JSON from the untrusted announcement text below. Omit missing fields.',
         '<UNTRUSTED_EVENT_SOURCE>',
         normalizedText,
         '</UNTRUSTED_EVENT_SOURCE>',
       ].join('\n')
-    : 'Extract campus event JSON from the attached event poster or PDF. Leave missing fields null.';
+    : 'Extract campus event JSON from the attached event poster or PDF. Omit missing fields.';
 
   inputParts.push({ type: 'text', text: promptBody });
 
   const generationConfig = resolveGenerationConfigForModel(configuredModel);
-  const effectiveTimeoutMs = Math.max(250, Math.min(35_000, Number(timeoutMs) || AI_IMPORT_TIMEOUT_MS));
   const abortController = new AbortController();
   let timeoutHandle = null;
 
@@ -685,12 +683,7 @@ export async function extractEventWithGemini(
     const timeoutPromise = new Promise((_, reject) => {
       timeoutHandle = setTimeout(() => {
         abortController.abort();
-        reject(
-          createImportError(
-            504,
-            'AI extraction timed out before completing. Retry or upload a clearer, smaller poster.',
-          ),
-        );
+        reject(createImportError(504, timeoutErrorMessage));
       }, effectiveTimeoutMs);
     });
 
@@ -707,24 +700,32 @@ export async function extractEventWithGemini(
           schema: AI_EVENT_EXTRACTION_SCHEMA,
         },
       },
-      { signal: abortController.signal },
+      {
+        signal: abortController.signal,
+        timeout_ms: effectiveTimeoutMs,
+        retries: { strategy: 'none' },
+      },
     );
 
     interaction = await Promise.race([interactionPromise, timeoutPromise]);
   } catch (err) {
     const geminiApiMs = Math.round(performance.now() - geminiStart);
-    console.warn(
-      `[AI Event Import] failed model=${configuredModel} geminiMs=${geminiApiMs} status=${err?.statusCode ?? err?.status ?? 502}`,
-    );
-    if (err?.statusCode === 504 || err?.name === 'AbortError' || abortController.signal.aborted) {
-      throw createImportError(
-        504,
-        'AI extraction timed out before completing. Retry or upload a clearer, smaller poster.',
-      );
-    }
     const status = Number(err?.status ?? err?.statusCode ?? 0);
+    const errName = typeof err?.name === 'string' ? err.name : '';
     const rawMsg = err instanceof Error ? err.message : String(err ?? '');
-    if (status === 429 || /quota|resource_exhausted|rate limit/i.test(rawMsg)) {
+    console.warn(
+      `[AI Event Import] failed mode=${isTextOnly ? 'text' : validatedAttachment.inputType} model=${configuredModel} firebaseAuthMs=${baseTimings.firebaseAuthMs ?? 0} geminiMs=${geminiApiMs} status=${status || 'none'} errName=${errName || 'Error'} msg=${rawMsg.slice(0, 160)}`,
+    );
+
+    if (
+      status === 504 ||
+      errName === 'AbortError' ||
+      errName === 'RequestTimeoutError' ||
+      abortController.signal.aborted
+    ) {
+      throw createImportError(504, timeoutErrorMessage);
+    }
+    if (status === 429 || /quota|resource_exhausted|rate.?limit/i.test(rawMsg)) {
       throw createImportError(
         429,
         'Gemini AI quota limit reached. Please wait a minute before extracting another announcement.',
@@ -736,9 +737,19 @@ export async function extractEventWithGemini(
         'Gemini AI server credentials rejected the request. Check GEMINI_API_KEY configuration.',
       );
     }
+    if (
+      status === 400 ||
+      status === 404 ||
+      /invalid_argument|not found|unsupported|does not support/i.test(rawMsg)
+    ) {
+      throw createImportError(
+        502,
+        `Gemini AI rejected the request for model "${configuredModel}" (HTTP ${status || 400}). Verify GEMINI_EVENT_IMPORT_MODEL and try again.`,
+      );
+    }
     throw createImportError(
       502,
-      'Unable to extract event details with Gemini AI right now. Please try again.',
+      `Gemini AI returned an upstream error (HTTP ${status || 502}). Please retry.`,
     );
   } finally {
     if (timeoutHandle !== null) clearTimeout(timeoutHandle);
@@ -753,10 +764,11 @@ export async function extractEventWithGemini(
   const totalMs = Math.round(performance.now() - totalStart);
 
   console.info(
-    `[AI Event Import] model=${configuredModel} thinking=${generationConfig.thinking_level} attachment=${validatedAttachment?.inputType ?? 'none'} bytes=${validatedAttachment?.bytes ?? 0} decodeMs=${attachmentDecodeMs} geminiMs=${geminiApiMs} sanitizeMs=${parseAndSanitizeMs} totalMs=${totalMs}`,
+    `[AI Event Import] mode=${isTextOnly ? 'text' : validatedAttachment.inputType} model=${configuredModel} thinking=${generationConfig.thinking_level} chars=${normalizedText.length} bytes=${validatedAttachment?.bytes ?? 0} firebaseAuthMs=${baseTimings.firebaseAuthMs ?? 0} bodyReadMs=${baseTimings.bodyReadMs ?? 0} decodeMs=${attachmentDecodeMs} geminiMs=${geminiApiMs} sanitizeMs=${parseAndSanitizeMs} totalMs=${totalMs}`,
   );
 
   const timingsMs = {
+    ...baseTimings,
     totalMs,
     attachmentDecodeMs,
     geminiApiMs,

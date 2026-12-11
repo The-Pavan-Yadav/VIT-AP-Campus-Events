@@ -4,7 +4,7 @@ import {
   formatIstDisplayDate,
 } from './eventLifecycle.ts';
 import { sniffBrowserImageMagicBytes } from './imageUpload.ts';
-import type { CampusEvent, EventCategory, OdStatus } from '../types/index.ts';
+import type { CampusEvent, EventCategory, OdStatus, PublishState } from '../types/index.ts';
 
 export const MAX_AI_IMPORT_FILE_BYTES = 3 * 1024 * 1024; // 3 MB
 export const MAX_AI_IMPORT_TEXT_CHARS_UI = 20_000;
@@ -53,6 +53,8 @@ export interface AiExtractEventResponse {
   deduped: boolean;
   timingsMs?: {
     totalMs: number;
+    firebaseAuthMs?: number;
+    bodyReadMs?: number;
     attachmentDecodeMs: number;
     geminiApiMs: number;
     parseAndSanitizeMs: number;
@@ -198,23 +200,35 @@ export function findPotentialDuplicateEvents(
   return matches.slice(0, 4);
 }
 
+function clampOptionalInt(raw: string, min: number, max: number): number | undefined {
+  if (!raw.trim()) return undefined;
+  const n = Number(raw.trim());
+  if (!Number.isFinite(n)) return undefined;
+  return Math.max(min, Math.min(max, Math.trunc(n)));
+}
+
 /**
- * Maps editable AI Import draft fields + local poster preview URL into a CampusEvent
- * for zero-network student card previewing (never uploads to Cloudinary or hits Firestore).
+ * Maps editable AI Import draft fields into the canonical Firestore event payload
+ * reused for both zero-network previews and direct Admin Draft persistence.
  */
-export function buildPreviewCampusEventFromDraft(
+export function buildEventPayloadFromAiDraft(
   draft: AiExtractedEventFormPrefill,
-  posterPreviewUrl = '',
-): CampusEvent {
+  options?: {
+    posterUrl?: string;
+    posterPublicId?: string;
+    publishState?: PublishState;
+    allowPreviewBlobPoster?: boolean;
+  },
+): Omit<CampusEvent, 'id' | 'views' | 'clicks'> {
   const startSource = draft.startDateTime || draft.startDate || '';
   const endSource = draft.endDateTime || draft.endDate || '';
   const deadlineSource = draft.registrationDeadlineIso || draft.registrationDeadlineDate || '';
 
   const startFmt = formatIstDisplayDate(startSource);
   const deadlineFormatted = formatIstDateTimeDisplay(deadlineSource);
-  const prizePool = draft.prizePool.trim();
-  const registrationFee = draft.registrationFee.trim();
-  const prizeOrFee = [prizePool, registrationFee].filter(Boolean).join(' · ');
+  const prizePool = draft.prizePool.trim().slice(0, 100);
+  const registrationFee = draft.registrationFee.trim().slice(0, 100);
+  const prizeOrFee = [prizePool, registrationFee].filter(Boolean).join(' · ').slice(0, 120);
 
   const lifecycleStatus = calculateEventLifecycleStatus({
     startDateTime: draft.startDateTime || undefined,
@@ -223,7 +237,7 @@ export function buildPreviewCampusEventFromDraft(
     registrationDeadlineIso: draft.registrationDeadlineIso || undefined,
   });
 
-  const organizerLabel = draft.organizer.trim();
+  const organizerLabel = draft.organizer.trim().slice(0, 150);
   const organizerInitials = organizerLabel
     ? organizerLabel
         .split(/\s+/)
@@ -234,46 +248,74 @@ export function buildPreviewCampusEventFromDraft(
         .toUpperCase()
     : '';
 
+  const rawPoster = options?.posterUrl ?? '';
+  const safePosterUrl =
+    rawPoster && (rawPoster.startsWith('http') || options?.allowPreviewBlobPoster)
+      ? rawPoster
+      : '';
+  const publishState: PublishState = options?.publishState ?? 'Draft';
+
   return {
-    id: 'ai-import-preview',
-    title: draft.title.trim() || 'Untitled Campus Event',
+    title: draft.title.trim().slice(0, 200) || 'Untitled Draft Event',
     organizer: organizerLabel,
     organizerInitials,
     category: draft.category,
     tags: draft.tagsInput
       .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean),
-    shortDescription: draft.shortDescription.trim() || undefined,
+      .map((t) => t.trim().slice(0, 100))
+      .filter(Boolean)
+      .slice(0, 20),
+    shortDescription: draft.shortDescription.trim().slice(0, 500) || undefined,
     dateLabel: startFmt.dateLabel,
     isoDate: startFmt.isoDate,
     timeLabel: startFmt.timeLabel,
     startDateTime: draft.startDateTime || undefined,
     endDateTime: draft.endDateTime || undefined,
     mode: draft.mode || undefined,
-    venue: draft.venue.trim(),
+    venue: draft.venue.trim().slice(0, 200),
     registrationDeadline: deadlineFormatted,
     registrationDeadlineIso: draft.registrationDeadlineIso || undefined,
     registrationFee: registrationFee || undefined,
     prizePool: prizePool || undefined,
-    capacity: draft.capacity.trim() ? Number(draft.capacity) || undefined : undefined,
-    eligibility: draft.eligibility.trim() || undefined,
-    minTeamSize: draft.minTeamSize.trim() ? Number(draft.minTeamSize) || undefined : undefined,
-    maxTeamSize: draft.maxTeamSize.trim() ? Number(draft.maxTeamSize) || undefined : undefined,
+    capacity: clampOptionalInt(draft.capacity, 0, 100000),
+    eligibility: draft.eligibility.trim().slice(0, 500) || undefined,
+    minTeamSize: clampOptionalInt(draft.minTeamSize, 1, 100),
+    maxTeamSize: clampOptionalInt(draft.maxTeamSize, 1, 100),
     prizeOrFee,
     odStatus: draft.odStatus,
     registrationUrl: draft.registrationUrl.trim(),
-    organizerContactName: draft.organizerContactName.trim() || undefined,
-    organizerPhone: draft.organizerPhone.trim() || undefined,
-    organizerEmail: draft.organizerEmail.trim() || undefined,
+    organizerContactName: draft.organizerContactName.trim().slice(0, 100) || undefined,
+    organizerPhone: draft.organizerPhone.trim().slice(0, 30) || undefined,
+    organizerEmail: draft.organizerEmail.trim().slice(0, 150) || undefined,
     officialAnnouncementUrl: draft.officialAnnouncementUrl.trim() || undefined,
-    description: draft.description.trim(),
-    schedule: draft.schedule,
-    rules: draft.rules,
-    posterUrl: posterPreviewUrl,
+    visibility: 'Public (All Visitors & Students)',
+    description: (draft.description.trim() || draft.shortDescription.trim()).slice(0, 10000),
+    schedule: draft.schedule.slice(0, 50),
+    rules: draft.rules.slice(0, 50),
+    posterUrl: safePosterUrl,
+    posterPublicId: safePosterUrl ? options?.posterPublicId || undefined : undefined,
     featured: false,
-    publishState: 'Draft',
+    publishState,
     lifecycleStatus,
+  };
+}
+
+/**
+ * Maps editable AI Import draft fields + local poster preview URL into a CampusEvent
+ * for zero-network student card previewing (never uploads to Cloudinary or hits Firestore).
+ */
+export function buildPreviewCampusEventFromDraft(
+  draft: AiExtractedEventFormPrefill,
+  posterPreviewUrl = '',
+): CampusEvent {
+  return {
+    id: 'ai-import-preview',
+    ...buildEventPayloadFromAiDraft(draft, {
+      posterUrl: posterPreviewUrl,
+      publishState: 'Draft',
+      allowPreviewBlobPoster: true,
+    }),
+    title: draft.title.trim() || 'Untitled Campus Event',
     views: 0,
     clicks: 0,
   };
