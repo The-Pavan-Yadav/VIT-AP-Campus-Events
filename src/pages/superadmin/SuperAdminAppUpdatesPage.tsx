@@ -3,7 +3,7 @@ import { Modal } from '../../components/common/Modal';
 import { SuperAdminLayout } from '../../components/layouts/SuperAdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { useSuperAdminAuth } from '../../context/SuperAdminAuthContext';
-import { cachedFetch, setCacheEntry } from '../../lib/firestoreCache';
+import { cachedFetch, invalidateCache, setCacheEntry } from '../../lib/firestoreCache';
 import {
   appUpdatesApi,
   AppReleasePublishPayload,
@@ -154,6 +154,7 @@ export function SuperAdminAppUpdatesPage() {
       setReleases(nextReleases);
       setLatestPublished(nextLatest);
       setCacheEntry('super_admin:app_updates', { releases: nextReleases, latestPublished: nextLatest });
+      invalidateCache('public:app_update');
       setVersionName('');
       setReleaseNotes('');
       setDownloadUrl('');
@@ -225,6 +226,7 @@ export function SuperAdminAppUpdatesPage() {
       setReleases(nextReleases);
       setLatestPublished(nextLatest);
       setCacheEntry('super_admin:app_updates', { releases: nextReleases, latestPublished: nextLatest });
+      invalidateCache('public:app_update');
       showToast(successMsg, 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to update release.';
@@ -246,6 +248,7 @@ export function SuperAdminAppUpdatesPage() {
       setReleases(nextReleases);
       setLatestPublished(nextLatest);
       setCacheEntry('super_admin:app_updates', { releases: nextReleases, latestPublished: nextLatest });
+      invalidateCache('public:app_update');
       showToast(`Removed v${release.versionName}`, 'default');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to remove release.';

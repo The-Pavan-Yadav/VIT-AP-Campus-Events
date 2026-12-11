@@ -1264,7 +1264,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     if (req.method === 'GET' && url.pathname === '/api/public/app-update') {
       const entry = await getCachedPublicAppUpdate(adminDb, false);
       const cacheHeaders = {
-        'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+        'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=120',
         ETag: entry.etag,
       };
       if (req.headers['if-none-match'] === entry.etag) {
@@ -1283,6 +1283,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     if (req.method === 'POST' && url.pathname === '/api/admin/cache/invalidate') {
       await verifyAdminRequest(req, adminAuth);
       invalidatePublicBootstrapCache();
+      invalidatePublicAppUpdateCache();
       send(200, { ok: true, invalidated: true });
       return;
     }
