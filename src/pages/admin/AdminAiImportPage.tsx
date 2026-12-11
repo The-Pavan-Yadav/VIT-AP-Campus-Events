@@ -6,6 +6,7 @@ import { useAppState } from '../../context/AppStateContext';
 import { usePortalShell } from '../../context/PortalShellContext';
 import {
   AiExtractedEventFormPrefill,
+  AiFieldSource,
   blobToBase64,
   buildEventPayloadFromAiDraft,
   buildPreviewCampusEventFromDraft,
@@ -58,7 +59,9 @@ export function AdminAiImportPage() {
     reductionPercent: number;
     wasCompressed: boolean;
     qualityPreservedNote?: string;
+    detectedQrUrls?: string[];
   } | null>(null);
+  const [detectedQrUrls, setDetectedQrUrls] = useState<string[]>([]);
   const [announcementText, setAnnouncementText] = useState('');
   const [dragActive, setDragActive] = useState(false);
 
@@ -99,6 +102,7 @@ export function AdminAiImportPage() {
     setSourceFile(null);
     setSourceFileKind(null);
     setCompressionStats(null);
+    setDetectedQrUrls([]);
     setUploadedPosterMeta(null);
     if (sourcePreviewUrl) {
       URL.revokeObjectURL(sourcePreviewUrl);
@@ -124,6 +128,7 @@ export function AdminAiImportPage() {
       setSourceFile(file);
       setSourceFileKind('pdf');
       setCompressionStats(null);
+      setDetectedQrUrls([]);
       setUploadedPosterMeta(null);
       setSourcePreviewUrl('');
       return;
@@ -135,12 +140,14 @@ export function AdminAiImportPage() {
       if (sourcePreviewUrl) URL.revokeObjectURL(sourcePreviewUrl);
       setSourceFile(optimized.file);
       setSourceFileKind('image');
+      setDetectedQrUrls(optimized.detectedQrUrls);
       setCompressionStats({
         originalBytes: optimized.originalBytes,
         compressedBytes: optimized.compressedBytes,
         reductionPercent: optimized.reductionPercent,
         wasCompressed: optimized.wasCompressed,
         qualityPreservedNote: optimized.qualityPreservedNote,
+        detectedQrUrls: optimized.detectedQrUrls,
       });
       setUploadedPosterMeta(null);
       setSourcePreviewUrl(URL.createObjectURL(optimized.file));
@@ -201,6 +208,7 @@ export function AdminAiImportPage() {
         ...(attachmentBase64
           ? { attachmentBase64, attachmentMimeType }
           : {}),
+        ...(detectedQrUrls.length > 0 ? { detectedQrUrls } : {}),
       });
 
       setDraft(res.formPrefill);
@@ -428,6 +436,50 @@ export function AdminAiImportPage() {
         : 'border-light-outline-variant dark:border-dark-outline-variant'
     }`;
 
+  const resolveFieldSource = (
+    keys: string | string[],
+    isPresent: boolean,
+  ): AiFieldSource | null => {
+    if (!isPresent || !draft?.fieldSources) return null;
+    const keyList = Array.isArray(keys) ? keys : [keys];
+    const found = new Set<AiFieldSource>();
+    for (const k of keyList) {
+      const val = draft.fieldSources[k];
+      if (val) found.add(val);
+    }
+    if (found.size === 0) return null;
+    if (found.has('both') || (found.has('poster') && found.has('text'))) return 'both';
+    return found.has('poster') ? 'poster' : 'text';
+  };
+
+  const renderFieldLabel = (
+    label: string,
+    keys: string | string[],
+    isPresent: boolean,
+  ) => {
+    const src = resolveFieldSource(keys, isPresent);
+    const badgeLabel =
+      src === 'both' ? 'From Both' : src === 'poster' ? 'From Poster' : src === 'text' ? 'From Text' : '';
+    const badgeStyle =
+      src === 'both'
+        ? 'bg-light-primary-container/60 dark:bg-dark-primary-container/40 text-light-primary dark:text-dark-primary'
+        : src === 'poster'
+          ? 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant'
+          : 'bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant';
+    return (
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <span className="font-label text-label-sm truncate">{label}</span>
+        {badgeLabel && (
+          <span
+            className={`px-1.5 py-0.5 rounded font-mono text-[9.5px] leading-none shrink-0 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 ${badgeStyle}`}
+          >
+            {badgeLabel}
+          </span>
+        )}
+      </div>
+    );
+  };
+
   const renderSectionToggle = (
     key: keyof typeof openSections,
     label: string,
@@ -651,6 +703,11 @@ export function AdminAiImportPage() {
                           {compressionStats.qualityPreservedNote && (
                             <span>Text clarity preserved</span>
                           )}
+                        </div>
+                      )}
+                      {detectedQrUrls.length > 0 && (
+                        <div className="text-[10px] text-light-primary dark:text-dark-primary truncate">
+                          QR detected: {detectedQrUrls[0]}
                         </div>
                       )}
                       <div className="flex lg:hidden items-center gap-3 pt-1">
@@ -938,7 +995,7 @@ export function AdminAiImportPage() {
                 {openSections.basic && (
                   <div className="p-3 sm:p-gutter-md grid grid-cols-1 md:grid-cols-2 gap-3 bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <label className="md:col-span-2 flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Event Name</span>
+                      {renderFieldLabel('Event Name', 'title', Boolean(draft.title.trim()))}
                       <input
                         type="text"
                         value={draft.title}
@@ -948,7 +1005,7 @@ export function AdminAiImportPage() {
                     </label>
 
                     <label className="md:col-span-2 flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Category</span>
+                      {renderFieldLabel('Category', 'category', Boolean(draft.category))}
                       <select
                         value={draft.category}
                         onChange={(e) => updateDraftField('category', e.target.value as EventCategory | '')}
@@ -964,7 +1021,7 @@ export function AdminAiImportPage() {
                     </label>
 
                     <label className="md:col-span-2 flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Short Description</span>
+                      {renderFieldLabel('Short Description', 'shortDescription', Boolean(draft.shortDescription.trim()))}
                       <input
                         type="text"
                         value={draft.shortDescription}
@@ -974,7 +1031,7 @@ export function AdminAiImportPage() {
                     </label>
 
                     <label className="md:col-span-2 flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Detailed Description</span>
+                      {renderFieldLabel('Detailed Description', 'description', Boolean(draft.description.trim()))}
                       <textarea
                         rows={4}
                         value={draft.description}
@@ -996,7 +1053,7 @@ export function AdminAiImportPage() {
                 {openSections.scheduleVenue && (
                   <div className="p-3 sm:p-gutter-md grid grid-cols-1 md:grid-cols-2 gap-3 bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <div className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Start Date &amp; Time (IST)</span>
+                      {renderFieldLabel('Start Date & Time (IST)', ['startDate', 'startTime'], Boolean(draft.startDate || draft.startTime))}
                       <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2">
                         <input
                           type="date"
@@ -1016,7 +1073,7 @@ export function AdminAiImportPage() {
                     </div>
 
                     <div className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">End Date &amp; Time (IST)</span>
+                      {renderFieldLabel('End Date & Time (IST)', ['endDate', 'endTime'], Boolean(draft.endDate || draft.endTime))}
                       <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2">
                         <input
                           type="date"
@@ -1036,7 +1093,7 @@ export function AdminAiImportPage() {
                     </div>
 
                     <label className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Mode</span>
+                      {renderFieldLabel('Mode', 'mode', Boolean(draft.mode))}
                       <select
                         value={draft.mode}
                         onChange={(e) =>
@@ -1055,7 +1112,7 @@ export function AdminAiImportPage() {
                     </label>
 
                     <label className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Venue</span>
+                      {renderFieldLabel('Venue', 'venue', Boolean(draft.venue.trim()))}
                       <input
                         type="text"
                         value={draft.venue}
@@ -1079,7 +1136,7 @@ export function AdminAiImportPage() {
                 {openSections.registration && (
                   <div className="p-3 sm:p-gutter-md grid grid-cols-1 md:grid-cols-2 gap-3 bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <label className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Registration Link</span>
+                      {renderFieldLabel('Registration Link', 'registrationUrl', Boolean(draft.registrationUrl.trim()))}
                       <input
                         type="url"
                         value={draft.registrationUrl}
@@ -1089,7 +1146,7 @@ export function AdminAiImportPage() {
                     </label>
 
                     <div className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Registration Deadline (IST)</span>
+                      {renderFieldLabel('Registration Deadline (IST)', ['registrationDeadlineDate', 'registrationDeadlineTime'], Boolean(draft.registrationDeadlineDate || draft.registrationDeadlineTime))}
                       <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2">
                         <input
                           type="date"
@@ -1109,7 +1166,7 @@ export function AdminAiImportPage() {
                     </div>
 
                     <label className="md:col-span-2 flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Registration Fee</span>
+                      {renderFieldLabel('Registration Fee', 'registrationFee', Boolean(draft.registrationFee.trim()))}
                       <input
                         type="text"
                         value={draft.registrationFee}
@@ -1133,7 +1190,7 @@ export function AdminAiImportPage() {
                 {openSections.eligibility && (
                   <div className="p-3 sm:p-gutter-md grid grid-cols-1 md:grid-cols-2 gap-3 bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <label className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Eligibility</span>
+                      {renderFieldLabel('Eligibility', 'eligibility', Boolean(draft.eligibility.trim()))}
                       <input
                         type="text"
                         value={draft.eligibility}
@@ -1143,7 +1200,7 @@ export function AdminAiImportPage() {
                     </label>
 
                     <label className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Prize Pool</span>
+                      {renderFieldLabel('Prize Pool', 'prizePool', Boolean(draft.prizePool.trim()))}
                       <input
                         type="text"
                         value={draft.prizePool}
@@ -1153,7 +1210,7 @@ export function AdminAiImportPage() {
                     </label>
 
                     <label className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Min Team Size</span>
+                      {renderFieldLabel('Min Team Size', 'minTeamSize', Boolean(draft.minTeamSize.trim()))}
                       <input
                         type="number"
                         inputMode="numeric"
@@ -1165,7 +1222,7 @@ export function AdminAiImportPage() {
                     </label>
 
                     <label className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Max Team Size</span>
+                      {renderFieldLabel('Max Team Size', 'maxTeamSize', Boolean(draft.maxTeamSize.trim()))}
                       <input
                         type="number"
                         inputMode="numeric"
@@ -1191,7 +1248,7 @@ export function AdminAiImportPage() {
                 {openSections.organizer && (
                   <div className="p-3 sm:p-gutter-md grid grid-cols-1 md:grid-cols-2 gap-3 bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <label className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Organizing Club / Department</span>
+                      {renderFieldLabel('Organizing Club / Department', 'organizer', Boolean(draft.organizer.trim()))}
                       <input
                         type="text"
                         value={draft.organizer}
@@ -1201,7 +1258,7 @@ export function AdminAiImportPage() {
                     </label>
 
                     <label className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Contact Name</span>
+                      {renderFieldLabel('Contact Name', 'organizerContactName', Boolean(draft.organizerContactName.trim()))}
                       <input
                         type="text"
                         value={draft.organizerContactName}
@@ -1211,7 +1268,7 @@ export function AdminAiImportPage() {
                     </label>
 
                     <label className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Contact Phone</span>
+                      {renderFieldLabel('Contact Phone', 'organizerPhone', Boolean(draft.organizerPhone.trim()))}
                       <input
                         type="tel"
                         inputMode="tel"
@@ -1222,7 +1279,7 @@ export function AdminAiImportPage() {
                     </label>
 
                     <label className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Contact Email</span>
+                      {renderFieldLabel('Contact Email', 'organizerEmail', Boolean(draft.organizerEmail.trim()))}
                       <input
                         type="email"
                         inputMode="email"
@@ -1233,7 +1290,7 @@ export function AdminAiImportPage() {
                     </label>
 
                     <label className="md:col-span-2 flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">Official Announcement Link</span>
+                      {renderFieldLabel('Official Announcement Link', 'officialAnnouncementUrl', Boolean(draft.officialAnnouncementUrl.trim()))}
                       <input
                         type="url"
                         value={draft.officialAnnouncementUrl}
@@ -1259,7 +1316,7 @@ export function AdminAiImportPage() {
                 {openSections.od && (
                   <div className="p-3 sm:p-gutter-md bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <label className="flex flex-col gap-1 min-w-0">
-                      <span className="font-label text-label-sm">OD Status</span>
+                      {renderFieldLabel('OD Status', 'odStatus', draft.odStatus !== 'not-confirmed')}
                       <select
                         value={draft.odStatus}
                         onChange={(e) => updateDraftField('odStatus', e.target.value as OdStatus)}

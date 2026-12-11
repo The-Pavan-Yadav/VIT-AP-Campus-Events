@@ -18,6 +18,7 @@
     "@google/genai": "^3.9.0",
     "firebase": "^13.4.0",
     "firebase-admin": "^13.10.0",
+    "jsqr": "^1.4.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.5.0"

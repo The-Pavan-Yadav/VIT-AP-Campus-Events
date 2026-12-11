@@ -1,8 +1,8 @@
 import { MAX_POSTER_BYTES, TARGET_OPTIMIZED_POSTER_BYTES } from './cloudinaryUrl.ts';
 
 export const MAX_RAW_IMAGE_INPUT_BYTES = 20 * 1024 * 1024; // 20 MB local input cap
-export const TARGET_AI_POSTER_BYTES = 150 * 1024; // ~100-150 KB target for fast Gemini & Cloudinary uploads
-export const SOFT_READABILITY_POSTER_BYTES = 280 * 1024; // Tolerance ceiling before crushing small poster text
+export const TARGET_AI_POSTER_BYTES = 150 * 1024; // ~100-150 KB target for clean posters
+export const SOFT_READABILITY_POSTER_BYTES = 450 * 1024; // Readability tolerance ceiling so small poster text & QR codes stay sharp
 
 export type MediaUploadPurpose = 'event_poster' | 'issue_screenshot';
 
@@ -98,6 +98,92 @@ export interface OptimizedClientImage {
   reductionPercent: number;
   wasCompressed: boolean;
   qualityPreservedNote?: string;
+  detectedQrUrls: string[];
+}
+
+export function normalizeDetectedQrUrl(raw: string): string | null {
+  if (typeof raw !== 'string') return null;
+  let cleaned = raw.trim().replace(/^[<(\["']+/, '').replace(/[>\]"',.;]+$/, '').trim();
+  if (!cleaned || /\s/.test(cleaned)) return null;
+  if (/^(?:javascript|data|vbscript|file|mailto|tel):/i.test(cleaned)) return null;
+  if (!/^https?:\/\//i.test(cleaned)) {
+    if (!/^(?:www\.)?(?:[a-z0-9-]+\.)+[a-z]{2,24}(?:[:/?#]|$)/i.test(cleaned)) return null;
+    cleaned = `https://${cleaned}`;
+  }
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    if (!parsed.hostname || !parsed.hostname.includes('.')) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function detectQrUrlsFromImageElement(img: HTMLImageElement): Promise<string[]> {
+  const found: string[] = [];
+  const addRaw = (val: unknown) => {
+    if (typeof val !== 'string') return;
+    const url = normalizeDetectedQrUrl(val);
+    if (url && !found.includes(url)) found.push(url);
+  };
+
+  try {
+    // 1. Native BarcodeDetector where supported (Android Chrome, Edge)
+    const DetectorCtor = (
+      globalThis as unknown as {
+        BarcodeDetector?: new (opts?: { formats?: string[] }) => {
+          detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
+        };
+      }
+    ).BarcodeDetector;
+    if (typeof DetectorCtor === 'function') {
+      const detector = new DetectorCtor({ formats: ['qr_code'] });
+      const results = await detector.detect(img);
+      for (const item of results) {
+        addRaw(item?.rawValue);
+      }
+    }
+  } catch {
+    // Fall back silently to jsQR below
+  }
+
+  if (found.length > 0) return found;
+
+  try {
+    const mod = await import('jsqr');
+    const jsQR = mod.default;
+    if (typeof jsQR !== 'function') return found;
+
+    const scanCrop = (sx: number, sy: number, sw: number, sh: number, maxEdge: number) => {
+      const scale = Math.min(1, maxEdge / Math.max(sw, sh));
+      const w = Math.max(1, Math.round(sw * scale));
+      const h = Math.max(1, Math.round(sh * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+      const imageData = ctx.getImageData(0, 0, w, h);
+      const code = jsQR(imageData.data, w, h, { inversionAttempts: 'attemptBoth' });
+      if (code?.data) addRaw(code.data);
+    };
+
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    // Scan full poster first
+    scanCrop(0, 0, nw, nh, 1400);
+    // If no QR found and poster is tall/large, scan lower 50% (where footnotes & QR boxes usually live) at high resolution
+    if (found.length === 0 && Math.max(nw, nh) > 900) {
+      const cropY = Math.floor(nh * 0.48);
+      scanCrop(0, cropY, nw, nh - cropY, 1400);
+    }
+  } catch {
+    // Non-blocking QR scan fallback
+  }
+
+  return found;
 }
 
 export function formatFileSizeLabel(bytes: number): string {
@@ -253,8 +339,8 @@ export async function optimizePosterImageClient(
     targetMaxBytes = TARGET_AI_POSTER_BYTES,
     softMaxBytes = SOFT_READABILITY_POSTER_BYTES,
     hardMaxBytes = MAX_POSTER_BYTES,
-    maxDimension = 1400,
-    minReadableEdge = 900,
+    maxDimension = 1600,
+    minReadableEdge = 1100,
   }: {
     targetMaxBytes?: number;
     softMaxBytes?: number;
@@ -275,6 +361,7 @@ export async function optimizePosterImageClient(
   const origMime = headerCheck.detectedMime;
 
   const { width: origW, height: origH, img } = await loadHtmlImageFromBlob(file);
+  const detectedQrUrls = await detectQrUrlsFromImageElement(img);
 
   if (
     shouldKeepOriginalImage({
@@ -297,6 +384,7 @@ export async function optimizePosterImageClient(
       compressedBytes: file.size,
       reductionPercent: 0,
       wasCompressed: false,
+      detectedQrUrls,
     };
   }
 
@@ -423,6 +511,7 @@ export async function optimizePosterImageClient(
       compressedBytes: file.size,
       reductionPercent: 0,
       wasCompressed: false,
+      detectedQrUrls,
     };
   }
 
@@ -436,7 +525,7 @@ export async function optimizePosterImageClient(
   const stats = computeCompressionReduction(file.size, optimizedFile.size);
   const qualityPreservedNote =
     optimizedFile.size > targetMaxBytes
-      ? 'Kept slightly above 150 KB to preserve poster text readability'
+      ? 'Kept slightly larger to preserve small text & QR readability'
       : undefined;
 
   return {
@@ -451,6 +540,7 @@ export async function optimizePosterImageClient(
     reductionPercent: stats.reductionPercent,
     wasCompressed: true,
     qualityPreservedNote,
+    detectedQrUrls,
   };
 }
 

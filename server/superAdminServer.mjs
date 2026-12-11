@@ -2648,6 +2648,7 @@ export async function handleApiRequest(req, res, deps = {}) {
           attachmentBase64: typeof body?.attachmentBase64 === 'string' ? body.attachmentBase64 : '',
           attachmentMimeType:
             typeof body?.attachmentMimeType === 'string' ? body.attachmentMimeType : '',
+          detectedQrUrls: Array.isArray(body?.detectedQrUrls) ? body.detectedQrUrls : [],
         },
         {
           geminiClient: deps?.geminiClient,

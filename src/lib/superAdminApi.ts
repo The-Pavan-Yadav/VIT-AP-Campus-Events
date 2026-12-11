@@ -705,6 +705,7 @@ export const adminAiApi = {
       text?: string;
       attachmentBase64?: string;
       attachmentMimeType?: string;
+      detectedQrUrls?: string[];
     },
   ) =>
     callBackendEndpoint<AiExtractEventResponse>(

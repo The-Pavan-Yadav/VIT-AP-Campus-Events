@@ -23,6 +23,7 @@ import {
   computeCompressionReduction,
   formatFileSizeLabel,
   MAX_RAW_IMAGE_INPUT_BYTES,
+  normalizeDetectedQrUrl,
   shouldKeepOriginalImage,
   validateImageHeaderAndMaxBytes,
 } from '../src/lib/imageUpload.ts';
@@ -120,7 +121,8 @@ test('extractEventWithGemini handles complete PNG poster with structured model o
   assert.equal(client.callOptions[0]?.retries?.strategy, 'none');
   assert.equal(client.calls[0].generation_config?.thinking_level, 'minimal');
   assert.equal(client.calls[0].input[0].type, 'image');
-  assert.equal(client.calls[0].input[0].resolution, 'medium');
+  assert.equal(client.calls[0].input[0].resolution, 'high');
+  assert.equal(res.fieldSources.title, 'poster');
   assert.equal(res.formPrefill.startDate, '2026-12-20');
   assert.equal(res.formPrefill.startTime, '09:30');
   assert.equal(res.formPrefill.title, 'VTAPP National Hackathon 2026');
@@ -575,4 +577,101 @@ test('Client image compression helpers accept up to 20 MB images, separate PDF l
     slice: () => new Blob([pdfHead]),
   });
   assert.equal(bigPdfCheck.ok, false);
+  assert.equal(normalizeDetectedQrUrl('bit.ly/codefest26'), 'https://bit.ly/codefest26');
+  assert.equal(normalizeDetectedQrUrl('javascript:alert(1)'), null);
+});
+
+test('Combined poster + text extraction merges disparate details, preserves multi-contacts, QR links & source badges', async () => {
+  clearAiExtractionCacheForTest();
+  const pngB64 = buildMinimalPngBuffer().toString('base64');
+  const mergedClient = makeFakeGeminiClient({
+    title: 'DesignCraft Summit 2026',
+    category: 'Workshops',
+    shortDescription: 'Hands-on UI/UX systems workshop hosted at VIT-AP.',
+    description: 'Two-track product design clinic covering Figma variables and design tokens.',
+    startDate: '2026-12-27',
+    startTime: null,
+    endDate: null,
+    endTime: null,
+    mode: 'Offline (On Campus)',
+    venue: null, // Conflicting venue between poster & text cleared
+    registrationDeadlineDate: '2026-12-25',
+    registrationDeadlineTime: '20:00',
+    registrationUrl: null, // Will be populated automatically by locally decoded poster QR URL
+    registrationFee: '₹100',
+    prizePool: '₹15,000',
+    eligibility: 'Open to all B.Tech students',
+    minTeamSize: 1,
+    maxTeamSize: 2,
+    organizerClubOrDept: 'Design Club VIT-AP',
+    organizerName: 'Rohan Verma',
+    contactPhone: '+91 98490 11111, +91 91234 22222',
+    contactPhones: ['+91 98490 11111', '+91 91234 22222'],
+    contactEmail: 'design.club@vitap.ac.in, rohan.v@vitap.ac.in',
+    contactEmails: ['design.club@vitap.ac.in', 'rohan.v@vitap.ac.in'],
+    odStatus: 'available',
+    schedule: [{ time: '10:00 AM', title: 'Tokens Workshop', detail: 'CB-204' }],
+    rules: ['Bring laptops with Figma installed.'],
+    fieldSources: {
+      title: 'both',
+      category: 'poster',
+      startDate: 'poster',
+      prizePool: 'poster',
+      registrationFee: 'text',
+      registrationDeadlineDate: 'text',
+      registrationDeadlineTime: 'text',
+      organizerClubOrDept: 'both',
+      contactPhone: 'both',
+      contactEmail: 'text',
+      odStatus: 'text',
+    },
+    conflicts: ['Poster lists AB-1 Auditorium whereas email announcement lists CB-204 Lab.'],
+    promptInjectionDetected: false,
+  });
+
+  const combinedRes = await extractEventWithGemini(
+    {
+      text: 'Complete email body with ₹100 fee, deadline Dec 25 8:00 PM, OD Available, CB-204 Lab.',
+      attachmentBase64: pngB64,
+      attachmentMimeType: 'image/png',
+      detectedQrUrls: ['forms.gle/designcraft26'],
+    },
+    { geminiClient: mergedClient, env: { GEMINI_API_KEY: 'test-key' } },
+  );
+
+  // Verify BOTH poster image and complete text + QR URL entered Gemini payload
+  assert.equal(mergedClient.calls[0].input.length, 2);
+  assert.equal(mergedClient.calls[0].input[0].type, 'image');
+  assert.ok(mergedClient.calls[0].input[1].text.includes('Complete email body'));
+  assert.ok(mergedClient.calls[0].input[1].text.includes('https://forms.gle/designcraft26'));
+
+  // Verify QR registration link merge, partial date preservation, multi-contacts & single Firestore-safe primary email
+  assert.equal(combinedRes.formPrefill.registrationUrl, 'https://forms.gle/designcraft26');
+  assert.equal(combinedRes.formPrefill.startDate, '2026-12-27');
+  assert.equal(combinedRes.formPrefill.startTime, '');
+  assert.equal(combinedRes.formPrefill.organizerPhone, '+91 98490 11111, +91 91234 22222');
+  assert.equal(combinedRes.formPrefill.organizerEmail, 'design.club@vitap.ac.in');
+  assert.ok(combinedRes.formPrefill.description.includes('rohan.v@vitap.ac.in'));
+  assert.equal(combinedRes.formPrefill.venue, '');
+  assert.ok(combinedRes.conflicts.some((c) => c.includes('CB-204 Lab')));
+
+  // Verify Source Attribution mapping (From Both / From Poster / From Text)
+  assert.equal(combinedRes.formPrefill.fieldSources.title, 'both');
+  assert.equal(combinedRes.formPrefill.fieldSources.category, 'poster');
+  assert.equal(combinedRes.formPrefill.fieldSources.registrationFee, 'text');
+  assert.equal(combinedRes.formPrefill.fieldSources.registrationUrl, 'poster');
+  assert.equal(combinedRes.formPrefill.fieldSources.organizerPhone, 'both');
+  assert.equal(combinedRes.formPrefill.fieldSources.venue, undefined);
+
+  // Verify Create Event / Draft payload & Live Preview retain everything cleanly
+  const draftPayload = buildEventPayloadFromAiDraft(combinedRes.formPrefill, { publishState: 'Draft' });
+  assert.equal(draftPayload.organizerPhone, '+91 98490 11111, +91 91234 22222');
+  assert.equal(draftPayload.organizerEmail, 'design.club@vitap.ac.in');
+  assert.equal(draftPayload.registrationUrl, 'https://forms.gle/designcraft26');
+  assert.equal(draftPayload.isoDate, '2026-12-27');
+  assert.equal(draftPayload.timeLabel, '');
+
+  const preview = buildPreviewCampusEventFromDraft(combinedRes.formPrefill, 'blob:http://localhost/poster');
+  assert.equal(preview.dateLabel, '27 Dec 2026');
+  assert.equal(preview.prizeOrFee, '₹15,000 · ₹100');
 });

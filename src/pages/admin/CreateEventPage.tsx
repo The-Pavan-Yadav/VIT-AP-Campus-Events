@@ -366,7 +366,7 @@ export function CreateEventPage() {
         prizeOrFee: prizeOrFeeSummary.slice(0, 120),
         odStatus,
         organizerContactName: organizerContactName.trim().slice(0, 100) || undefined,
-        organizerPhone: organizerPhone.trim().slice(0, 30) || undefined,
+        organizerPhone: organizerPhone.trim().slice(0, 100) || undefined,
         organizerEmail: organizerEmail.trim().slice(0, 150) || undefined,
         officialAnnouncementUrl: officialAnnouncementUrl.trim() || undefined,
         visibility,

@@ -13,6 +13,8 @@ export const MAX_AI_IMPORT_FILE_BYTES = 3 * 1024 * 1024; // 3 MB server limit / 
 export const MAX_AI_IMPORT_IMAGE_INPUT_BYTES = MAX_RAW_IMAGE_INPUT_BYTES; // 20 MB client image selection limit before auto-compression
 export const MAX_AI_IMPORT_TEXT_CHARS_UI = 20_000;
 
+export type AiFieldSource = 'poster' | 'text' | 'both';
+
 export interface AiExtractedEventFormPrefill {
   title: string;
   category: EventCategory | '';
@@ -46,6 +48,7 @@ export interface AiExtractedEventFormPrefill {
   schedule: { time: string; title: string; detail: string }[];
   rules: string[];
   additionalInfo: string;
+  fieldSources?: Record<string, AiFieldSource>;
   missingFields: string[];
   conflicts: string[];
   partialDateHints: string[];
@@ -295,9 +298,9 @@ export function buildEventPayloadFromAiDraft(
     prizeOrFee,
     odStatus: draft.odStatus,
     registrationUrl: draft.registrationUrl.trim(),
-    organizerContactName: draft.organizerContactName.trim().slice(0, 100) || undefined,
-    organizerPhone: draft.organizerPhone.trim().slice(0, 30) || undefined,
-    organizerEmail: draft.organizerEmail.trim().slice(0, 150) || undefined,
+  organizerContactName: draft.organizerContactName.trim().slice(0, 100) || undefined,
+  organizerPhone: draft.organizerPhone.trim().slice(0, 100) || undefined,
+  organizerEmail: draft.organizerEmail.trim().slice(0, 150) || undefined,
     officialAnnouncementUrl: draft.officialAnnouncementUrl.trim() || undefined,
     visibility: 'Public (All Visitors & Students)',
     description: (draft.description.trim() || draft.shortDescription.trim()).slice(0, 10000),
