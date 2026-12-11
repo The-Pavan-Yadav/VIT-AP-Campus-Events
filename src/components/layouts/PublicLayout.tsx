@@ -36,7 +36,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
       : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface py-gutter-md transition-colors duration-state-change font-label text-label-lg';
 
   return (
-    <div className="min-h-screen flex flex-col overflow-x-hidden bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
+    <div className="min-h-screen flex flex-col overflow-x-clip bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
       {/* Maintenance Mode Notice */}
       {platformSettings.maintenanceMode && (
         <div

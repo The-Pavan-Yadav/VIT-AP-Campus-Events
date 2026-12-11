@@ -189,7 +189,7 @@ export function ClubsPage() {
                 onChange={(e) =>
                   setRecruitmentFilter(e.target.value as 'All' | ClubRecruitmentStatus)
                 }
-                className="px-3 py-2 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
+                className="pl-3 pr-9 py-2 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
               >
                 <option value="All">All Statuses</option>
                 {CLUB_RECRUITMENT_STATUSES.map((status) => (

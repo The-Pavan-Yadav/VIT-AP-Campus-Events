@@ -89,6 +89,13 @@ export function ClubDetailsPage() {
       club.linkedinUrl ||
       club.websiteUrl,
   );
+  const hasContactInfo = hasCoordinatorBlock || hasContactRow;
+  const hasLeftColumnContent = Boolean(
+    club.detailedDescription ||
+      activityLines.length > 0 ||
+      hasContactInfo ||
+      upcomingClubEvents.length > 0,
+  );
   const canApply = isClubApplyAvailable(club);
   const openDateLabel = formatClubDateLabel(club.recruitmentOpenDate);
   const deadlineLabel = formatClubDateLabel(club.recruitmentDeadline);
@@ -146,7 +153,8 @@ export function ClubDetailsPage() {
 
         {/* Two-Column Details + Recruitment Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
-          <div className="lg:col-span-7 flex flex-col gap-gutter-lg">
+          {hasLeftColumnContent && (
+            <div className="lg:col-span-7 flex flex-col gap-gutter-lg">
             {(club.detailedDescription || activityLines.length > 0) && (
               <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
                 <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
@@ -291,10 +299,15 @@ export function ClubDetailsPage() {
                 </div>
               </section>
             )}
-          </div>
+            </div>
+          )}
 
-          {/* Right Column: Recruitment */}
-          <aside className="lg:col-span-5 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md lg:sticky lg:top-20">
+          {/* Right Column (or Full-Width When Club Has Only Recruitment Details) */}
+          <aside
+            className={`${
+              hasLeftColumnContent ? 'lg:col-span-5' : 'lg:col-span-12 max-w-2xl w-full'
+            } bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md lg:sticky lg:top-20`}
+          >
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
               <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
                 Recruitment
@@ -379,7 +392,9 @@ export function ClubDetailsPage() {
             ) : (
               <div className="p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {club.recruitmentStatus === 'Recruiting Now'
-                  ? 'Recruitment is open — contact the club coordinators listed on this page for application steps.'
+                  ? hasContactInfo
+                    ? 'Recruitment is open — contact the club coordinators listed on this page for application steps.'
+                    : 'Recruitment is open — check back soon for official application link or coordinator contact details.'
                   : club.recruitmentStatus === 'Opening Soon'
                     ? `Applications are scheduled to open soon${openDateLabel ? ` (${openDateLabel})` : ''}.`
                     : club.recruitmentStatus === 'Recruitment Closed'

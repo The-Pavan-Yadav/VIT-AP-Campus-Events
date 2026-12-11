@@ -525,7 +525,7 @@ export function SuperAdminLayout({
 
   return (
     <PortalShellProvider value={shellContextValue}>
-      <div className="min-h-screen lg:h-screen lg:overflow-hidden flex bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
+      <div className="min-h-screen overflow-x-clip lg:h-screen lg:overflow-hidden flex bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
         {/* Desktop Collapsible Sidebar */}
         <aside
           className={`hidden lg:flex flex-col h-full overflow-hidden bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant shrink-0 transition-[width] duration-state-change ${

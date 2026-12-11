@@ -40,7 +40,7 @@ export function SavedEventsPage() {
               aria-label="Filter saved events by OD status"
               value={odFilter}
               onChange={(e) => setOdFilter(e.target.value as 'all' | OdStatus)}
-              className="h-9 md:h-auto px-3 md:px-gutter-md py-1 md:py-gutter-xs rounded-lg md:rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12px] md:text-label-md"
+              className="h-9 md:h-auto pl-3 pr-9 md:pl-gutter-md md:pr-9 py-1 md:py-gutter-xs rounded-lg md:rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12px] md:text-label-md"
             >
               <option value="all">All OD Statuses</option>
               <option value="available">OD Available</option>

@@ -422,7 +422,7 @@ export function HomePage() {
                   aria-label="Filter by date"
                   value={dateFilter}
                   onChange={(e) => setDateFilter(e.target.value as 'all' | 'today' | 'upcoming')}
-                  className="px-gutter-md py-gutter-xs rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-0"
+                  className="pl-gutter-md pr-9 py-gutter-xs rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-0"
                 >
                   <option value="all">All Dates</option>
                   <option value="today">Happening Today</option>
@@ -433,7 +433,7 @@ export function HomePage() {
                   aria-label="Filter by OD status"
                   value={odFilter}
                   onChange={(e) => setOdFilter(e.target.value as 'all' | OdStatus)}
-                  className="px-gutter-md py-gutter-xs rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-0"
+                  className="pl-gutter-md pr-9 py-gutter-xs rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-0"
                 >
                   <option value="all">All OD Statuses</option>
                   <option value="available">OD Available</option>

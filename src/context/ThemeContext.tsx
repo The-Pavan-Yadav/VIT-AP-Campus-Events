@@ -23,11 +23,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.classList.add('theme-switching');
     if (theme === 'dark') {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
     }
+    // Force reflow so all dark/light colors snap together without mismatched transition flashes.
+    void root.offsetHeight;
+    const raf = window.requestAnimationFrame(() => {
+      root.classList.remove('theme-switching');
+    });
     const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (favicon) {
       favicon.href = theme === 'dark' ? '/assets/logo-dark.png' : '/assets/logo-light.png';
@@ -37,6 +43,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore storage failures
     }
+    return () => {
+      window.cancelAnimationFrame(raf);
+      root.classList.remove('theme-switching');
+    };
   }, [theme]);
 
   const setTheme = (next: Theme) => setThemeState(next);
