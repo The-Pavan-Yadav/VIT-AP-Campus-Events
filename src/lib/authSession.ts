@@ -1,3 +1,5 @@
+import { isAuthorizedAdmin } from './authRoles.ts';
+
 const PERMANENT_AUTH_ERROR_CODES = new Set([
   'auth/user-disabled',
   'auth/user-not-found',
@@ -83,4 +85,47 @@ export function evaluateAdminProfileSnapshot(
   }
 
   return { revoked: false };
+}
+
+export interface PrivilegedTokenUser {
+  uid: string;
+  getIdTokenResult: (forceRefresh?: boolean) => Promise<{ claims: Record<string, unknown> }>;
+  getIdToken: (forceRefresh?: boolean) => Promise<string>;
+}
+
+/**
+ * Ensures the signed-in user carries fresh admin/super_admin claims in their Firebase
+ * ID token before running a Firestore privileged write, and retries once with a forced
+ * token refresh if Firestore reports `permission-denied` due to token propagation lag.
+ */
+export async function withPrivilegedTokenRetry<T>(
+  currentUser: PrivilegedTokenUser | null,
+  operation: () => Promise<T>,
+  retryDelayMs = 250,
+): Promise<T> {
+  if (!currentUser) {
+    throw new Error('Your administrator session expired. Please sign in again.');
+  }
+
+  try {
+    const tokenResult = await currentUser.getIdTokenResult(false);
+    if (!isAuthorizedAdmin(currentUser.uid, tokenResult.claims)) {
+      await currentUser.getIdToken(true);
+    }
+  } catch {
+    // Allow write attempt to proceed or fall into permission-denied retry path.
+  }
+
+  try {
+    return await operation();
+  } catch (err) {
+    if (extractErrorCode(err) === 'permission-denied') {
+      await currentUser.getIdToken(true);
+      if (retryDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      }
+      return await operation();
+    }
+    throw err;
+  }
 }

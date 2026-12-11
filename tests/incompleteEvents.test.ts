@@ -6,6 +6,7 @@ import {
   formatIstDisplayDate,
 } from '../src/lib/eventLifecycle.ts';
 import { mapDocToCampusEvent } from '../src/lib/firestoreData.ts';
+import { withPrivilegedTokenRetry } from '../src/lib/authSession.ts';
 import { computeIstLifecycleServer } from '../server/scheduledPublisher.mjs';
 
 test('formatIstDisplayDate and formatIstDateTimeDisplay return empty values when dates are omitted', () => {
@@ -73,4 +74,40 @@ test('mapDocToCampusEvent handles minimal name-only Firestore event documents sa
   assert.equal(mapped.maxTeamSize, undefined);
   assert.equal(mapped.capacity, undefined);
   assert.equal(mapped.mode, undefined);
+});
+
+test('withPrivilegedTokenRetry force-refreshes stale ID tokens and retries once on permission-denied', async () => {
+  await assert.rejects(
+    () => withPrivilegedTokenRetry(null, async () => 'nope', 0),
+    /session expired/i,
+  );
+
+  let forceRefreshes = 0;
+  let attempts = 0;
+  const mockUser = {
+    uid: 'admin-1',
+    getIdTokenResult: async () => ({ claims: {} }), // stale claims before refresh
+    getIdToken: async (force?: boolean) => {
+      if (force) forceRefreshes += 1;
+      return 'fresh-token';
+    },
+  };
+
+  const result = await withPrivilegedTokenRetry(
+    mockUser,
+    async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        const err = new Error('Missing or insufficient permissions.') as Error & { code: string };
+        err.code = 'permission-denied';
+        throw err;
+      }
+      return 'published-ok';
+    },
+    0,
+  );
+
+  assert.equal(result, 'published-ok');
+  assert.equal(attempts, 2);
+  assert.equal(forceRefreshes, 2); // 1 upfront when claims lacked admin + 1 on permission-denied retry
 });

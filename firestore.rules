@@ -26,7 +26,7 @@ service cloud.firestore {
     //   - title: string (required, trimmed 1..200)
     //   - organizer: string (optional, 0..150)
     //   - organizerInitials: string (optional, 0..10)
-    //   - category: string (optional, '' or valid EventCategory <= 60)
+    //   - category: string (optional, 0..60)
     //   - tags: list (optional, max 20 strings, item <= 100)
     //   - shortDescription: string (optional, 0..500)
     //   - dateLabel: string (optional, 0..40)
@@ -278,9 +278,9 @@ service cloud.firestore {
     function isValidOptUrl(url) {
       return url is string &&
              (url == '' ||
-              (url.size() >= 10 &&
+              (url.size() >= 8 &&
                url.size() <= 2048 &&
-               url.matches("^https?://.*")));
+               url.lower().matches("^https?://.*")));
     }
 
     function isValidEmail(email) {
@@ -310,27 +310,11 @@ service cloud.firestore {
       return val is string &&
              val.size() <= 2048 &&
              (val.matches("^(|/|#register|/[a-zA-Z0-9][a-zA-Z0-9/_.-]*)$") ||
-              (val.size() >= 10 && val.matches("^https?://.*")));
+              (val.size() >= 8 && val.lower().matches("^https?://.*")));
     }
 
     function isValidOdStatus(val) {
       return val in ['available', 'pending', 'not-confirmed', 'none'];
-    }
-
-    function isValidEventCategory(val) {
-      return val in [
-               'Hackathons',
-               'Workshops',
-               'Technical Events',
-               'Cultural',
-               'Cultural Events',
-               'Club Activities',
-               'Competitions',
-               'Clubs',
-               'Seminars',
-               'Career Opportunities',
-               'Sports'
-             ];
     }
 
     function isValidEventCategoryList(listData) {
@@ -379,10 +363,7 @@ service cloud.firestore {
              (d.title is string && d.title.trim().size() >= 1 && d.title.size() <= 200) &&
              isValidOptStr(d, 'organizer', 150) &&
              isValidOptStr(d, 'organizerInitials', 10) &&
-             (!('category' in d) ||
-              (d.category is string &&
-               d.category.size() <= 60 &&
-               (d.category == '' || isValidEventCategory(d.category)))) &&
+             isValidOptStr(d, 'category', 60) &&
              (!('tags' in d) ||
               (d.tags is list &&
                d.tags.size() <= 20 &&

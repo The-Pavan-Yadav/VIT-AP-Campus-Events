@@ -74,6 +74,7 @@ import {
   StudentProfileData,
 } from '../types';
 import { useAdminAuth } from './AdminAuthContext';
+import { withPrivilegedTokenRetry } from '../lib/authSession';
 import { useStudentAuth } from './StudentAuthContext';
 import { useSuperAdminAuth } from './SuperAdminAuthContext';
 
@@ -1362,14 +1363,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   ) => {
     const cleanOrder = Array.from(new Set(nextOrder.filter(Boolean))).slice(0, 100);
     const cleanInterval = clampAutoplaySeconds(intervalSec);
-    await setDoc(
-      doc(db, 'public_config', 'featured'),
-      {
-        featuredEventOrder: cleanOrder,
-        featuredAutoplayIntervalSec: cleanInterval,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true },
+    await withPrivilegedTokenRetry(auth.currentUser, () =>
+      setDoc(
+        doc(db, 'public_config', 'featured'),
+        {
+          featuredEventOrder: cleanOrder,
+          featuredAutoplayIntervalSec: cleanInterval,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      ),
     );
     setFeaturedConfig({
       featuredEventOrder: cleanOrder,
@@ -1387,18 +1390,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         ? eventInput.posterUrl
         : '';
 
-    const docPayload = stripUndefined({
-      ...eventInput,
-      id: ref.id,
-      posterUrl: sanitizedPoster,
-      views: 0,
-      clicks: 0,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      createdBy: auth.currentUser?.uid,
+    await withPrivilegedTokenRetry(auth.currentUser, () => {
+      const docPayload = stripUndefined({
+        ...eventInput,
+        id: ref.id,
+        posterUrl: sanitizedPoster,
+        views: 0,
+        clicks: 0,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: auth.currentUser?.uid,
+      });
+      return setDoc(ref, docPayload);
     });
-
-    await setDoc(ref, docPayload);
     const createdEvent: CampusEvent = {
       ...eventInput,
       id: ref.id,
@@ -1458,7 +1462,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       firestorePatch[k] = v === undefined ? deleteField() : v;
     }
 
-    await updateDoc(doc(db, 'events', id), firestorePatch);
+    await withPrivilegedTokenRetry(auth.currentUser, () =>
+      updateDoc(doc(db, 'events', id), firestorePatch),
+    );
     if (mergedNext) {
       const nextEv = { ...mergedNext, ...cleanPatch } as CampusEvent;
       setRawEvents((prev) =>
@@ -1501,11 +1507,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const cancelEvent = async (id: string) => {
     const target = rawEvents.find((e) => e.id === id);
-    await updateDoc(doc(db, 'events', id), {
-      lifecycleStatus: 'Cancelled',
-      featured: false,
-      updatedAt: serverTimestamp(),
-    });
+    await withPrivilegedTokenRetry(auth.currentUser, () =>
+      updateDoc(doc(db, 'events', id), {
+        lifecycleStatus: 'Cancelled',
+        featured: false,
+        updatedAt: serverTimestamp(),
+      }),
+    );
     setRawEvents((prev) =>
       prev.map((ev) =>
         ev.id === id ? { ...ev, lifecycleStatus: 'Cancelled', featured: false } : ev,
@@ -1524,7 +1532,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const deleteEvent = async (id: string) => {
     const target = rawEvents.find((e) => e.id === id);
-    await deleteDoc(doc(db, 'events', id));
+    await withPrivilegedTokenRetry(auth.currentUser, () => deleteDoc(doc(db, 'events', id)));
     setRawEvents((prev) => prev.filter((ev) => ev.id !== id));
     invalidateCache('events:');
     if (featuredConfig.featuredEventOrder.includes(id)) {
@@ -1562,21 +1570,23 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const cleanOrder = normalizeFeaturedOrderIds(simulatedEvents, candidateOrder);
     const intervalSec = clampAutoplaySeconds(featuredConfig.featuredAutoplayIntervalSec);
 
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'events', id), {
-      featured,
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(
-      doc(db, 'public_config', 'featured'),
-      {
-        featuredEventOrder: cleanOrder,
-        featuredAutoplayIntervalSec: intervalSec,
+    await withPrivilegedTokenRetry(auth.currentUser, () => {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'events', id), {
+        featured,
         updatedAt: serverTimestamp(),
-      },
-      { merge: true },
-    );
-    await batch.commit();
+      });
+      batch.set(
+        doc(db, 'public_config', 'featured'),
+        {
+          featuredEventOrder: cleanOrder,
+          featuredAutoplayIntervalSec: intervalSec,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+      return batch.commit();
+    });
     setRawEvents((prev) => prev.map((ev) => (ev.id === id ? { ...ev, featured } : ev)));
     invalidateCache('events:');
     invalidateCache('public_config:featured');
@@ -1625,14 +1635,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     source?: string,
   ) => {
     const target = rawEvents.find((e) => e.id === id);
-    await updateDoc(
-      doc(db, 'events', id),
-      stripUndefined({
-        odStatus,
-        odAuthority: authority ?? target?.odAuthority,
-        odConfirmationSource: source ?? target?.odConfirmationSource,
-        updatedAt: serverTimestamp(),
-      }),
+    await withPrivilegedTokenRetry(auth.currentUser, () =>
+      updateDoc(
+        doc(db, 'events', id),
+        stripUndefined({
+          odStatus,
+          odAuthority: authority ?? target?.odAuthority,
+          odConfirmationSource: source ?? target?.odConfirmationSource,
+          updatedAt: serverTimestamp(),
+        }),
+      ),
     );
     setRawEvents((prev) =>
       prev.map((ev) =>

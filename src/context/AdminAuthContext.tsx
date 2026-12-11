@@ -135,9 +135,11 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       try {
         await authPersistenceReady;
         let tokenResult = await firebaseUser.getIdTokenResult(false);
-        if (shouldRefreshIdToken(tokenResult)) {
+        let claims = tokenResult.claims as Record<string, unknown>;
+        if (!isAuthorizedAdmin(firebaseUser.uid, claims) || shouldRefreshIdToken(tokenResult)) {
           try {
             tokenResult = await firebaseUser.getIdTokenResult(true);
+            claims = tokenResult.claims as Record<string, unknown>;
           } catch (refreshErr) {
             if (isPermanentAuthError(refreshErr)) {
               throw refreshErr;
@@ -147,7 +149,6 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         }
         if (!active) return;
 
-        const claims = tokenResult.claims as Record<string, unknown>;
         const isSuper = isAuthorizedSuperAdmin(firebaseUser.uid, claims);
         const authorized = isAuthorizedAdmin(firebaseUser.uid, claims);
 

@@ -137,9 +137,10 @@ export function CreateEventPage() {
     existing?.scheduledPublishTime ?? '',
   );
 
-  // Modals
+  // Modals & submit guard
   const [previewOpen, setPreviewOpen] = useState(false);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const formattedSchedule = useMemo(() => {
     const startFmt = formatIstDisplayDate(startDateTime);
@@ -177,7 +178,8 @@ export function CreateEventPage() {
   }, [prizePool, registrationFee]);
 
   const submitWithState = async (publishState: PublishState, overrideScheduleTime?: string) => {
-    const trimmedTitle = title.trim();
+    if (saving) return;
+    const trimmedTitle = title.trim().slice(0, 200);
     if (!trimmedTitle) {
       showToast('Event name is required.', 'error');
       formRef.current?.reportValidity();
@@ -189,10 +191,11 @@ export function CreateEventPage() {
 
     const tags = tagsInput
       .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
+      .map((t) => t.trim().slice(0, 100))
+      .filter(Boolean)
+      .slice(0, 20);
 
-    const orgLabel = organizer.trim();
+    const orgLabel = organizer.trim().slice(0, 150);
     const initials = orgLabel
       ? orgLabel
           .split(' ')
@@ -208,29 +211,41 @@ export function CreateEventPage() {
     const persistedPosterUrl =
       posterUrl && posterUrl.startsWith('http') ? posterUrl : '';
 
-    const parsedMinTeam = minTeamSize.trim() ? Number(minTeamSize) : undefined;
-    const parsedMaxTeam = maxTeamSize.trim() ? Number(maxTeamSize) : undefined;
-    const parsedCapacity = capacity.trim() ? Number(capacity) : undefined;
+    const rawMinTeam = minTeamSize.trim() ? Number(minTeamSize) : undefined;
+    const rawMaxTeam = maxTeamSize.trim() ? Number(maxTeamSize) : undefined;
+    const rawCapacity = capacity.trim() ? Number(capacity) : undefined;
+    const parsedMinTeam =
+      rawMinTeam !== undefined && Number.isFinite(rawMinTeam)
+        ? Math.max(1, Math.min(100, Math.trunc(rawMinTeam)))
+        : undefined;
+    const parsedMaxTeam =
+      rawMaxTeam !== undefined && Number.isFinite(rawMaxTeam)
+        ? Math.max(1, Math.min(100, Math.trunc(rawMaxTeam)))
+        : undefined;
+    const parsedCapacity =
+      rawCapacity !== undefined && Number.isFinite(rawCapacity)
+        ? Math.max(0, Math.min(100000, Math.trunc(rawCapacity)))
+        : undefined;
 
     const generatedSchedule: CampusEvent['schedule'] = [];
     if (formattedSchedule.startFmt.timeLabel) {
       generatedSchedule.push({
-        time: formattedSchedule.startFmt.timeLabel,
+        time: formattedSchedule.startFmt.timeLabel.slice(0, 80),
         title: 'Event Begins',
-        detail: venue.trim() || mode || '',
+        detail: (venue.trim() || mode || '').slice(0, 500),
       });
     }
     if (formattedSchedule.endFmt.timeLabel) {
       generatedSchedule.push({
-        time: formattedSchedule.endFmt.timeLabel,
+        time: formattedSchedule.endFmt.timeLabel.slice(0, 80),
         title: 'Scheduled Wrap-Up',
-        detail: formattedSchedule.endFmt.dateLabel || '',
+        detail: (formattedSchedule.endFmt.dateLabel || '').slice(0, 500),
       });
     }
 
     const generatedRules: string[] = [];
     if (eligibility.trim()) {
-      generatedRules.push(`Eligibility: ${eligibility.trim()}`);
+      generatedRules.push(`Eligibility: ${eligibility.trim()}`.slice(0, 1000));
     }
     if (parsedMinTeam !== undefined || parsedMaxTeam !== undefined) {
       const teamLabel =
@@ -246,40 +261,40 @@ export function CreateEventPage() {
       organizerInitials: initials,
       category,
       tags,
-      shortDescription: shortDescription.trim() || undefined,
+      shortDescription: shortDescription.trim().slice(0, 500) || undefined,
       dateLabel: formattedSchedule.startFmt.dateLabel,
       isoDate: formattedSchedule.startFmt.isoDate,
       timeLabel: formattedSchedule.startFmt.timeLabel,
       startDateTime: startDateTime || undefined,
       endDateTime: endDateTime || undefined,
       mode: mode || undefined,
-      venue: venue.trim(),
+      venue: venue.trim().slice(0, 200),
       registrationDeadline: formattedSchedule.deadlineFmt,
       registrationDeadlineIso: registrationDeadlineIso || undefined,
-      registrationFee: registrationFee.trim() || undefined,
-      prizePool: prizePool.trim() || undefined,
-      capacity: Number.isFinite(parsedCapacity) ? parsedCapacity : undefined,
-      eligibility: eligibility.trim() || undefined,
-      minTeamSize: Number.isFinite(parsedMinTeam) ? parsedMinTeam : undefined,
-      maxTeamSize: Number.isFinite(parsedMaxTeam) ? parsedMaxTeam : undefined,
-      prizeOrFee: prizeOrFeeSummary,
+      registrationFee: registrationFee.trim().slice(0, 100) || undefined,
+      prizePool: prizePool.trim().slice(0, 100) || undefined,
+      capacity: parsedCapacity,
+      eligibility: eligibility.trim().slice(0, 500) || undefined,
+      minTeamSize: parsedMinTeam,
+      maxTeamSize: parsedMaxTeam,
+      prizeOrFee: prizeOrFeeSummary.slice(0, 120),
       odStatus,
-      odAuthority: showOdFields ? odAuthority.trim() || undefined : undefined,
-      odTimeSlots: showOdFields ? odTimeSlots.trim() || undefined : undefined,
+      odAuthority: showOdFields ? odAuthority.trim().slice(0, 200) || undefined : undefined,
+      odTimeSlots: showOdFields ? odTimeSlots.trim().slice(0, 200) || undefined : undefined,
       odEligibilityConditions: showOdFields
-        ? odEligibilityConditions.trim() || undefined
+        ? odEligibilityConditions.trim().slice(0, 500) || undefined
         : undefined,
       odApplicationUrl: showOdFields ? odApplicationUrl.trim() || undefined : undefined,
       odApplicationDeadline: showOdFields
         ? odApplicationDeadline || undefined
         : undefined,
       odConfirmationSource: showOdFields
-        ? odConfirmationSource.trim() || undefined
+        ? odConfirmationSource.trim().slice(0, 300) || undefined
         : undefined,
-      odNotes: showOdFields ? odNotes.trim() || undefined : undefined,
-      organizerContactName: organizerContactName.trim() || undefined,
-      organizerPhone: organizerPhone.trim() || undefined,
-      organizerEmail: organizerEmail.trim() || undefined,
+      odNotes: showOdFields ? odNotes.trim().slice(0, 1000) || undefined : undefined,
+      organizerContactName: organizerContactName.trim().slice(0, 100) || undefined,
+      organizerPhone: organizerPhone.trim().slice(0, 30) || undefined,
+      organizerEmail: organizerEmail.trim().slice(0, 150) || undefined,
       officialAnnouncementUrl: officialAnnouncementUrl.trim() || undefined,
       visibility,
       scheduledPublishTime: overrideScheduleTime ?? (scheduledPublishTime || undefined),
@@ -288,16 +303,19 @@ export function CreateEventPage() {
       featured,
       posterUrl: persistedPosterUrl,
       posterPublicId: posterPublicId || undefined,
-      description: description.trim() || shortDescription.trim(),
-      schedule:
+      description: (description.trim() || shortDescription.trim()).slice(0, 10000),
+      schedule: (
         existing?.schedule && existing.schedule.length > 0
           ? existing.schedule
-          : generatedSchedule,
-      rules:
-        existing?.rules && existing.rules.length > 0 ? existing.rules : generatedRules,
+          : generatedSchedule
+      ).slice(0, 50),
+      rules: (
+        existing?.rules && existing.rules.length > 0 ? existing.rules : generatedRules
+      ).slice(0, 50),
       registrationUrl: registrationUrl.trim(),
     };
 
+    setSaving(true);
     try {
       if (existing) {
         await updateEvent(existing.id, payload);
@@ -312,6 +330,8 @@ export function CreateEventPage() {
       else navigate('/admin/published-events');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to save event to Firestore', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -364,8 +384,9 @@ export function CreateEventPage() {
             </button>
             <button
               type="button"
+              disabled={saving}
               onClick={() => submitWithState('Draft')}
-              className="px-gutter-sm sm:px-gutter-md py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline"
+              className="px-gutter-sm sm:px-gutter-md py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline disabled:opacity-50"
             >
               <span className="font-label text-label-sm sm:text-label-md">Save Draft</span>
             </button>
@@ -378,18 +399,20 @@ export function CreateEventPage() {
             </button>
             <button
               type="button"
+              disabled={saving}
               onClick={() => setScheduleModalOpen(true)}
-              className="hidden sm:inline-flex px-gutter-md py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline"
+              className="hidden sm:inline-flex px-gutter-md py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline disabled:opacity-50"
             >
               <span className="font-label text-label-md">Schedule</span>
             </button>
             <button
               type="button"
+              disabled={saving}
               onClick={() => submitWithState('Published')}
-              className="px-gutter-sm sm:px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90"
+              className="px-gutter-sm sm:px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-50"
             >
               <span className="font-label text-label-sm sm:text-label-md">
-                {isEdit ? 'Update' : 'Publish'}
+                {saving ? 'Saving...' : isEdit ? 'Update' : 'Publish'}
               </span>
             </button>
           </div>
