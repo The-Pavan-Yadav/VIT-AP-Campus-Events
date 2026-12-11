@@ -16,6 +16,8 @@ import {
 import { auth } from '../../lib/firebase';
 import {
   compressImageForUpload,
+  formatFileSizeLabel,
+  optimizePosterImageClient,
   uploadImageWithProgress,
   validateImageFileClient,
 } from '../../lib/imageUpload';
@@ -46,6 +48,14 @@ export function AdminAiImportPage() {
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [sourceFileKind, setSourceFileKind] = useState<'image' | 'pdf' | null>(null);
   const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string>('');
+  const [optimizingImage, setOptimizingImage] = useState(false);
+  const [compressionStats, setCompressionStats] = useState<{
+    originalBytes: number;
+    compressedBytes: number;
+    reductionPercent: number;
+    wasCompressed: boolean;
+    qualityPreservedNote?: string;
+  } | null>(null);
   const [announcementText, setAnnouncementText] = useState('');
   const [dragActive, setDragActive] = useState(false);
 
@@ -72,6 +82,7 @@ export function AdminAiImportPage() {
   const clearAttachment = () => {
     setSourceFile(null);
     setSourceFileKind(null);
+    setCompressionStats(null);
     setUploadedPosterMeta(null);
     if (sourcePreviewUrl) {
       URL.revokeObjectURL(sourcePreviewUrl);
@@ -81,7 +92,7 @@ export function AdminAiImportPage() {
   };
 
   const handleSelectedAttachment = async (file: File | undefined) => {
-    if (!file || extracting || savingDraft) return;
+    if (!file || extracting || savingDraft || optimizingImage) return;
     setErrorMsg(null);
     const check = await validateAiImportSourceFile(file);
     if (!check.ok || !check.kind) {
@@ -91,11 +102,38 @@ export function AdminAiImportPage() {
       return;
     }
 
-    if (sourcePreviewUrl) URL.revokeObjectURL(sourcePreviewUrl);
-    setSourceFile(file);
-    setSourceFileKind(check.kind);
-    setUploadedPosterMeta(null);
-    setSourcePreviewUrl(check.kind === 'image' ? URL.createObjectURL(file) : '');
+    if (check.kind === 'pdf') {
+      if (sourcePreviewUrl) URL.revokeObjectURL(sourcePreviewUrl);
+      setSourceFile(file);
+      setSourceFileKind('pdf');
+      setCompressionStats(null);
+      setUploadedPosterMeta(null);
+      setSourcePreviewUrl('');
+      return;
+    }
+
+    setOptimizingImage(true);
+    try {
+      const optimized = await optimizePosterImageClient(file);
+      if (sourcePreviewUrl) URL.revokeObjectURL(sourcePreviewUrl);
+      setSourceFile(optimized.file);
+      setSourceFileKind('image');
+      setCompressionStats({
+        originalBytes: optimized.originalBytes,
+        compressedBytes: optimized.compressedBytes,
+        reductionPercent: optimized.reductionPercent,
+        wasCompressed: optimized.wasCompressed,
+        qualityPreservedNote: optimized.qualityPreservedNote,
+      });
+      setUploadedPosterMeta(null);
+      setSourcePreviewUrl(URL.createObjectURL(optimized.file));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to process selected poster image.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
+    } finally {
+      setOptimizingImage(false);
+    }
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -132,26 +170,12 @@ export function AdminAiImportPage() {
       let attachmentMimeType = '';
 
       if (sourceFile) {
-        if (sourceFileKind === 'image' && sourceFile.size > 180 * 1024) {
-          try {
-            const compressed = await compressImageForUpload(sourceFile, {
-              targetMaxBytes: 320 * 1024,
-              hardMaxBytes: 900 * 1024,
-              maxDimension: 1280,
-            });
-            attachmentBase64 = await blobToBase64(compressed.blob);
-            attachmentMimeType = compressed.mimeType;
-          } catch {
-            attachmentBase64 = await blobToBase64(sourceFile);
-            attachmentMimeType = sourceFile.type || 'image/jpeg';
-          }
-        } else {
-          attachmentBase64 = await blobToBase64(sourceFile);
-          attachmentMimeType =
-            sourceFileKind === 'pdf'
-              ? 'application/pdf'
-              : sourceFile.type || 'image/jpeg';
-        }
+        // Image is already adaptively optimized locally upon selection; PDF stays untouched.
+        attachmentBase64 = await blobToBase64(sourceFile);
+        attachmentMimeType =
+          sourceFileKind === 'pdf'
+            ? 'application/pdf'
+            : sourceFile.type || 'image/webp';
       }
 
       const idToken = await user.getIdToken(false);
@@ -265,10 +289,11 @@ export function AdminAiImportPage() {
     const idToken = await user.getIdToken();
     const check = await validateImageFileClient(sourceFile);
     let uploadBlob: Blob = sourceFile;
-    let uploadMime: string = check.detectedMime ?? sourceFile.type ?? 'image/jpeg';
+    let uploadMime: string = check.detectedMime ?? sourceFile.type ?? 'image/webp';
     let uploadName = sourceFile.name;
 
-    if (!check.ok || sourceFile.size > 200 * 1024) {
+    // Only run canvas compression if not already within Cloudinary's <= 1 MB validated limit
+    if (!check.ok) {
       const compressed = await compressImageForUpload(sourceFile);
       uploadBlob = compressed.blob;
       uploadMime = compressed.mimeType;
@@ -425,7 +450,19 @@ export function AdminAiImportPage() {
                 className="sr-only"
               />
 
-              {sourceFile ? (
+              {optimizingImage ? (
+                <div className="min-h-[210px] rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-md flex flex-col items-center justify-center text-center gap-2">
+                  <span className="material-symbols-outlined text-[28px] text-light-primary dark:text-dark-primary animate-spin" aria-hidden="true">
+                    progress_activity
+                  </span>
+                  <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                    Optimizing poster image locally...
+                  </span>
+                  <span className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Targeting ~100–150 KB while preserving poster text readability
+                  </span>
+                </div>
+              ) : sourceFile ? (
                 <div className="border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container-low">
                   {sourceFileKind === 'image' && sourcePreviewUrl ? (
                     <div className="aspect-[2/3] max-h-[260px] w-full flex items-center justify-center bg-light-surface-container dark:bg-dark-surface-container p-2">
@@ -445,17 +482,37 @@ export function AdminAiImportPage() {
                       </p>
                     </div>
                   )}
-                  <div className="px-3 py-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2 font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    <span className="truncate">{sourceFile.name}</span>
-                    <span className="shrink-0">
-                      {(sourceFile.size / 1024).toFixed(0)} KB
-                    </span>
+                  <div className="px-3 py-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-0.5 font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate">{sourceFile.name}</span>
+                      <span className="shrink-0">
+                        {formatFileSizeLabel(sourceFile.size)}
+                      </span>
+                    </div>
+                    {sourceFileKind === 'image' && compressionStats && (
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-[10.5px]">
+                        {compressionStats.wasCompressed ? (
+                          <span className="text-light-primary dark:text-dark-primary font-medium">
+                            {formatFileSizeLabel(compressionStats.originalBytes)} →{' '}
+                            {formatFileSizeLabel(compressionStats.compressedBytes)} (-
+                            {compressionStats.reductionPercent}%)
+                          </span>
+                        ) : (
+                          <span>Already optimized · original retained</span>
+                        )}
+                        {compressionStats.qualityPreservedNote && (
+                          <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            Text clarity preserved
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
                 <button
                   type="button"
-                  disabled={extracting}
+                  disabled={extracting || optimizingImage}
                   onClick={() => fileInputRef.current?.click()}
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -476,7 +533,7 @@ export function AdminAiImportPage() {
                     Drop poster or PDF here, or browse
                   </span>
                   <span className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    PNG, JPG, WebP, or PDF · Max 3 MB
+                    PNG, JPG, WebP up to 20 MB (auto-compressed) · PDF max 3 MB
                   </span>
                 </button>
               )}
@@ -549,7 +606,7 @@ export function AdminAiImportPage() {
             </p>
             <button
               type="button"
-              disabled={extracting || (!sourceFile && !announcementText.trim())}
+              disabled={extracting || optimizingImage || (!sourceFile && !announcementText.trim())}
               onClick={() => void handleExtract()}
               className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-95 disabled:opacity-50 transition-all duration-state-change"
             >

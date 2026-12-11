@@ -17,7 +17,15 @@ import {
   buildEventPayloadFromAiDraft,
   buildPreviewCampusEventFromDraft,
   findPotentialDuplicateEvents,
+  validateAiImportSourceFile,
 } from '../src/lib/aiEventImport.ts';
+import {
+  computeCompressionReduction,
+  formatFileSizeLabel,
+  MAX_RAW_IMAGE_INPUT_BYTES,
+  shouldKeepOriginalImage,
+  validateImageHeaderAndMaxBytes,
+} from '../src/lib/imageUpload.ts';
 
 function buildMinimalPngBuffer(width = 640, height = 960) {
   const buf = Buffer.alloc(32, 0);
@@ -495,4 +503,76 @@ test('buildEventPayloadFromAiDraft builds incomplete Draft payloads safely and a
   assert.ok(importPageSrc.includes('Save as Draft'));
   assert.ok(importPageSrc.includes('Review &amp; Publish'));
   assert.ok(importPageSrc.includes('savedDraftId'));
+  assert.ok(importPageSrc.includes('optimizePosterImageClient'));
+});
+
+test('Client image compression helpers accept up to 20 MB images, separate PDF limits, and never enlarge optimized files', async () => {
+  assert.equal(MAX_RAW_IMAGE_INPUT_BYTES, 20 * 1024 * 1024);
+  assert.equal(formatFileSizeLabel(145 * 1024), '145 KB');
+  assert.equal(formatFileSizeLabel(4.5 * 1024 * 1024), '4.50 MB');
+
+  assert.deepEqual(computeCompressionReduction(5_000_000, 150_000), {
+    originalBytes: 5_000_000,
+    compressedBytes: 150_000,
+    reductionPercent: 97,
+  });
+  assert.deepEqual(computeCompressionReduction(100_000, 125_000), {
+    originalBytes: 100_000,
+    compressedBytes: 125_000,
+    reductionPercent: 0,
+  });
+
+  // Never re-encode/enlarge already-optimized files within dimensions & <= 150 KB
+  assert.equal(
+    shouldKeepOriginalImage({
+      originalBytes: 112 * 1024,
+      width: 1000,
+      height: 1500,
+      maxDimension: 1600,
+      targetMaxBytes: 150 * 1024,
+      hardMaxBytes: 1024 * 1024,
+    }),
+    true,
+  );
+  // Keep original if compressed candidate is larger than original
+  assert.equal(
+    shouldKeepOriginalImage({
+      originalBytes: 220 * 1024,
+      candidateBytes: 260 * 1024,
+      width: 1080,
+      height: 1350,
+      maxDimension: 1400,
+      targetMaxBytes: 150 * 1024,
+      hardMaxBytes: 1024 * 1024,
+    }),
+    true,
+  );
+
+  // Header & 20 MB boundary validation
+  const pngHead = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(validateImageHeaderAndMaxBytes(pngHead, 18 * 1024 * 1024).ok, true);
+  assert.equal(validateImageHeaderAndMaxBytes(pngHead, 21 * 1024 * 1024).ok, false);
+  assert.equal(validateImageHeaderAndMaxBytes(new Uint8Array(Buffer.from('<svg></svg>')), 5000).ok, false);
+
+  // validateAiImportSourceFile accepts up to 20 MB image but keeps PDF strictly capped at 3 MB
+  const bigValidPng = {
+    size: 18 * 1024 * 1024,
+    slice: () => new Blob([pngHead]),
+  };
+  const bigImgCheck = await validateAiImportSourceFile(bigValidPng);
+  assert.equal(bigImgCheck.ok, true);
+  assert.equal(bigImgCheck.kind, 'image');
+
+  const tooBigImgCheck = await validateAiImportSourceFile({
+    size: 21 * 1024 * 1024,
+    slice: () => new Blob([pngHead]),
+  });
+  assert.equal(tooBigImgCheck.ok, false);
+
+  const pdfHead = new Uint8Array(Buffer.from('%PDF-1.4\n1 0 obj', 'ascii'));
+  const bigPdfCheck = await validateAiImportSourceFile({
+    size: 4 * 1024 * 1024,
+    slice: () => new Blob([pdfHead]),
+  });
+  assert.equal(bigPdfCheck.ok, false);
 });

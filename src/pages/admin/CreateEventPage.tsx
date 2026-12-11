@@ -276,7 +276,8 @@ export function CreateEventPage() {
         let uploadMime: string = check.detectedMime ?? pendingPosterFile.type ?? 'image/jpeg';
         let uploadName = pendingPosterFile.name;
 
-        if (!check.ok || pendingPosterFile.size > 200 * 1024) {
+        // Upload directly if already optimized <= 1 MB; otherwise compress automatically once.
+        if (!check.ok) {
           const compressed = await compressImageForUpload(pendingPosterFile);
           uploadBlob = compressed.blob;
           uploadMime = compressed.mimeType;

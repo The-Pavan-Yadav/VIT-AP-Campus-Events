@@ -3,10 +3,14 @@ import {
   formatIstDateTimeDisplay,
   formatIstDisplayDate,
 } from './eventLifecycle.ts';
-import { sniffBrowserImageMagicBytes } from './imageUpload.ts';
+import {
+  MAX_RAW_IMAGE_INPUT_BYTES,
+  sniffBrowserImageMagicBytes,
+} from './imageUpload.ts';
 import type { CampusEvent, EventCategory, OdStatus, PublishState } from '../types/index.ts';
 
-export const MAX_AI_IMPORT_FILE_BYTES = 3 * 1024 * 1024; // 3 MB
+export const MAX_AI_IMPORT_FILE_BYTES = 3 * 1024 * 1024; // 3 MB server limit / PDF limit
+export const MAX_AI_IMPORT_IMAGE_INPUT_BYTES = MAX_RAW_IMAGE_INPUT_BYTES; // 20 MB client image selection limit before auto-compression
 export const MAX_AI_IMPORT_TEXT_CHARS_UI = 20_000;
 
 export interface AiExtractedEventFormPrefill {
@@ -84,13 +88,6 @@ export async function validateAiImportSourceFile(file: File): Promise<ValidatedA
   if (!file || file.size === 0) {
     return { ok: false, error: 'Selected file is empty.' };
   }
-  if (file.size > MAX_AI_IMPORT_FILE_BYTES) {
-    const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
-    return {
-      ok: false,
-      error: `File size (${sizeMb} MB) exceeds the 3 MB maximum limit for AI extraction.`,
-    };
-  }
 
   const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
   const isPdf =
@@ -102,17 +99,31 @@ export async function validateAiImportSourceFile(file: File): Promise<ValidatedA
     head[4] === 0x2d; // -
 
   if (isPdf) {
+    if (file.size > MAX_AI_IMPORT_FILE_BYTES) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+      return {
+        ok: false,
+        error: `PDF size (${sizeMb} MB) exceeds the 3 MB maximum limit.`,
+      };
+    }
     return { ok: true, kind: 'pdf', mimeType: 'application/pdf' };
   }
 
   const detectedImg = sniffBrowserImageMagicBytes(head);
   if (detectedImg) {
+    if (file.size > MAX_AI_IMPORT_IMAGE_INPUT_BYTES) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+      return {
+        ok: false,
+        error: `Image size (${sizeMb} MB) exceeds the 20 MB maximum selection limit.`,
+      };
+    }
     return { ok: true, kind: 'image', mimeType: detectedImg };
   }
 
   return {
     ok: false,
-    error: 'Unsupported file type. Upload a valid PNG, JPG, WebP image or PDF document.',
+    error: 'Unsupported file type. Upload a valid PNG, JPG, JPEG, WebP image or PDF document.',
   };
 }
 

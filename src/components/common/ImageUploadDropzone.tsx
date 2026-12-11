@@ -2,7 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { auth } from '../../lib/firebase';
 import {
   compressImageForUpload,
+  formatFileSizeLabel,
+  MAX_RAW_IMAGE_INPUT_BYTES,
   MediaUploadPurpose,
+  optimizePosterImageClient,
   UploadedMediaAsset,
   uploadImageWithProgress,
   validateImageFileClient,
@@ -116,6 +119,43 @@ export function ImageUploadDropzone({
     setErrorMsg('');
     setOversizedPendingFile(null);
 
+    if (optimizeForWeb) {
+      const check = await validateImageFileClient(file, { maxBytes: MAX_RAW_IMAGE_INPUT_BYTES });
+      if (!check.ok) {
+        setErrorMsg(check.error ?? 'Invalid image file.');
+        onToast?.(check.error ?? 'Invalid image file.', 'error');
+        return;
+      }
+
+      try {
+        const optimized = await optimizePosterImageClient(file);
+        if (optimized.wasCompressed) {
+          setSelectedInfo(
+            `${formatFileSizeLabel(optimized.originalBytes)} → ${formatFileSizeLabel(optimized.compressedBytes)} (-${optimized.reductionPercent}%)`,
+          );
+        }
+        await performUpload(optimized.blob, optimized.mimeType, optimized.fileName, publicId);
+        return;
+      } catch (err) {
+        if (file.size > 1024 * 1024) {
+          const msg = err instanceof Error ? err.message : 'Unable to compress image cleanly.';
+          setErrorMsg(msg);
+          setOversizedPendingFile(file);
+          onToast?.(msg, 'error');
+          return;
+        }
+        // Fallback to uploading validated <=1 MB file cleanly
+      }
+
+      await performUpload(
+        file,
+        check.detectedMime ?? file.type ?? 'image/jpeg',
+        file.name,
+        publicId,
+      );
+      return;
+    }
+
     const check = await validateImageFileClient(file);
     if (!check.ok) {
       setErrorMsg(check.error ?? 'Invalid image file.');
@@ -124,16 +164,6 @@ export function ImageUploadDropzone({
       }
       onToast?.(check.error ?? 'Invalid image file.', 'error');
       return;
-    }
-
-    if (optimizeForWeb && file.size > 200 * 1024) {
-      try {
-        const compressed = await compressImageForUpload(file);
-        await performUpload(compressed.blob, compressed.mimeType, compressed.fileName, publicId);
-        return;
-      } catch {
-        // Fallback to uploading validated <=1 MB file cleanly
-      }
     }
 
     await performUpload(
@@ -273,7 +303,7 @@ export function ImageUploadDropzone({
       <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
         <div className="flex flex-wrap items-center gap-gutter-md">
           <p className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Maximum file size: 1 MB · JPG, JPEG, PNG, or WebP
+            Maximum file size: 1 MB (auto-optimizes images up to 20 MB)
           </p>
           <label className="inline-flex items-center gap-1.5 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer">
             <input
@@ -283,7 +313,7 @@ export function ImageUploadDropzone({
               onChange={(e) => setOptimizeForWeb(e.target.checked)}
               className="rounded border-light-outline-variant dark:border-dark-outline-variant text-light-primary focus:ring-light-primary"
             />
-            <span>Optimize (~100–200 KB)</span>
+            <span>Optimize (~100–150 KB)</span>
           </label>
         </div>
 

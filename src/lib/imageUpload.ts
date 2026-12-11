@@ -1,5 +1,9 @@
 import { MAX_POSTER_BYTES, TARGET_OPTIMIZED_POSTER_BYTES } from './cloudinaryUrl.ts';
 
+export const MAX_RAW_IMAGE_INPUT_BYTES = 20 * 1024 * 1024; // 20 MB local input cap
+export const TARGET_AI_POSTER_BYTES = 150 * 1024; // ~100-150 KB target for fast Gemini & Cloudinary uploads
+export const SOFT_READABILITY_POSTER_BYTES = 280 * 1024; // Tolerance ceiling before crushing small poster text
+
 export type MediaUploadPurpose = 'event_poster' | 'issue_screenshot';
 
 export interface ValidatedClientImage {
@@ -82,7 +86,102 @@ function loadHtmlImageFromBlob(blob: Blob): Promise<{ width: number; height: num
   });
 }
 
-export async function validateImageFileClient(file: File): Promise<ValidatedClientImage> {
+export interface OptimizedClientImage {
+  file: File;
+  blob: Blob;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  fileName: string;
+  width: number;
+  height: number;
+  originalBytes: number;
+  compressedBytes: number;
+  reductionPercent: number;
+  wasCompressed: boolean;
+  qualityPreservedNote?: string;
+}
+
+export function formatFileSizeLabel(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+export function computeCompressionReduction(
+  originalBytes: number,
+  compressedBytes: number,
+): { originalBytes: number; compressedBytes: number; reductionPercent: number } {
+  if (!Number.isFinite(originalBytes) || originalBytes <= 0 || compressedBytes >= originalBytes) {
+    return {
+      originalBytes: Math.max(0, Math.round(originalBytes || 0)),
+      compressedBytes: Math.max(0, Math.round(compressedBytes || 0)),
+      reductionPercent: 0,
+    };
+  }
+  const pct = Math.round(((originalBytes - compressedBytes) / originalBytes) * 100);
+  return {
+    originalBytes: Math.round(originalBytes),
+    compressedBytes: Math.round(compressedBytes),
+    reductionPercent: Math.max(0, Math.min(99, pct)),
+  };
+}
+
+export function shouldKeepOriginalImage(params: {
+  originalBytes: number;
+  candidateBytes?: number;
+  width: number;
+  height: number;
+  maxDimension: number;
+  targetMaxBytes: number;
+  hardMaxBytes: number;
+}): boolean {
+  const { originalBytes, candidateBytes, width, height, maxDimension, targetMaxBytes, hardMaxBytes } =
+    params;
+  const withinDims = Math.max(width, height) <= maxDimension;
+  if (originalBytes <= targetMaxBytes && originalBytes <= hardMaxBytes && withinDims) {
+    return true;
+  }
+  if (
+    typeof candidateBytes === 'number' &&
+    candidateBytes >= originalBytes &&
+    originalBytes <= hardMaxBytes &&
+    withinDims
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function validateImageHeaderAndMaxBytes(
+  headBytes: Uint8Array,
+  fileSize: number,
+  maxBytes = MAX_RAW_IMAGE_INPUT_BYTES,
+): { ok: boolean; detectedMime?: 'image/jpeg' | 'image/png' | 'image/webp'; error?: string } {
+  if (!fileSize || fileSize <= 0) {
+    return { ok: false, error: 'Selected image file is empty.' };
+  }
+  const detectedMime = sniffBrowserImageMagicBytes(headBytes);
+  if (!detectedMime) {
+    return {
+      ok: false,
+      error: 'Unsupported image format. Only valid JPG, JPEG, PNG, and WebP images are allowed.',
+    };
+  }
+  if (fileSize > maxBytes) {
+    return {
+      ok: false,
+      detectedMime,
+      error: `Image (${formatFileSizeLabel(fileSize)}) exceeds the ${formatFileSizeLabel(maxBytes)} limit.`,
+    };
+  }
+  return { ok: true, detectedMime };
+}
+
+export async function validateImageFileClient(
+  file: File,
+  { maxBytes = MAX_POSTER_BYTES }: { maxBytes?: number } = {},
+): Promise<ValidatedClientImage> {
   if (!file || file.size === 0) {
     return { ok: false, bytes: 0, error: 'Selected image file is empty.' };
   }
@@ -113,8 +212,7 @@ export async function validateImageFileClient(file: File): Promise<ValidatedClie
     };
   }
 
-  if (file.size > MAX_POSTER_BYTES) {
-    const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+  if (file.size > maxBytes) {
     return {
       ok: false,
       oversized: true,
@@ -122,7 +220,10 @@ export async function validateImageFileClient(file: File): Promise<ValidatedClie
       width,
       height,
       bytes: file.size,
-      error: `File size (${sizeMb} MB) exceeds the strict 1 MB limit. Choose a smaller image or click "Compress (~150 KB) & Upload".`,
+      error:
+        maxBytes === MAX_POSTER_BYTES
+          ? `File size (${formatFileSizeLabel(file.size)}) exceeds the strict 1 MB limit. Choose a smaller image or optimize below.`
+          : `Image (${formatFileSizeLabel(file.size)}) exceeds the ${formatFileSizeLabel(maxBytes)} maximum input limit.`,
     };
   }
 
@@ -142,29 +243,62 @@ function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string, quality: numb
 }
 
 /**
- * Compresses and optimizes an image via an offscreen canvas toward ~100-200 KB while preserving crisp text readability.
+ * Adaptively compresses & scales a local poster image (PNG, JPG/JPEG, WebP up to 20 MB)
+ * toward ~100-150 KB while preserving text readability, aspect ratio, and never enlarging
+ * already-optimized assets. Runs 100% in the browser without external calls.
  */
-export async function compressImageForUpload(
+export async function optimizePosterImageClient(
   file: File,
   {
-    targetMaxBytes = TARGET_OPTIMIZED_POSTER_BYTES,
+    targetMaxBytes = TARGET_AI_POSTER_BYTES,
+    softMaxBytes = SOFT_READABILITY_POSTER_BYTES,
     hardMaxBytes = MAX_POSTER_BYTES,
-    maxDimension = 1600,
-  }: { targetMaxBytes?: number; hardMaxBytes?: number; maxDimension?: number } = {},
-): Promise<{ blob: Blob; mimeType: 'image/webp' | 'image/jpeg'; fileName: string; width: number; height: number }> {
-  const objectUrl = URL.createObjectURL(file);
-  const img = new Image();
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve();
-    img.onerror = () => reject(new Error('Unable to decode image for compression.'));
-    img.src = objectUrl;
-  }).finally(() => {
-    URL.revokeObjectURL(objectUrl);
-  });
+    maxDimension = 1400,
+    minReadableEdge = 900,
+  }: {
+    targetMaxBytes?: number;
+    softMaxBytes?: number;
+    hardMaxBytes?: number;
+    maxDimension?: number;
+    minReadableEdge?: number;
+  } = {},
+): Promise<OptimizedClientImage> {
+  const headBuffer = await file.slice(0, 16).arrayBuffer();
+  const headerCheck = validateImageHeaderAndMaxBytes(
+    new Uint8Array(headBuffer),
+    file.size,
+    MAX_RAW_IMAGE_INPUT_BYTES,
+  );
+  if (!headerCheck.ok || !headerCheck.detectedMime) {
+    throw new Error(headerCheck.error ?? 'Invalid image file.');
+  }
+  const origMime = headerCheck.detectedMime;
 
-  const scale = Math.min(1, maxDimension / Math.max(img.naturalWidth, img.naturalHeight));
-  let curWidth = Math.max(1, Math.round(img.naturalWidth * scale));
-  let curHeight = Math.max(1, Math.round(img.naturalHeight * scale));
+  const { width: origW, height: origH, img } = await loadHtmlImageFromBlob(file);
+
+  if (
+    shouldKeepOriginalImage({
+      originalBytes: file.size,
+      width: origW,
+      height: origH,
+      maxDimension,
+      targetMaxBytes,
+      hardMaxBytes,
+    })
+  ) {
+    return {
+      file,
+      blob: file,
+      mimeType: origMime,
+      fileName: file.name,
+      width: origW,
+      height: origH,
+      originalBytes: file.size,
+      compressedBytes: file.size,
+      reductionPercent: 0,
+      wasCompressed: false,
+    };
+  }
 
   const tryEncode = async (
     w: number,
@@ -177,6 +311,8 @@ export async function compressImageForUpload(
     canvas.height = h;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     if (mime === 'image/jpeg') {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, w, h);
@@ -187,7 +323,9 @@ export async function compressImageForUpload(
     for (const q of qualities) {
       const candidate = await canvasToBlob(canvas, mime, q);
       if (!candidate) continue;
-      best = candidate;
+      if (!best || candidate.size < best.size) {
+        best = candidate;
+      }
       if (candidate.size <= targetMaxBytes) {
         return candidate;
       }
@@ -195,39 +333,144 @@ export async function compressImageForUpload(
     return best;
   };
 
-  let mimeType: 'image/webp' | 'image/jpeg' = 'image/webp';
-  let resultBlob = await tryEncode(curWidth, curHeight, 'image/webp', [0.86, 0.78, 0.68, 0.58]);
-  if (!resultBlob || resultBlob.type !== 'image/webp') {
-    mimeType = 'image/jpeg';
-    resultBlob = await tryEncode(curWidth, curHeight, 'image/jpeg', [0.86, 0.78, 0.68, 0.58]);
-  }
+  // Never upscale; preserve exact aspect ratio
+  const initialScale = Math.min(1, maxDimension / Math.max(origW, origH));
+  let curW = Math.max(1, Math.round(origW * initialScale));
+  let curH = Math.max(1, Math.round(origH * initialScale));
 
-  if (resultBlob && resultBlob.size > targetMaxBytes) {
-    const stepDownScale = 0.75;
-    curWidth = Math.max(480, Math.round(curWidth * stepDownScale));
-    curHeight = Math.max(270, Math.round(curHeight * stepDownScale));
-    const smaller = await tryEncode(curWidth, curHeight, mimeType, [0.76, 0.65, 0.54]);
-    if (smaller && smaller.size < resultBlob.size) {
-      resultBlob = smaller;
+  let mimeType: 'image/webp' | 'image/jpeg' = 'image/webp';
+  let bestBlob = await tryEncode(curW, curH, 'image/webp', [0.86, 0.78, 0.72]);
+  if (!bestBlob || bestBlob.type !== 'image/webp') {
+    mimeType = 'image/jpeg';
+    bestBlob = await tryEncode(curW, curH, 'image/jpeg', [0.86, 0.78, 0.72]);
+  }
+  let bestW = curW;
+  let bestH = curH;
+
+  // Adaptive step 2: moderate resolution scaling down toward minReadableEdge while keeping poster text sharp
+  if (bestBlob && bestBlob.size > targetMaxBytes) {
+    const curLong = Math.max(curW, curH);
+    const nextLong = Math.max(Math.min(curLong, minReadableEdge), Math.round(curLong * 0.78));
+    if (nextLong < curLong) {
+      const factor = nextLong / curLong;
+      curW = Math.max(1, Math.round(curW * factor));
+      curH = Math.max(1, Math.round(curH * factor));
+      const candidate = await tryEncode(curW, curH, mimeType, [0.76, 0.70, 0.65]);
+      if (candidate && candidate.size < bestBlob.size) {
+        bestBlob = candidate;
+        bestW = curW;
+        bestH = curH;
+      }
     }
   }
 
-  if (!resultBlob) {
+  // Adaptive step 3: ONLY reduce further if readability tolerance ceiling (softMaxBytes) or hardMaxBytes is exceeded
+  if (bestBlob && bestBlob.size > Math.min(softMaxBytes, hardMaxBytes)) {
+    for (let attempt = 0; attempt < 2 && bestBlob.size > hardMaxBytes; attempt += 1) {
+      const stepFactor = 0.76;
+      curW = Math.max(480, Math.round(curW * stepFactor));
+      curH = Math.max(480, Math.round(curH * stepFactor));
+      const candidate = await tryEncode(curW, curH, mimeType, [0.64, 0.56, 0.48]);
+      if (candidate && candidate.size < bestBlob.size) {
+        bestBlob = candidate;
+        bestW = curW;
+        bestH = curH;
+      }
+    }
+    if (bestBlob.size > softMaxBytes && bestBlob.size <= hardMaxBytes) {
+      // Optionally nudge slightly down once more if > softMaxBytes while preserving readable fonts
+      const stepW = Math.max(720, Math.round(curW * 0.85));
+      const stepH = Math.max(720, Math.round(curH * 0.85));
+      if (stepW < curW || stepH < curH) {
+        const candidate = await tryEncode(stepW, stepH, mimeType, [0.66, 0.60]);
+        if (candidate && candidate.size < bestBlob.size) {
+          bestBlob = candidate;
+          bestW = stepW;
+          bestH = stepH;
+        }
+      }
+    }
+  }
+
+  if (!bestBlob) {
     throw new Error('Browser canvas compression failed for this image.');
   }
-  if (resultBlob.size > hardMaxBytes) {
-    throw new Error('Compressed image still exceeds 1 MB. Please pick a smaller image.');
+  if (bestBlob.size > hardMaxBytes) {
+    throw new Error(
+      `Compressed image (${formatFileSizeLabel(bestBlob.size)}) still exceeds ${formatFileSizeLabel(hardMaxBytes)}. Please choose a simpler poster.`,
+    );
+  }
+
+  if (
+    shouldKeepOriginalImage({
+      originalBytes: file.size,
+      candidateBytes: bestBlob.size,
+      width: origW,
+      height: origH,
+      maxDimension,
+      targetMaxBytes,
+      hardMaxBytes,
+    })
+  ) {
+    return {
+      file,
+      blob: file,
+      mimeType: origMime,
+      fileName: file.name,
+      width: origW,
+      height: origH,
+      originalBytes: file.size,
+      compressedBytes: file.size,
+      reductionPercent: 0,
+      wasCompressed: false,
+    };
   }
 
   const baseName = file.name.replace(/\.[^.]+$/, '') || 'poster';
   const ext = mimeType === 'image/webp' ? 'webp' : 'jpg';
+  const fileName = `${baseName}.${ext}`;
+  const optimizedFile = new File([bestBlob], fileName, {
+    type: mimeType,
+    lastModified: file.lastModified,
+  });
+  const stats = computeCompressionReduction(file.size, optimizedFile.size);
+  const qualityPreservedNote =
+    optimizedFile.size > targetMaxBytes
+      ? 'Kept slightly above 150 KB to preserve poster text readability'
+      : undefined;
+
   return {
-    blob: resultBlob,
+    file: optimizedFile,
+    blob: optimizedFile,
     mimeType,
-    fileName: `${baseName}.${ext}`,
-    width: curWidth,
-    height: curHeight,
+    fileName,
+    width: bestW,
+    height: bestH,
+    originalBytes: stats.originalBytes,
+    compressedBytes: stats.compressedBytes,
+    reductionPercent: stats.reductionPercent,
+    wasCompressed: true,
+    qualityPreservedNote,
   };
+}
+
+/**
+ * Compresses and optimizes an image via offscreen canvas (delegating to optimizePosterImageClient).
+ */
+export async function compressImageForUpload(
+  file: File,
+  {
+    targetMaxBytes = TARGET_OPTIMIZED_POSTER_BYTES,
+    hardMaxBytes = MAX_POSTER_BYTES,
+    maxDimension = 1600,
+  }: { targetMaxBytes?: number; hardMaxBytes?: number; maxDimension?: number } = {},
+): Promise<OptimizedClientImage> {
+  return optimizePosterImageClient(file, {
+    targetMaxBytes,
+    softMaxBytes: Math.max(targetMaxBytes, SOFT_READABILITY_POSTER_BYTES),
+    hardMaxBytes,
+    maxDimension,
+  });
 }
 
 function blobToBase64(blob: Blob): Promise<string> {
