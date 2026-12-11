@@ -149,32 +149,31 @@ export function EventDetailsPage() {
         </nav>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-gutter-lg items-start">
-          {/* Left Column: Poster + Narrative + Schedule + OD Info */}
+          {/* Left Column: Poster (omitted for text-only / completed events) + Narrative + Schedule + OD Info */}
           <div className="lg:col-span-8 flex flex-col gap-3.5 md:gap-gutter-lg min-w-0">
-            <button
-              type="button"
-              onClick={() => event.posterUrl && setPosterZoomOpen(true)}
-              disabled={!event.posterUrl}
-              aria-label={event.posterUrl ? `View full-screen poster for ${event.title}` : event.title}
-              className="w-full max-w-[260px] sm:max-w-[300px] md:max-w-[360px] mx-auto lg:mx-0 rounded-xl md:rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container flex flex-col group disabled:cursor-default"
-            >
-              <div className="w-full aspect-[2/3] p-1.5 md:p-2 flex items-center justify-center overflow-hidden">
-                <EventPosterImage
-                  src={event.posterUrl}
-                  alt={event.title}
-                  sizes="(max-width: 768px) 300px, 360px"
-                  className="w-full h-full object-contain group-hover:scale-[1.01] transition-transform duration-surface-enter"
-                />
-              </div>
-              {event.posterUrl && (
+            {event.posterUrl && event.lifecycleStatus !== 'Completed' && (
+              <button
+                type="button"
+                onClick={() => setPosterZoomOpen(true)}
+                aria-label={`View full-screen poster for ${event.title}`}
+                className="w-full max-w-[260px] sm:max-w-[300px] md:max-w-[360px] mx-auto lg:mx-0 rounded-xl md:rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container flex flex-col group"
+              >
+                <div className="w-full aspect-[2/3] p-1.5 md:p-2 flex items-center justify-center overflow-hidden">
+                  <EventPosterImage
+                    src={event.posterUrl}
+                    alt={event.title}
+                    sizes="(max-width: 768px) 300px, 360px"
+                    className="w-full h-full object-contain group-hover:scale-[1.01] transition-transform duration-surface-enter"
+                  />
+                </div>
                 <span className="w-full px-3 py-1.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-[11px] inline-flex items-center justify-center gap-1.5">
                   <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                     zoom_in
                   </span>
                   Tap poster to zoom full screen
                 </span>
-              )}
-            </button>
+              </button>
+            )}
 
             <div className="flex flex-col gap-gutter-sm">
               <div className="flex flex-wrap items-center gap-gutter-sm">

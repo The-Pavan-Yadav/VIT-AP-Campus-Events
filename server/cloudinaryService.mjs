@@ -420,7 +420,54 @@ export async function destroyCloudinaryAsset(
   return {
     ok: true,
     result: String(payload?.result || 'unknown'),
+    invalidated: true,
   };
+}
+
+/**
+ * Extracts a project Cloudinary publicId from a stored Cloudinary URL when posterPublicId is absent.
+ */
+export function extractCloudinaryPublicIdFromUrl(url) {
+  if (typeof url !== 'string' || !url.trim()) return '';
+  const trimmed = url.trim();
+  if (!/^https:\/\/res\.cloudinary\.com\//i.test(trimmed)) return '';
+  const marker = '/vitap-campus-events/';
+  const idx = trimmed.indexOf(marker);
+  if (idx === -1) return '';
+  const tail = trimmed.slice(idx + 1).split(/[?#]/)[0];
+  return tail.replace(/\.[a-z0-9]+$/i, '');
+}
+
+/**
+ * Deletes an image (plus derived transformations via invalidate=true) with bounded transient retries.
+ */
+export async function destroyCloudinaryAssetWithRetry(
+  { publicId, accessMode = 'upload' },
+  { fetchImpl = fetch, env = process.env, retryDelaysMs = [250, 750] } = {},
+) {
+  let attempt = 0;
+  while (true) {
+    attempt += 1;
+    try {
+      const res = await destroyCloudinaryAsset(
+        { publicId, accessMode },
+        { fetchImpl, env },
+      );
+      return { ...res, attempts: attempt };
+    } catch (err) {
+      const status = typeof err?.statusCode === 'number' ? err.statusCode : 0;
+      const retryIdx = attempt - 1;
+      // Do not retry deterministic 4xx configuration/validation errors
+      if (retryIdx >= retryDelaysMs.length || (status >= 400 && status < 500 && status !== 429)) {
+        err.cleanupAttempts = attempt;
+        throw err;
+      }
+      const delay = retryDelaysMs[retryIdx];
+      if (delay > 0) {
+        await new Promise((r) => setTimeout(r, delay));
+      }
+    }
+  }
 }
 
 /**

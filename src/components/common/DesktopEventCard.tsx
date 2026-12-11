@@ -13,6 +13,8 @@ interface DesktopEventCardProps {
 export function DesktopEventCard({ event, featuredAction = false }: DesktopEventCardProps) {
   const { savedEventIds, toggleBookmark } = useAppState();
   const isSaved = savedEventIds.includes(event.id);
+  const isCompleted = event.lifecycleStatus === 'Completed';
+  const showPosterFrame = !isCompleted && Boolean(event.posterUrl);
   const shortDeadline = event.registrationDeadline.split('·')[0].trim();
   const shortPrizeOrFee = event.prizeOrFee.split('·')[0].trim();
   const dateTimeText = [event.dateLabel, event.timeLabel].filter(Boolean).join(' · ');
@@ -20,18 +22,20 @@ export function DesktopEventCard({ event, featuredAction = false }: DesktopEvent
   return (
     <article className="w-full max-w-[260px] h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline rounded-md overflow-hidden flex flex-col justify-between transition-colors duration-state-change ease-state-change">
       <div className="flex flex-col min-w-0">
-        <Link
-          to={`/events/${event.id}`}
-          className="relative aspect-[2/3] w-full p-1.5 bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center group"
-        >
-          <EventPosterImage
-            src={event.posterUrl}
-            alt={event.title}
-            className="w-full h-full object-contain group-hover:scale-[1.01] transition-transform duration-surface-enter"
-          />
-        </Link>
+        {showPosterFrame && (
+          <Link
+            to={`/events/${event.id}`}
+            className="relative aspect-[2/3] w-full p-1.5 bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center group"
+          >
+            <EventPosterImage
+              src={event.posterUrl}
+              alt={event.title}
+              className="w-full h-full object-contain group-hover:scale-[1.01] transition-transform duration-surface-enter"
+            />
+          </Link>
+        )}
 
-        <div className="p-2.5 flex flex-col gap-1.5 min-w-0">
+        <div className={`${isCompleted ? 'p-3.5' : 'p-2.5'} flex flex-col gap-1.5 min-w-0`}>
           <div className="flex items-center justify-between gap-1.5 min-w-0">
             {event.category ? (
               <span className="font-label text-[11px] leading-4 text-light-primary dark:text-dark-primary truncate">
@@ -53,6 +57,12 @@ export function DesktopEventCard({ event, featuredAction = false }: DesktopEvent
               </h3>
             </Link>
           </header>
+
+          {isCompleted && event.shortDescription && (
+            <p className="font-body text-[12px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2">
+              {event.shortDescription}
+            </p>
+          )}
 
           <div className="flex flex-col gap-1 pt-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0">
             {dateTimeText && (

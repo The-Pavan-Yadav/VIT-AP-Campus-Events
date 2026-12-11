@@ -12,6 +12,8 @@ interface MobileEventCardProps {
 export function MobileEventCard({ event, slideMode = false }: MobileEventCardProps) {
   const { savedEventIds, toggleBookmark } = useAppState();
   const isSaved = savedEventIds.includes(event.id);
+  const isCompleted = event.lifecycleStatus === 'Completed';
+  const showPosterFrame = !isCompleted && Boolean(event.posterUrl);
   const shortDate = event.dateLabel.replace(/,?\s*20\d{2}$/, '');
 
   return (
@@ -24,15 +26,17 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
         to={`/events/${event.id}`}
         className="flex flex-col flex-1 group focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus:outline-none min-w-0"
       >
-        <div className="relative aspect-[2/3] w-full bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex items-center justify-center p-1 overflow-hidden">
-          <EventPosterImage
-            src={event.posterUrl}
-            alt={event.title}
-            className="w-full h-full object-contain group-active:scale-[0.99] transition-transform duration-state-change"
-          />
-        </div>
+        {showPosterFrame && (
+          <div className="relative aspect-[2/3] w-full bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex items-center justify-center p-1 overflow-hidden">
+            <EventPosterImage
+              src={event.posterUrl}
+              alt={event.title}
+              className="w-full h-full object-contain group-active:scale-[0.99] transition-transform duration-state-change"
+            />
+          </div>
+        )}
 
-        <div className="p-2 flex-1 flex flex-col justify-between gap-1.5 min-w-0">
+        <div className={`${isCompleted ? 'p-2.5' : 'p-2'} flex-1 flex flex-col justify-between gap-1.5 min-w-0`}>
           <div className="flex flex-col gap-1 min-w-0">
             {(event.category || shortDate) && (
               <div className="flex items-center justify-between gap-1 font-mono text-[10px] leading-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">

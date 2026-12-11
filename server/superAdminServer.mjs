@@ -47,10 +47,15 @@ import {
   countFirestoreAssetReferences,
   createRateLimiter,
   decodeAndValidateBase64Image,
-  destroyCloudinaryAsset,
+  destroyCloudinaryAssetWithRetry,
   loadServerEnvFile,
   uploadImageToCloudinary,
 } from './cloudinaryService.mjs';
+import {
+  cleanupCompletedEventPosters,
+  isEventCompletedForArchiving,
+  stripPosterMetadataFieldsForPublic,
+} from './posterCleanupService.mjs';
 import {
   ALLOWED_ADMIN_JOB_TITLES,
   assertAdminClaims,
@@ -311,10 +316,32 @@ async function runScheduledAutomationCycle(adminDb, adminMessaging) {
     // Non-blocking closing-soon trigger
   }
 
+  let posterCleanup = {
+    completedCandidatesCount: 0,
+    archivedCount: 0,
+    postersDeletedCount: 0,
+    failedCount: 0,
+  };
+  try {
+    const cleanupRes = await cleanupCompletedEventPosters(adminDb, { dryRun: false });
+    if (cleanupRes.shouldInvalidateCache) {
+      invalidatePublicBootstrapCache();
+    }
+    posterCleanup = {
+      completedCandidatesCount: cleanupRes.completedCandidatesCount,
+      archivedCount: cleanupRes.archivedCount ?? 0,
+      postersDeletedCount: cleanupRes.postersDeletedCount ?? 0,
+      failedCount: cleanupRes.failedDeletions?.length ?? 0,
+    };
+  } catch {
+    // Non-blocking poster archive cleanup
+  }
+
   return {
     ...result,
     notificationsDispatched,
     closingSoonSent,
+    posterCleanup,
   };
 }
 
@@ -515,10 +542,13 @@ function serializePlainFirestoreValue(val) {
   return val;
 }
 
-function sanitizePublicEventDoc(id, raw) {
+function sanitizePublicEventDoc(id, raw, now = new Date()) {
   const data = serializePlainFirestoreValue(raw) || {};
   delete data.createdBy;
   delete data.posterPublicId;
+  if (isEventCompletedForArchiving(data, now)) {
+    return stripPosterMetadataFieldsForPublic({ id, ...data });
+  }
   return { id, ...data };
 }
 
@@ -1238,7 +1268,7 @@ export async function handleApiRequest(req, res, deps = {}) {
 
     // Reference-Checked Cloudinary Asset Deletion (Replaces / Removed Posters / Abandoned Uploads)
     if (req.method === 'POST' && url.pathname === '/api/media/delete') {
-      const decoded = await verifyBearerToken(req);
+      const decoded = await verifyBearerToken(req, adminAuth);
       const body = await readJsonBody(req);
       const publicId = typeof body.publicId === 'string' ? body.publicId.trim() : '';
       if (!publicId || publicId.length > 300 || !publicId.startsWith('vitap-campus-events/')) {
@@ -1301,7 +1331,7 @@ export async function handleApiRequest(req, res, deps = {}) {
         ? 'authenticated'
         : 'upload';
 
-      await destroyCloudinaryAsset({ publicId, accessMode });
+      await destroyCloudinaryAssetWithRetry({ publicId, accessMode });
       if (assetSnap.exists) {
         await assetRef.delete();
       }
@@ -1315,6 +1345,34 @@ export async function handleApiRequest(req, res, deps = {}) {
       }
 
       send(200, { ok: true, deleted: true });
+      return;
+    }
+
+    // Completed Event Poster Cleanup: Dry-Run Report & Authorized Execution (Admin / Super Admin ONLY)
+    if (
+      (req.method === 'GET' && url.pathname === '/api/admin/events/poster-cleanup/dry-run') ||
+      (req.method === 'POST' && url.pathname === '/api/admin/events/poster-cleanup')
+    ) {
+      const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
+      const actor = await resolveAdminActor(adminDb, decodedToken, isSuper);
+      const body = req.method === 'POST' ? await readJsonBody(req) : {};
+      const dryRun =
+        req.method === 'GET' || body?.dryRun === true || url.searchParams.get('dryRun') === 'true';
+
+      const result = await cleanupCompletedEventPosters(adminDb, { dryRun });
+      if (!dryRun && result.shouldInvalidateCache) {
+        invalidatePublicBootstrapCache();
+      }
+      if (!dryRun) {
+        await recordAuditLog(adminDb, {
+          adminId: actor.adminId,
+          adminName: actor.adminName,
+          actorUid: decodedToken.uid,
+          event: `Triggered manual completed-event poster cleanup (${result.postersDeletedCount ?? 0} deleted, ${result.archivedCount ?? 0} archived, ${result.failedDeletions?.length ?? 0} failed)`,
+          targetIp: clientIp,
+        });
+      }
+      send(200, { ok: true, ...result });
       return;
     }
 

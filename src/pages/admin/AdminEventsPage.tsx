@@ -6,6 +6,8 @@ import { OdBadge } from '../../components/common/OdBadge';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { usePortalShell } from '../../context/PortalShellContext';
+import { auth } from '../../lib/firebase';
+import { mediaApi, PosterCleanupReport } from '../../lib/superAdminApi';
 
 interface AdminEventsPageProps {
   view: 'all' | 'published' | 'drafts' | 'past';
@@ -47,11 +49,51 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
     updateEvent,
     cancelEvent,
     deleteEvent,
+    refreshData,
+    showToast,
   } = useAppState();
   const { isSuperAdminShell, routeBase } = usePortalShell();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
+  const [cleanupModalOpen, setCleanupModalOpen] = useState(false);
+  const [cleanupLoading, setCleanupLoading] = useState(false);
+  const [cleanupReport, setCleanupReport] = useState<PosterCleanupReport | null>(null);
+
+  const runDryRunReport = async () => {
+    if (!auth.currentUser) return;
+    setCleanupLoading(true);
+    setCleanupModalOpen(true);
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      const report = await mediaApi.dryRunPosterCleanup(idToken);
+      setCleanupReport(report);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to generate dry-run report', 'error');
+      setCleanupModalOpen(false);
+    } finally {
+      setCleanupLoading(false);
+    }
+  };
+
+  const executeHistoricalCleanup = async () => {
+    if (!auth.currentUser || cleanupLoading) return;
+    setCleanupLoading(true);
+    try {
+      const idToken = await auth.currentUser.getIdToken(true);
+      const result = await mediaApi.executePosterCleanup(idToken);
+      setCleanupReport(result);
+      await refreshData('events');
+      showToast(
+        `Cleaned ${result.postersDeletedCount ?? 0} poster(s), archived ${result.archivedCount ?? 0} event(s)`,
+        'success',
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Poster cleanup failed', 'error');
+    } finally {
+      setCleanupLoading(false);
+    }
+  };
 
   const meta = VIEW_META[view];
 
@@ -79,7 +121,18 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
       breadcrumb={meta.breadcrumb}
       subtitle={meta.subtitle}
       actions={
-        isSuperAdminShell ? (
+        view === 'past' ? (
+          <button
+            type="button"
+            onClick={() => void runDryRunReport()}
+            className="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm"
+          >
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+              cleaning_services
+            </span>
+            <span>Poster Cleanup Report</span>
+          </button>
+        ) : isSuperAdminShell ? (
           <Link
             to={`${routeBase}/events/new`}
             className="inline-flex items-center gap-1 px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
@@ -222,9 +275,19 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
                           </>
                         )}
                         {view === 'past' && (
-                          <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            {ev.views.toLocaleString()} views
-                          </span>
+                          <div className="inline-flex items-center gap-2">
+                            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                              {ev.views.toLocaleString()} views
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget({ id: ev.id, title: ev.title })}
+                              aria-label={`Delete ${ev.title}`}
+                              className="p-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-error dark:text-dark-error"
+                            >
+                              <span className="material-symbols-outlined text-[16px]">delete</span>
+                            </button>
+                          </div>
                         )}
                       </div>
                     </td>
@@ -277,6 +340,103 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
                 Delete Event
               </button>
           </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={cleanupModalOpen}
+        onClose={() => setCleanupModalOpen(false)}
+        title="Completed Event Poster Cleanup"
+        subtitle="Dry-run audit of completed events and Cloudinary poster assets."
+        maxWidthClass="max-w-2xl"
+      >
+        <div className="space-y-gutter-md">
+          {cleanupLoading && !cleanupReport ? (
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Scanning published events in IST...
+            </p>
+          ) : cleanupReport ? (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
+                <div className="p-2.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                  <span className="font-mono text-[10px] uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Completed Found
+                  </span>
+                  <p className="font-title text-title-md tabular-nums">
+                    {cleanupReport.completedCandidatesCount}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                  <span className="font-mono text-[10px] uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {cleanupReport.dryRun ? 'Posters To Delete' : 'Posters Deleted'}
+                  </span>
+                  <p className="font-title text-title-md tabular-nums text-light-primary dark:text-dark-primary">
+                    {cleanupReport.dryRun
+                      ? (cleanupReport.postersToDeleteCount ?? 0)
+                      : (cleanupReport.postersDeletedCount ?? 0)}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                  <span className="font-mono text-[10px] uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Shared Preserved
+                  </span>
+                  <p className="font-title text-title-md tabular-nums">
+                    {cleanupReport.sharedAssetsPreservedCount}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                  <span className="font-mono text-[10px] uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Failed Retries
+                  </span>
+                  <p className="font-title text-title-md tabular-nums">
+                    {cleanupReport.failedDeletions?.length ?? 0}
+                  </p>
+                </div>
+              </div>
+
+              {cleanupReport.candidates.length > 0 ? (
+                <div className="max-h-60 overflow-y-auto divide-y divide-light-outline-variant dark:divide-dark-outline-variant border border-light-outline-variant dark:border-dark-outline-variant rounded">
+                  {cleanupReport.candidates.map((cand) => (
+                    <div key={cand.id} className="p-2.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-label text-label-sm truncate">{cand.title}</p>
+                        <p className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          {cand.endDateTime || cand.isoDate || 'Ended'} · {cand.currentLifecycleStatus} → Completed
+                        </p>
+                      </div>
+                      <span className="shrink-0 px-2 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-[10px]">
+                        {cand.posterAction}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  All ended events are already archived as text-only without leftover posters.
+                </p>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-gutter-sm pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCleanupModalOpen(false)}
+                  className="px-4 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md"
+                >
+                  Close
+                </button>
+                {cleanupReport.dryRun && cleanupReport.completedCandidatesCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={cleanupLoading}
+                    onClick={() => void executeHistoricalCleanup()}
+                    className="px-4 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md disabled:opacity-50"
+                  >
+                    {cleanupLoading ? 'Cleaning...' : 'Run Historical Cleanup'}
+                  </button>
+                )}
+              </div>
+            </>
+          ) : null}
         </div>
       </Modal>
     </AdminLayout>

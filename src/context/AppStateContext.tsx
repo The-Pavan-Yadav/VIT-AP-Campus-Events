@@ -28,6 +28,7 @@ import {
 } from 'firebase/firestore';
 import { isScheduledPublishDue } from '../lib/eventLifecycle';
 import { getOrCreateVisitorSessionId, isLocalOrDevEnvironment } from '../lib/analyticsTracker';
+import { extractCloudinaryPublicId } from '../lib/cloudinaryUrl';
 import {
   clampAutoplaySeconds,
   DEFAULT_FEATURED_AUTOPLAY_SECONDS,
@@ -1690,11 +1691,22 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return createdEvent;
   };
 
-  const cleanupUnusedMedia = async (publicId?: string) => {
+  const cleanupUnusedMedia = async (
+    publicId?: string,
+    ignore?: { ignoreCollection?: string; ignoreDocId?: string },
+  ) => {
     if (!publicId || !auth.currentUser) return;
     try {
       const idToken = await auth.currentUser.getIdToken();
-      await mediaApi.deleteIfUnreferenced(idToken, { publicId });
+      await mediaApi.deleteIfUnreferenced(idToken, {
+        publicId,
+        ...(ignore?.ignoreCollection && ignore?.ignoreDocId
+          ? {
+              ignoreCollection: ignore.ignoreCollection,
+              ignoreDocId: ignore.ignoreDocId,
+            }
+          : {}),
+      });
     } catch {
       // Non-blocking cleanup: never interrupt saved Firestore state
     }
@@ -1807,20 +1819,39 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const deleteEvent = async (id: string) => {
     const target = rawEvents.find((e) => e.id === id);
+    const resolvedPublicId =
+      target?.posterPublicId?.trim() || extractCloudinaryPublicId(target?.posterUrl);
+
     await withPrivilegedTokenRetry(auth.currentUser, () => deleteDoc(doc(db, 'events', id)));
     setRawEvents((prev) => prev.filter((ev) => ev.id !== id));
     invalidateCache('events:');
+    invalidateCache('public:bootstrap');
+
     if (featuredConfig.featuredEventOrder.includes(id)) {
       await syncFeaturedOrderDoc(featuredConfig.featuredEventOrder.filter((fid) => fid !== id));
     }
-    if (target?.posterPublicId) {
-      void cleanupUnusedMedia(target.posterPublicId);
+
+    if (resolvedPublicId) {
+      await cleanupUnusedMedia(resolvedPublicId, {
+        ignoreCollection: 'events',
+        ignoreDocId: id,
+      });
     }
+
+    if (auth.currentUser) {
+      try {
+        const idToken = await auth.currentUser.getIdToken();
+        await publicMetricsApi.invalidatePublicCache(idToken);
+      } catch {
+        // Non-blocking cache invalidation
+      }
+    }
+
     await logAdminAction(
       `Deleted Event: ${target?.title ?? id}`,
       `${target?.title ?? id} (${id})`,
     );
-    showToast('Event deleted');
+    showToast('Event and unused poster deleted');
   };
 
   const toggleEventFeatured = async (id: string, featured: boolean) => {

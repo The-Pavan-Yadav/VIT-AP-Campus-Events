@@ -380,7 +380,52 @@ export const mediaApi = {
     const blob = await res.blob();
     return URL.createObjectURL(blob);
   },
+
+  dryRunPosterCleanup: (idToken: string) =>
+    callBackendEndpoint<PosterCleanupReport>(
+      '/api/admin/events/poster-cleanup/dry-run',
+      'GET',
+      idToken,
+    ),
+
+  executePosterCleanup: (idToken: string) =>
+    callBackendEndpoint<PosterCleanupReport>(
+      '/api/admin/events/poster-cleanup',
+      'POST',
+      idToken,
+      { dryRun: false },
+    ),
 };
+
+export interface PosterCleanupCandidate {
+  id: string;
+  title: string;
+  isoDate: string;
+  endDateTime: string;
+  currentLifecycleStatus: string;
+  computedLifecycleStatus: string;
+  hasPosterUrl: boolean;
+  hasPosterPublicId: boolean;
+  posterPublicId: string | null;
+  posterAction: string;
+  needsArchiveUpdate: boolean;
+}
+
+export interface PosterCleanupReport {
+  ok?: boolean;
+  dryRun: boolean;
+  evaluatedEventsCount: number;
+  completedCandidatesCount: number;
+  archiveUpdatesCount?: number;
+  archivedCount?: number;
+  postersToDeleteCount?: number;
+  postersDeletedCount?: number;
+  externalUrlsToClearCount?: number;
+  externalUrlsClearedCount?: number;
+  sharedAssetsPreservedCount: number;
+  candidates: PosterCleanupCandidate[];
+  failedDeletions: Array<{ id: string; title: string; publicId: string; error: string }>;
+}
 
 export interface SendNotificationPayload {
   title: string;

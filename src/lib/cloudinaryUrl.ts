@@ -12,6 +12,20 @@ export function isCloudinaryPublicUploadUrl(url: string): boolean {
 }
 
 /**
+ * Extracts a project Cloudinary publicId from a Cloudinary URL when posterPublicId was not persisted.
+ */
+export function extractCloudinaryPublicId(url?: string | null): string {
+  if (typeof url !== 'string' || !url.trim()) return '';
+  const trimmed = url.trim();
+  if (!trimmed.startsWith('https://res.cloudinary.com/')) return '';
+  const marker = '/vitap-campus-events/';
+  const idx = trimmed.indexOf(marker);
+  if (idx === -1) return '';
+  const tail = trimmed.slice(idx + 1).split(/[?#]/)[0];
+  return tail.replace(/\.[a-z0-9]+$/i, '');
+}
+
+/**
  * Injects Cloudinary automatic format (`f_auto`), adaptive quality (`q_auto:good`),
  * and non-cropping width limiting (`c_limit,w_<px>`) while leaving external or local URLs intact.
  */
