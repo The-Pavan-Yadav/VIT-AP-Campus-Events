@@ -68,6 +68,7 @@ const AdminSettingsPage = lazyNamed(() => import('./pages/admin/AdminSettingsPag
 const AdminStudentsPage = lazyNamed(() => import('./pages/admin/AdminStudentsPage'), 'AdminStudentsPage');
 const AdminSubmissionsPage = lazyNamed(() => import('./pages/admin/AdminSubmissionsPage'), 'AdminSubmissionsPage');
 const CreateEventPage = lazyNamed(() => import('./pages/admin/CreateEventPage'), 'CreateEventPage');
+const AdminAiImportPage = lazyNamed(() => import('./pages/admin/AdminAiImportPage'), 'AdminAiImportPage');
 
 const AdminPortalOutlet = lazyNamed(() => import('./components/layouts/AdminLayout'), 'AdminPortalOutlet');
 const SuperAdminPortalOutlet = lazyNamed(() => import('./components/layouts/SuperAdminLayout'), 'SuperAdminPortalOutlet');
@@ -177,6 +178,7 @@ export function App() {
               <Route path="/admin" element={<AdminDashboardPage />} />
               <Route path="/admin/analytics" element={<AdminAnalyticsPage />} />
               <Route path="/admin/events" element={<AdminEventsPage view="all" />} />
+              <Route path="/admin/events/import" element={<AdminAiImportPage />} />
               <Route path="/admin/featured-events" element={<AdminFeaturedEventsPage />} />
               <Route path="/admin/featured" element={<Navigate to="/admin/featured-events" replace />} />
               <Route path="/admin/future-events" element={<AdminFutureEventsPage />} />
@@ -238,6 +240,14 @@ export function App() {
                 element={
                   <SuperAdminShell breadcrumb="Event Management">
                     <AdminEventsPage view="all" />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/events/import"
+                element={
+                  <SuperAdminShell breadcrumb="AI Event Import">
+                    <AdminAiImportPage />
                   </SuperAdminShell>
                 }
               />

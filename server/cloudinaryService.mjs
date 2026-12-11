@@ -120,14 +120,15 @@ function parseWebpDimensions(buf) {
 /**
  * Inspects binary magic bytes & container headers to verify genuine JPG, PNG, or WebP images.
  */
-export function detectAndValidateImageBuffer(buf, declaredMimeType = '') {
+export function detectAndValidateImageBuffer(buf, declaredMimeType = '', maxBytes = MAX_IMAGE_BYTES) {
   if (!Buffer.isBuffer(buf) || buf.length === 0) {
     const err = new Error('Uploaded image file is empty.');
     err.statusCode = 400;
     throw err;
   }
-  if (buf.length > MAX_IMAGE_BYTES) {
-    const err = new Error('Image exceeds the strict 1 MB maximum file size limit.');
+  if (buf.length > maxBytes) {
+    const maxMb = (maxBytes / (1024 * 1024)).toFixed(maxBytes % (1024 * 1024) === 0 ? 0 : 1);
+    const err = new Error(`Image exceeds the strict ${maxMb} MB maximum file size limit.`);
     err.statusCode = 413;
     throw err;
   }

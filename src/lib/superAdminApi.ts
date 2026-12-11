@@ -17,6 +17,7 @@ import {
   StudentProfileData,
 } from '../types';
 import { QueuedPageView } from './analyticsTracker';
+import { AiExtractEventResponse } from './aiEventImport';
 import { claimScheduledSyncWindow } from './firestoreCache';
 
 export interface PrivilegedCreateAdminPayload {
@@ -673,4 +674,21 @@ export const appUpdatesApi = {
       releases: AppRelease[];
       latestPublished: AppRelease | null;
     }>(`/api/super-admin/app-updates/${encodeURIComponent(id)}`, 'DELETE', idToken),
+};
+
+export const adminAiApi = {
+  extractEvent: (
+    idToken: string,
+    payload: {
+      text?: string;
+      attachmentBase64?: string;
+      attachmentMimeType?: string;
+    },
+  ) =>
+    callBackendEndpoint<AiExtractEventResponse>(
+      '/api/admin/ai/extract-event',
+      'POST',
+      idToken,
+      payload,
+    ),
 };

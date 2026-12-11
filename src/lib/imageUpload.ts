@@ -1,4 +1,4 @@
-import { MAX_POSTER_BYTES, TARGET_OPTIMIZED_POSTER_BYTES } from './cloudinaryUrl';
+import { MAX_POSTER_BYTES, TARGET_OPTIMIZED_POSTER_BYTES } from './cloudinaryUrl.ts';
 
 export type MediaUploadPurpose = 'event_poster' | 'issue_screenshot';
 
@@ -23,7 +23,7 @@ export interface UploadedMediaAsset {
   accessMode: 'upload' | 'authenticated';
 }
 
-const API_BASE = import.meta.env.VITE_SUPER_ADMIN_API_URL?.trim().replace(/\/$/, '') ?? '';
+const API_BASE = import.meta.env?.VITE_SUPER_ADMIN_API_URL?.trim().replace(/\/$/, '') ?? '';
 
 export function sniffBrowserImageMagicBytes(
   bytes: Uint8Array,

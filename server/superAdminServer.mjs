@@ -75,6 +75,7 @@ import {
   validateSimplifiedPublishInput,
 } from './appUpdatesService.mjs';
 import { verifyAndExtractApkMetadata } from './apkVerifier.mjs';
+import { extractEventWithGemini } from './aiEventImportService.mjs';
 
 loadServerEnvFile();
 
@@ -256,6 +257,7 @@ const mediaUploadLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequ
 const mediaDeleteLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 40 });
 const deviceRegistrationLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 30 });
 const notificationDispatchLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 25 });
+const aiExtractLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 20 });
 const analyticsState = createAnalyticsCollectorState();
 const PUBLIC_SYNC_COOLDOWN_MS = 15 * 60_000;
 const PUBLIC_MAINTENANCE_COOLDOWN_MS = 2 * 60 * 60_000;
@@ -2611,6 +2613,45 @@ export async function handleApiRequest(req, res, deps = {}) {
       });
 
       send(200, { ok: true, log: retryLog });
+      return;
+    }
+
+    // AI Event Import Extraction (Authorized Active Admin / Super Admin only; GEMINI_API_KEY stays strictly server-side)
+    if (req.method === 'POST' && url.pathname === '/api/admin/ai/extract-event') {
+      const ctx = await requireActiveAdminContext();
+
+      const uidGate = aiExtractLimiter.consume(`ai:${ctx.decodedToken.uid}`, 20);
+      const ipGate = aiExtractLimiter.consume(`ai_ip:${clientIp}`, 40);
+      if (!uidGate.allowed || !ipGate.allowed) {
+        const retry = Math.max(uidGate.retryAfterSeconds, ipGate.retryAfterSeconds);
+        res.writeHead(429, {
+          'Content-Type': 'application/json',
+          'Retry-After': String(retry),
+          ...buildCorsHeaders(req),
+        });
+        res.end(
+          JSON.stringify({
+            error: `AI extraction rate limit exceeded. Please wait ${retry}s before trying again.`,
+          }),
+        );
+        return;
+      }
+
+      const body = await readJsonBody(req, 4_250_000);
+      const result = await extractEventWithGemini(
+        {
+          text: typeof body?.text === 'string' ? body.text : '',
+          attachmentBase64: typeof body?.attachmentBase64 === 'string' ? body.attachmentBase64 : '',
+          attachmentMimeType:
+            typeof body?.attachmentMimeType === 'string' ? body.attachmentMimeType : '',
+        },
+        {
+          geminiClient: deps?.geminiClient,
+          env: deps?.env ?? process.env,
+        },
+      );
+
+      send(200, result);
       return;
     }
 

@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { EventPosterImage } from '../../components/common/EventPosterImage';
 import { ImageUploadDropzone } from '../../components/common/ImageUploadDropzone';
 import { LifecycleBadge } from '../../components/common/LifecycleBadge';
@@ -8,12 +8,18 @@ import { OdBadge } from '../../components/common/OdBadge';
 import { useAppState } from '../../context/AppStateContext';
 import { usePortalShell } from '../../context/PortalShellContext';
 import { useTheme } from '../../context/ThemeContext';
+import { AiExtractedEventFormPrefill } from '../../lib/aiEventImport';
 import {
   calculateEventLifecycleStatus,
   formatIstDateTimeDisplay,
   formatIstDisplayDate,
 } from '../../lib/eventLifecycle';
 import { auth } from '../../lib/firebase';
+import {
+  compressImageForUpload,
+  uploadImageWithProgress,
+  validateImageFileClient,
+} from '../../lib/imageUpload';
 import { mediaApi } from '../../lib/superAdminApi';
 import {
   CampusEvent,
@@ -42,6 +48,12 @@ export function CreateEventPage() {
   const { isSuperAdminShell, routeBase } = usePortalShell();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
+  const importState = (location.state ?? null) as {
+    aiPrefill?: AiExtractedEventFormPrefill;
+    aiPosterFile?: File;
+  } | null;
+  const aiPrefill = !id ? importState?.aiPrefill : undefined;
 
   const existing = id ? [...events, ...pastEvents].find((e) => e.id === id) : undefined;
   const isEdit = Boolean(existing);
@@ -49,69 +61,102 @@ export function CreateEventPage() {
   const formRef = useRef<HTMLFormElement>(null);
 
   // 1. Basic Event Information
-  const [title, setTitle] = useState(existing?.title ?? '');
-  const [category, setCategory] = useState<EventCategory | ''>(existing?.category ?? '');
-  const [tagsInput, setTagsInput] = useState(existing?.tags?.join(', ') ?? '');
-  const [shortDescription, setShortDescription] = useState(existing?.shortDescription ?? '');
-  const [description, setDescription] = useState(existing?.description ?? '');
+  const [title, setTitle] = useState(existing?.title ?? aiPrefill?.title ?? '');
+  const [category, setCategory] = useState<EventCategory | ''>(
+    existing?.category ?? aiPrefill?.category ?? '',
+  );
+  const [tagsInput, setTagsInput] = useState(
+    existing?.tags?.join(', ') ?? aiPrefill?.tagsInput ?? '',
+  );
+  const [shortDescription, setShortDescription] = useState(
+    existing?.shortDescription ?? aiPrefill?.shortDescription ?? '',
+  );
+  const [description, setDescription] = useState(
+    existing?.description ?? aiPrefill?.description ?? '',
+  );
 
-  // 2. Poster Upload & Preview (Cloudinary)
+  // 2. Poster Upload & Preview (Cloudinary deferred until save when coming from AI Import)
   const [posterUrl, setPosterUrl] = useState(existing?.posterUrl ?? '');
   const [posterPublicId, setPosterPublicId] = useState(existing?.posterPublicId ?? '');
+  const [pendingPosterFile, setPendingPosterFile] = useState<File | null>(
+    () => (!id && importState?.aiPosterFile ? importState.aiPosterFile : null),
+  );
+  const [pendingPosterPreviewUrl, setPendingPosterPreviewUrl] = useState<string>('');
+
+  useEffect(() => {
+    if (!pendingPosterFile) {
+      setPendingPosterPreviewUrl('');
+      return;
+    }
+    const objUrl = URL.createObjectURL(pendingPosterFile);
+    setPendingPosterPreviewUrl(objUrl);
+    return () => URL.revokeObjectURL(objUrl);
+  }, [pendingPosterFile]);
 
   // 3. Schedule & Venue
   const [startDateTime, setStartDateTime] = useState(
-    existing?.startDateTime ?? (existing?.isoDate ? `${existing.isoDate}T09:00` : ''),
+    existing?.startDateTime ??
+      (existing?.isoDate ? `${existing.isoDate}T09:00` : aiPrefill?.startDateTime ?? ''),
   );
   const [endDateTime, setEndDateTime] = useState(
-    existing?.endDateTime ?? (existing?.isoDate ? `${existing.isoDate}T17:00` : ''),
+    existing?.endDateTime ??
+      (existing?.isoDate ? `${existing.isoDate}T17:00` : aiPrefill?.endDateTime ?? ''),
   );
   const [mode, setMode] = useState<'Offline (On Campus)' | 'Online' | 'Hybrid' | ''>(
-    existing?.mode ?? '',
+    existing?.mode ?? aiPrefill?.mode ?? '',
   );
-  const [venue, setVenue] = useState(existing?.venue ?? '');
+  const [venue, setVenue] = useState(existing?.venue ?? aiPrefill?.venue ?? '');
 
   // 4. Registration Details
   const [registrationUrl, setRegistrationUrl] = useState(
     existing?.registrationUrl && existing.registrationUrl !== '#register'
       ? existing.registrationUrl
-      : '',
+      : aiPrefill?.registrationUrl ?? '',
   );
   const [registrationDeadlineIso, setRegistrationDeadlineIso] = useState(
-    existing?.registrationDeadlineIso ?? '',
+    existing?.registrationDeadlineIso ?? aiPrefill?.registrationDeadlineIso ?? '',
   );
   const [registrationFee, setRegistrationFee] = useState(
-    existing?.registrationFee ?? '',
+    existing?.registrationFee ?? aiPrefill?.registrationFee ?? '',
   );
   const [capacity, setCapacity] = useState<string>(
-    existing?.capacity ? String(existing.capacity) : '',
+    existing?.capacity ? String(existing.capacity) : aiPrefill?.capacity ?? '',
   );
 
   // 5. Eligibility, Team Size & Prizes
-  const [eligibility, setEligibility] = useState(existing?.eligibility ?? '');
-  const [prizePool, setPrizePool] = useState(existing?.prizePool ?? '');
+  const [eligibility, setEligibility] = useState(
+    existing?.eligibility ?? aiPrefill?.eligibility ?? '',
+  );
+  const [prizePool, setPrizePool] = useState(existing?.prizePool ?? aiPrefill?.prizePool ?? '');
   const [minTeamSize, setMinTeamSize] = useState<string>(
-    existing?.minTeamSize ? String(existing.minTeamSize) : '',
+    existing?.minTeamSize ? String(existing.minTeamSize) : aiPrefill?.minTeamSize ?? '',
   );
   const [maxTeamSize, setMaxTeamSize] = useState<string>(
-    existing?.maxTeamSize ? String(existing.maxTeamSize) : '',
+    existing?.maxTeamSize ? String(existing.maxTeamSize) : aiPrefill?.maxTeamSize ?? '',
   );
 
   // 6. On Duty (OD) Information (defaults to OD Not Confirmed)
   const [odStatus, setOdStatus] = useState<OdStatus>(
-    existing ? existing.odStatus : 'not-confirmed',
+    existing ? existing.odStatus : aiPrefill?.odStatus ?? 'not-confirmed',
   );
 
   // 7. Organizer & Contact Details
-  const [organizer, setOrganizer] = useState(existing?.organizer ?? '');
+  const [organizer, setOrganizer] = useState(existing?.organizer ?? aiPrefill?.organizer ?? '');
   const [organizerContactName, setOrganizerContactName] = useState(
-    existing?.organizerContactName ?? '',
+    existing?.organizerContactName ?? aiPrefill?.organizerContactName ?? '',
   );
-  const [organizerPhone, setOrganizerPhone] = useState(existing?.organizerPhone ?? '');
-  const [organizerEmail, setOrganizerEmail] = useState(existing?.organizerEmail ?? '');
+  const [organizerPhone, setOrganizerPhone] = useState(
+    existing?.organizerPhone ?? aiPrefill?.organizerPhone ?? '',
+  );
+  const [organizerEmail, setOrganizerEmail] = useState(
+    existing?.organizerEmail ?? aiPrefill?.organizerEmail ?? '',
+  );
   const [officialAnnouncementUrl, setOfficialAnnouncementUrl] = useState(
-    existing?.officialAnnouncementUrl ?? '',
+    existing?.officialAnnouncementUrl ?? aiPrefill?.officialAnnouncementUrl ?? '',
   );
+
+  const importedSchedule = useMemo(() => aiPrefill?.schedule ?? [], [aiPrefill]);
+  const importedRules = useMemo(() => aiPrefill?.rules ?? [], [aiPrefill]);
 
   // 8. Visibility & Publishing Settings
   const [featured, setFeatured] = useState(existing?.featured ?? false);
@@ -191,102 +236,137 @@ export function CreateEventPage() {
           .toUpperCase()
       : '';
 
-    const persistedPosterUrl =
+    let persistedPosterUrl =
       posterUrl && posterUrl.startsWith('http') ? posterUrl : '';
-
-    const rawMinTeam = minTeamSize.trim() ? Number(minTeamSize) : undefined;
-    const rawMaxTeam = maxTeamSize.trim() ? Number(maxTeamSize) : undefined;
-    const rawCapacity = capacity.trim() ? Number(capacity) : undefined;
-    const parsedMinTeam =
-      rawMinTeam !== undefined && Number.isFinite(rawMinTeam)
-        ? Math.max(1, Math.min(100, Math.trunc(rawMinTeam)))
-        : undefined;
-    const parsedMaxTeam =
-      rawMaxTeam !== undefined && Number.isFinite(rawMaxTeam)
-        ? Math.max(1, Math.min(100, Math.trunc(rawMaxTeam)))
-        : undefined;
-    const parsedCapacity =
-      rawCapacity !== undefined && Number.isFinite(rawCapacity)
-        ? Math.max(0, Math.min(100000, Math.trunc(rawCapacity)))
-        : undefined;
-
-    const generatedSchedule: CampusEvent['schedule'] = [];
-    if (formattedSchedule.startFmt.timeLabel) {
-      generatedSchedule.push({
-        time: formattedSchedule.startFmt.timeLabel.slice(0, 80),
-        title: 'Event Begins',
-        detail: (venue.trim() || mode || '').slice(0, 500),
-      });
-    }
-    if (formattedSchedule.endFmt.timeLabel) {
-      generatedSchedule.push({
-        time: formattedSchedule.endFmt.timeLabel.slice(0, 80),
-        title: 'Scheduled Wrap-Up',
-        detail: (formattedSchedule.endFmt.dateLabel || '').slice(0, 500),
-      });
-    }
-
-    const generatedRules: string[] = [];
-    if (eligibility.trim()) {
-      generatedRules.push(`Eligibility: ${eligibility.trim()}`.slice(0, 1000));
-    }
-    if (parsedMinTeam !== undefined || parsedMaxTeam !== undefined) {
-      const teamLabel =
-        parsedMinTeam !== undefined && parsedMaxTeam !== undefined
-          ? `${parsedMinTeam}–${parsedMaxTeam}`
-          : `${parsedMinTeam ?? parsedMaxTeam}`;
-      generatedRules.push(`Team size: ${teamLabel} member(s).`);
-    }
-
-    const payload: Omit<CampusEvent, 'id' | 'views' | 'clicks'> = {
-      title: trimmedTitle,
-      organizer: orgLabel,
-      organizerInitials: initials,
-      category,
-      tags,
-      shortDescription: shortDescription.trim().slice(0, 500) || undefined,
-      dateLabel: formattedSchedule.startFmt.dateLabel,
-      isoDate: formattedSchedule.startFmt.isoDate,
-      timeLabel: formattedSchedule.startFmt.timeLabel,
-      startDateTime: startDateTime || undefined,
-      endDateTime: endDateTime || undefined,
-      mode: mode || undefined,
-      venue: venue.trim().slice(0, 200),
-      registrationDeadline: formattedSchedule.deadlineFmt,
-      registrationDeadlineIso: registrationDeadlineIso || undefined,
-      registrationFee: registrationFee.trim().slice(0, 100) || undefined,
-      prizePool: prizePool.trim().slice(0, 100) || undefined,
-      capacity: parsedCapacity,
-      eligibility: eligibility.trim().slice(0, 500) || undefined,
-      minTeamSize: parsedMinTeam,
-      maxTeamSize: parsedMaxTeam,
-      prizeOrFee: prizeOrFeeSummary.slice(0, 120),
-      odStatus,
-      organizerContactName: organizerContactName.trim().slice(0, 100) || undefined,
-      organizerPhone: organizerPhone.trim().slice(0, 30) || undefined,
-      organizerEmail: organizerEmail.trim().slice(0, 150) || undefined,
-      officialAnnouncementUrl: officialAnnouncementUrl.trim() || undefined,
-      visibility,
-      scheduledPublishTime: overrideScheduleTime ?? (scheduledPublishTime || undefined),
-      lifecycleStatus: formattedSchedule.lifecycle,
-      publishState,
-      featured,
-      posterUrl: persistedPosterUrl,
-      posterPublicId: posterPublicId || undefined,
-      description: (description.trim() || shortDescription.trim()).slice(0, 10000),
-      schedule: (
-        existing?.schedule && existing.schedule.length > 0
-          ? existing.schedule
-          : generatedSchedule
-      ).slice(0, 50),
-      rules: (
-        existing?.rules && existing.rules.length > 0 ? existing.rules : generatedRules
-      ).slice(0, 50),
-      registrationUrl: registrationUrl.trim(),
-    };
+    let persistedPosterPublicId = posterPublicId || undefined;
 
     setSaving(true);
     try {
+      // Upload AI-imported local poster file to Cloudinary ONLY when the administrator saves or publishes.
+      if (!persistedPosterUrl && pendingPosterFile && auth.currentUser) {
+        const idToken = await auth.currentUser.getIdToken();
+        const check = await validateImageFileClient(pendingPosterFile);
+        let uploadBlob: Blob = pendingPosterFile;
+        let uploadMime: string = check.detectedMime ?? pendingPosterFile.type ?? 'image/jpeg';
+        let uploadName = pendingPosterFile.name;
+
+        if (!check.ok || pendingPosterFile.size > 200 * 1024) {
+          const compressed = await compressImageForUpload(pendingPosterFile);
+          uploadBlob = compressed.blob;
+          uploadMime = compressed.mimeType;
+          uploadName = compressed.fileName;
+        }
+        const uploaded = await uploadImageWithProgress({
+          idToken,
+          purpose: 'event_poster',
+          blob: uploadBlob,
+          mimeType: uploadMime,
+          fileName: uploadName,
+        });
+        persistedPosterUrl = uploaded.url;
+        persistedPosterPublicId = uploaded.publicId;
+        setPosterUrl(uploaded.url);
+        setPosterPublicId(uploaded.publicId);
+        setPendingPosterFile(null);
+      }
+
+      const rawMinTeam = minTeamSize.trim() ? Number(minTeamSize) : undefined;
+      const rawMaxTeam = maxTeamSize.trim() ? Number(maxTeamSize) : undefined;
+      const rawCapacity = capacity.trim() ? Number(capacity) : undefined;
+      const parsedMinTeam =
+        rawMinTeam !== undefined && Number.isFinite(rawMinTeam)
+          ? Math.max(1, Math.min(100, Math.trunc(rawMinTeam)))
+          : undefined;
+      const parsedMaxTeam =
+        rawMaxTeam !== undefined && Number.isFinite(rawMaxTeam)
+          ? Math.max(1, Math.min(100, Math.trunc(rawMaxTeam)))
+          : undefined;
+      const parsedCapacity =
+        rawCapacity !== undefined && Number.isFinite(rawCapacity)
+          ? Math.max(0, Math.min(100000, Math.trunc(rawCapacity)))
+          : undefined;
+
+      const generatedSchedule: CampusEvent['schedule'] = [];
+      if (formattedSchedule.startFmt.timeLabel) {
+        generatedSchedule.push({
+          time: formattedSchedule.startFmt.timeLabel.slice(0, 80),
+          title: 'Event Begins',
+          detail: (venue.trim() || mode || '').slice(0, 500),
+        });
+      }
+      if (formattedSchedule.endFmt.timeLabel) {
+        generatedSchedule.push({
+          time: formattedSchedule.endFmt.timeLabel.slice(0, 80),
+          title: 'Scheduled Wrap-Up',
+          detail: (formattedSchedule.endFmt.dateLabel || '').slice(0, 500),
+        });
+      }
+
+      const generatedRules: string[] = [];
+      if (eligibility.trim()) {
+        generatedRules.push(`Eligibility: ${eligibility.trim()}`.slice(0, 1000));
+      }
+      if (parsedMinTeam !== undefined || parsedMaxTeam !== undefined) {
+        const teamLabel =
+          parsedMinTeam !== undefined && parsedMaxTeam !== undefined
+            ? `${parsedMinTeam}–${parsedMaxTeam}`
+            : `${parsedMinTeam ?? parsedMaxTeam}`;
+        generatedRules.push(`Team size: ${teamLabel} member(s).`);
+      }
+
+      const payload: Omit<CampusEvent, 'id' | 'views' | 'clicks'> = {
+        title: trimmedTitle,
+        organizer: orgLabel,
+        organizerInitials: initials,
+        category,
+        tags,
+        shortDescription: shortDescription.trim().slice(0, 500) || undefined,
+        dateLabel: formattedSchedule.startFmt.dateLabel,
+        isoDate: formattedSchedule.startFmt.isoDate,
+        timeLabel: formattedSchedule.startFmt.timeLabel,
+        startDateTime: startDateTime || undefined,
+        endDateTime: endDateTime || undefined,
+        mode: mode || undefined,
+        venue: venue.trim().slice(0, 200),
+        registrationDeadline: formattedSchedule.deadlineFmt,
+        registrationDeadlineIso: registrationDeadlineIso || undefined,
+        registrationFee: registrationFee.trim().slice(0, 100) || undefined,
+        prizePool: prizePool.trim().slice(0, 100) || undefined,
+        capacity: parsedCapacity,
+        eligibility: eligibility.trim().slice(0, 500) || undefined,
+        minTeamSize: parsedMinTeam,
+        maxTeamSize: parsedMaxTeam,
+        prizeOrFee: prizeOrFeeSummary.slice(0, 120),
+        odStatus,
+        organizerContactName: organizerContactName.trim().slice(0, 100) || undefined,
+        organizerPhone: organizerPhone.trim().slice(0, 30) || undefined,
+        organizerEmail: organizerEmail.trim().slice(0, 150) || undefined,
+        officialAnnouncementUrl: officialAnnouncementUrl.trim() || undefined,
+        visibility,
+        scheduledPublishTime: overrideScheduleTime ?? (scheduledPublishTime || undefined),
+        lifecycleStatus: formattedSchedule.lifecycle,
+        publishState,
+        featured,
+        posterUrl: persistedPosterUrl,
+        posterPublicId: persistedPosterPublicId,
+        description: (description.trim() || shortDescription.trim()).slice(0, 10000),
+        schedule: (
+          existing?.schedule && existing.schedule.length > 0
+            ? existing.schedule
+            : importedSchedule.length > 0
+            ? importedSchedule
+            : generatedSchedule
+        ).slice(0, 50),
+        rules: (
+          existing?.rules && existing.rules.length > 0
+            ? existing.rules
+            : importedRules.length > 0
+            ? importedRules
+            : generatedRules
+        ).slice(0, 50),
+        registrationUrl: registrationUrl.trim(),
+      };
+
       if (existing) {
         await updateEvent(existing.id, payload);
       } else {
@@ -393,6 +473,31 @@ export function CreateEventPage() {
           </p>
         </div>
 
+        {aiPrefill && (
+          <div className="bg-light-primary-container/50 dark:bg-dark-primary-container/30 border border-light-primary/30 dark:border-dark-primary/30 rounded-md p-gutter-md flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-label text-label-md text-light-primary dark:text-dark-primary">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  auto_awesome
+                </span>
+                <span>Pre-filled from AI Event Import — verify before publishing</span>
+              </div>
+            </div>
+            {(aiPrefill.conflicts.length > 0 || aiPrefill.partialDateHints.length > 0) && (
+              <ul className="list-disc pl-5 font-body text-body-sm text-light-error dark:text-dark-error space-y-0.5">
+                {[...aiPrefill.conflicts, ...aiPrefill.partialDateHints].map((msg) => (
+                  <li key={msg}>{msg}</li>
+                ))}
+              </ul>
+            )}
+            {aiPrefill.missingFields.length > 0 && (
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Left blank (not in source): {aiPrefill.missingFields.join(', ')}
+              </p>
+            )}
+          </div>
+        )}
+
         <form
           ref={formRef}
           onSubmit={(e) => {
@@ -475,6 +580,32 @@ export function CreateEventPage() {
             <h2 className="font-title text-title-md sm:text-title-lg text-light-on-surface dark:text-dark-on-surface">
               2. Poster Upload &amp; Preview
             </h2>
+            {!posterUrl && pendingPosterFile && pendingPosterPreviewUrl && (
+              <div className="border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-3 bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={pendingPosterPreviewUrl}
+                    alt={pendingPosterFile.name}
+                    className="w-12 h-16 object-contain rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface truncate">
+                      Imported Poster Staged ({pendingPosterFile.name})
+                    </p>
+                    <p className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Will optimize and upload to Cloudinary only when you save draft, schedule, or publish.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPendingPosterFile(null)}
+                  className="self-start sm:self-center shrink-0 px-3 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-error dark:text-dark-error hover:bg-light-error-container/40 dark:hover:bg-dark-error-container/30"
+                >
+                  Discard Poster
+                </button>
+              </div>
+            )}
             <ImageUploadDropzone
               purpose="event_poster"
               imageUrl={posterUrl}
@@ -483,6 +614,7 @@ export function CreateEventPage() {
               title="Drag & drop poster image or browse"
               emptySubtitle="2:3 portrait, landscape, or square JPG, JPEG, PNG, or WebP"
               onUploaded={(asset) => {
+                setPendingPosterFile(null);
                 setPosterUrl(asset.url);
                 setPosterPublicId(asset.publicId);
               }}

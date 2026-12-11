@@ -193,6 +193,7 @@ export function SuperAdminLayout({
       heading: 'Platform Management',
       items: [
         { to: '/super-admin/events', icon: 'event_note', label: 'Event Management' },
+        { to: '/super-admin/events/import', icon: 'auto_awesome', label: 'AI Event Import' },
         {
           to: '/super-admin/clubs',
           icon: 'groups',

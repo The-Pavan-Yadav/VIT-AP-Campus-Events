@@ -157,6 +157,7 @@ export function AdminLayout({
           badgeTone: 'burgundy',
         },
         { to: '/admin/events/new', icon: 'add_circle', label: 'Create Event' },
+        { to: '/admin/events/import', icon: 'auto_awesome', label: 'AI Event Import' },
         { to: '/admin/future-events', icon: 'upcoming', label: 'Future Events' },
         { to: '/admin/published-events', icon: 'public', label: 'Published Events' },
         {
