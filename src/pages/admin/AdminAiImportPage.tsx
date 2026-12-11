@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { DesktopEventCard } from '../../components/common/DesktopEventCard';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { usePortalShell } from '../../context/PortalShellContext';
 import {
   AiExtractedEventFormPrefill,
   blobToBase64,
+  buildPreviewCampusEventFromDraft,
   findPotentialDuplicateEvents,
   MAX_AI_IMPORT_TEXT_CHARS_UI,
   validateAiImportSourceFile,
@@ -46,6 +48,7 @@ export function AdminAiImportPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [draft, setDraft] = useState<AiExtractedEventFormPrefill | null>(null);
   const [wasDeduped, setWasDeduped] = useState(false);
+  const [extractionDurationMs, setExtractionDurationMs] = useState<number | null>(null);
 
   useEffect(() => {
     return () => {
@@ -114,12 +117,12 @@ export function AdminAiImportPage() {
       let attachmentMimeType = '';
 
       if (sourceFile) {
-        if (sourceFileKind === 'image' && sourceFile.size > 1_200_000) {
+        if (sourceFileKind === 'image' && sourceFile.size > 180 * 1024) {
           try {
             const compressed = await compressImageForUpload(sourceFile, {
-              targetMaxBytes: 750 * 1024,
-              hardMaxBytes: 1_500 * 1024,
-              maxDimension: 1800,
+              targetMaxBytes: 320 * 1024,
+              hardMaxBytes: 900 * 1024,
+              maxDimension: 1280,
             });
             attachmentBase64 = await blobToBase64(compressed.blob);
             attachmentMimeType = compressed.mimeType;
@@ -146,6 +149,7 @@ export function AdminAiImportPage() {
 
       setDraft(res.formPrefill);
       setWasDeduped(Boolean(res.deduped));
+      setExtractionDurationMs(res.timingsMs?.totalMs ?? null);
       showToast(
         res.deduped
           ? 'Loaded verified extraction from recent cache'
@@ -177,6 +181,53 @@ export function AdminAiImportPage() {
   ) => {
     setDraft((prev) => (prev ? { ...prev, [key]: val } : prev));
   };
+
+  const updateIndependentDateTime = (
+    kind: 'start' | 'end' | 'deadline',
+    part: 'date' | 'time',
+    val: string,
+  ) => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      if (kind === 'start') {
+        const nextDate = part === 'date' ? val : prev.startDate;
+        const nextTime = part === 'time' ? val : prev.startTime;
+        return {
+          ...prev,
+          startDate: nextDate,
+          startTime: nextTime,
+          startDateTime: nextDate && nextTime ? `${nextDate}T${nextTime}` : '',
+        };
+      }
+      if (kind === 'end') {
+        const nextDate = part === 'date' ? val : prev.endDate;
+        const nextTime = part === 'time' ? val : prev.endTime;
+        const resolvedDate = nextDate || (nextTime ? prev.startDate : '');
+        return {
+          ...prev,
+          endDate: nextDate,
+          endTime: nextTime,
+          endDateTime: resolvedDate && nextTime ? `${resolvedDate}T${nextTime}` : '',
+        };
+      }
+      const nextDate = part === 'date' ? val : prev.registrationDeadlineDate;
+      const nextTime = part === 'time' ? val : prev.registrationDeadlineTime;
+      return {
+        ...prev,
+        registrationDeadlineDate: nextDate,
+        registrationDeadlineTime: nextTime,
+        registrationDeadlineIso: nextDate && nextTime ? `${nextDate}T${nextTime}` : '',
+      };
+    });
+  };
+
+  const livePreviewEvent = useMemo(() => {
+    if (!draft) return null;
+    return buildPreviewCampusEventFromDraft(
+      draft,
+      sourceFileKind === 'image' ? sourcePreviewUrl : '',
+    );
+  }, [draft, sourceFileKind, sourcePreviewUrl]);
 
   const handleOpenCreateForm = () => {
     if (!draft) return;
@@ -351,12 +402,25 @@ export function AdminAiImportPage() {
           {errorMsg && (
             <div
               role="alert"
-              className="px-3.5 py-2.5 rounded-md border border-light-error/30 dark:border-dark-error/30 bg-light-error-container/50 dark:bg-dark-error-container/30 text-body-sm text-light-error dark:text-dark-error flex items-center gap-2"
+              className="px-3.5 py-2.5 rounded-md border border-light-error/30 dark:border-dark-error/30 bg-light-error-container/50 dark:bg-dark-error-container/30 text-body-sm text-light-error dark:text-dark-error flex flex-wrap items-center justify-between gap-2"
             >
-              <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
-                error_outline
-              </span>
-              <span>{errorMsg}</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
+                  error_outline
+                </span>
+                <span>{errorMsg}</span>
+              </div>
+              <button
+                type="button"
+                disabled={extracting}
+                onClick={() => void handleExtract()}
+                className="shrink-0 inline-flex items-center gap-1 px-3 py-1 rounded border border-light-error/40 dark:border-dark-error/40 bg-light-surface dark:bg-dark-surface font-label text-label-sm hover:opacity-90"
+              >
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  refresh
+                </span>
+                <span>Retry Extraction</span>
+              </button>
             </div>
           )}
 
@@ -405,13 +469,18 @@ export function AdminAiImportPage() {
           <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md sm:p-gutter-lg space-y-gutter-md">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
                     Extracted Details Review
                   </h2>
                   {wasDeduped && (
                     <span className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       Cached result
+                    </span>
+                  )}
+                  {extractionDurationMs !== null && !wasDeduped && (
+                    <span className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {(extractionDurationMs / 1000).toFixed(1)}s
                     </span>
                   )}
                 </div>
@@ -549,25 +618,45 @@ export function AdminAiImportPage() {
                 </select>
               </label>
 
-              <label className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1">
                 <span className="font-label text-label-sm">Start Date &amp; Time (IST)</span>
-                <input
-                  type="datetime-local"
-                  value={draft.startDateTime}
-                  onChange={(e) => updateDraftField('startDateTime', e.target.value)}
-                  className={`${inputClass(!draft.startDateTime)} font-mono`}
-                />
-              </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    aria-label="Start Date (IST)"
+                    value={draft.startDate}
+                    onChange={(e) => updateIndependentDateTime('start', 'date', e.target.value)}
+                    className={`${inputClass(!draft.startDate)} font-mono`}
+                  />
+                  <input
+                    type="time"
+                    aria-label="Start Time (IST)"
+                    value={draft.startTime}
+                    onChange={(e) => updateIndependentDateTime('start', 'time', e.target.value)}
+                    className={`${inputClass(!draft.startTime)} font-mono`}
+                  />
+                </div>
+              </div>
 
-              <label className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1">
                 <span className="font-label text-label-sm">End Date &amp; Time (IST)</span>
-                <input
-                  type="datetime-local"
-                  value={draft.endDateTime}
-                  onChange={(e) => updateDraftField('endDateTime', e.target.value)}
-                  className={`${inputClass(!draft.endDateTime)} font-mono`}
-                />
-              </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    aria-label="End Date (IST)"
+                    value={draft.endDate}
+                    onChange={(e) => updateIndependentDateTime('end', 'date', e.target.value)}
+                    className={`${inputClass(!draft.endDate)} font-mono`}
+                  />
+                  <input
+                    type="time"
+                    aria-label="End Time (IST)"
+                    value={draft.endTime}
+                    onChange={(e) => updateIndependentDateTime('end', 'time', e.target.value)}
+                    className={`${inputClass(!draft.endTime)} font-mono`}
+                  />
+                </div>
+              </div>
 
               <label className="flex flex-col gap-1">
                 <span className="font-label text-label-sm">Mode</span>
@@ -628,15 +717,25 @@ export function AdminAiImportPage() {
                 />
               </label>
 
-              <label className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1">
                 <span className="font-label text-label-sm">Registration Deadline (IST)</span>
-                <input
-                  type="datetime-local"
-                  value={draft.registrationDeadlineIso}
-                  onChange={(e) => updateDraftField('registrationDeadlineIso', e.target.value)}
-                  className={`${inputClass(!draft.registrationDeadlineIso)} font-mono`}
-                />
-              </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    aria-label="Registration Deadline Date (IST)"
+                    value={draft.registrationDeadlineDate}
+                    onChange={(e) => updateIndependentDateTime('deadline', 'date', e.target.value)}
+                    className={`${inputClass(!draft.registrationDeadlineDate)} font-mono`}
+                  />
+                  <input
+                    type="time"
+                    aria-label="Registration Deadline Time (IST)"
+                    value={draft.registrationDeadlineTime}
+                    onChange={(e) => updateIndependentDateTime('deadline', 'time', e.target.value)}
+                    className={`${inputClass(!draft.registrationDeadlineTime)} font-mono`}
+                  />
+                </div>
+              </div>
 
               <label className="flex flex-col gap-1">
                 <span className="font-label text-label-sm">Registration Fee</span>
@@ -770,6 +869,144 @@ export function AdminAiImportPage() {
                     </ul>
                   </div>
                 )}
+              </div>
+            )}
+
+            {livePreviewEvent && (
+              <div className="pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                      Live Event Preview
+                    </h3>
+                    <p className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Instant student-facing preview reflecting your edits without uploading or querying the database.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md items-start p-gutter-md rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                  <div className="lg:col-span-5 flex justify-center lg:justify-start">
+                    <DesktopEventCard event={livePreviewEvent} previewOnly />
+                  </div>
+
+                  <div className="lg:col-span-7 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
+                      <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+                        Visible Event Details Preview
+                      </span>
+                      {livePreviewEvent.mode && (
+                        <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          {livePreviewEvent.mode}
+                        </span>
+                      )}
+                    </div>
+
+                    {livePreviewEvent.shortDescription && (
+                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {livePreviewEvent.shortDescription}
+                      </p>
+                    )}
+
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 text-[12.5px]">
+                      {livePreviewEvent.organizer && (
+                        <div>
+                          <dt className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            Organizer
+                          </dt>
+                          <dd className="font-body text-light-on-surface dark:text-dark-on-surface">
+                            {livePreviewEvent.organizer}
+                          </dd>
+                        </div>
+                      )}
+                      {(livePreviewEvent.dateLabel || livePreviewEvent.timeLabel) && (
+                        <div>
+                          <dt className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            Schedule (IST)
+                          </dt>
+                          <dd className="font-mono text-light-on-surface dark:text-dark-on-surface">
+                            {[livePreviewEvent.dateLabel, livePreviewEvent.timeLabel]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </dd>
+                        </div>
+                      )}
+                      {livePreviewEvent.venue && (
+                        <div>
+                          <dt className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            Venue
+                          </dt>
+                          <dd className="font-body text-light-on-surface dark:text-dark-on-surface">
+                            {livePreviewEvent.venue}
+                          </dd>
+                        </div>
+                      )}
+                      {livePreviewEvent.prizePool && (
+                        <div>
+                          <dt className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            Prize Pool
+                          </dt>
+                          <dd className="font-mono text-light-on-surface dark:text-dark-on-surface">
+                            {livePreviewEvent.prizePool}
+                          </dd>
+                        </div>
+                      )}
+                      {livePreviewEvent.registrationFee && (
+                        <div>
+                          <dt className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            Registration Fee
+                          </dt>
+                          <dd className="font-mono text-light-on-surface dark:text-dark-on-surface">
+                            {livePreviewEvent.registrationFee}
+                          </dd>
+                        </div>
+                      )}
+                      {livePreviewEvent.eligibility && (
+                        <div>
+                          <dt className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            Eligibility
+                          </dt>
+                          <dd className="font-body text-light-on-surface dark:text-dark-on-surface">
+                            {livePreviewEvent.eligibility}
+                          </dd>
+                        </div>
+                      )}
+                      {(livePreviewEvent.minTeamSize !== undefined ||
+                        livePreviewEvent.maxTeamSize !== undefined) && (
+                        <div>
+                          <dt className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            Team Size
+                          </dt>
+                          <dd className="font-mono text-light-on-surface dark:text-dark-on-surface">
+                            {livePreviewEvent.minTeamSize && livePreviewEvent.maxTeamSize
+                              ? `${livePreviewEvent.minTeamSize}–${livePreviewEvent.maxTeamSize} members`
+                              : `${livePreviewEvent.minTeamSize ?? livePreviewEvent.maxTeamSize} member(s)`}
+                          </dd>
+                        </div>
+                      )}
+                      {livePreviewEvent.registrationDeadline && (
+                        <div>
+                          <dt className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            Registration Closes
+                          </dt>
+                          <dd className="font-mono text-light-on-surface dark:text-dark-on-surface">
+                            {livePreviewEvent.registrationDeadline}
+                          </dd>
+                        </div>
+                      )}
+                      {livePreviewEvent.registrationUrl && (
+                        <div className="sm:col-span-2">
+                          <dt className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            Registration Link
+                          </dt>
+                          <dd className="font-mono text-[11.5px] text-light-primary dark:text-dark-primary break-all">
+                            {livePreviewEvent.registrationUrl}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                  </div>
+                </div>
               </div>
             )}
 

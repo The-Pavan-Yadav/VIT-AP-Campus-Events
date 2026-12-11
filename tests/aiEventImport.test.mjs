@@ -5,13 +5,18 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import {
+  cleanExtractedUrl,
   clearAiExtractionCacheForTest,
   extractEventWithGemini,
+  resolveGenerationConfigForModel,
   sanitizeExtractedEventPayload,
   validateAndDecodeAiSourceAttachment,
 } from '../server/aiEventImportService.mjs';
 import { handleApiRequest } from '../server/superAdminServer.mjs';
-import { findPotentialDuplicateEvents } from '../src/lib/aiEventImport.ts';
+import {
+  buildPreviewCampusEventFromDraft,
+  findPotentialDuplicateEvents,
+} from '../src/lib/aiEventImport.ts';
 
 function buildMinimalPngBuffer(width = 640, height = 960) {
   const buf = Buffer.alloc(32, 0);
@@ -95,11 +100,16 @@ test('extractEventWithGemini handles complete PNG poster with structured model o
   );
 
   assert.equal(res.ok, true);
-  assert.equal(res.model, 'gemini-4-hydrogen');
+  assert.equal(res.model, 'gemini-3.5-flash-lite');
   assert.equal(res.deduped, false);
+  assert.equal(typeof res.timingsMs?.totalMs, 'number');
   assert.equal(client.calls.length, 1);
   assert.equal(client.calls[0].store, false);
+  assert.equal(client.calls[0].generation_config?.thinking_level, 'minimal');
   assert.equal(client.calls[0].input[0].type, 'image');
+  assert.equal(client.calls[0].input[0].resolution, 'medium');
+  assert.equal(res.formPrefill.startDate, '2026-12-20');
+  assert.equal(res.formPrefill.startTime, '09:30');
   assert.equal(res.formPrefill.title, 'VTAPP National Hackathon 2026');
   assert.equal(res.formPrefill.startDateTime, '2026-12-20T09:30');
   assert.equal(res.formPrefill.endDateTime, '2026-12-21T18:00');
@@ -162,7 +172,9 @@ test('Strict missing information policy leaves missing fields null/blank and str
   assert.equal(res.formPrefill.organizerEmail, '');
   assert.equal(res.formPrefill.organizerPhone, '');
   assert.equal(res.formPrefill.description, '');
-  // Date without explicit time NEVER fabricates 09:00 or 17:00; flags partial date hint instead
+  // Date without explicit time NEVER fabricates 09:00 or 17:00; preserves date independently
+  assert.equal(res.formPrefill.startDate, '2026-12-28');
+  assert.equal(res.formPrefill.startTime, '');
   assert.equal(res.formPrefill.startDateTime, '');
   assert.equal(res.formPrefill.endDateTime, '');
   assert.equal(res.formPrefill.odStatus, 'not-confirmed');
@@ -170,6 +182,47 @@ test('Strict missing information policy leaves missing fields null/blank and str
   assert.ok(res.missingFields.includes('Start Time'));
   assert.ok(res.missingFields.includes('Venue'));
   assert.ok(res.missingFields.includes('Registration Fee'));
+
+  const preview = buildPreviewCampusEventFromDraft(
+    res.formPrefill,
+    'blob:http://localhost:5173/mock-poster',
+  );
+  assert.equal(preview.dateLabel, '28 Dec 2026');
+  assert.equal(preview.timeLabel, '');
+  assert.equal(preview.posterUrl, 'blob:http://localhost:5173/mock-poster');
+});
+
+test('Shortened URL normalization, model minimal thinking config, and timeout handling', async () => {
+  clearAiExtractionCacheForTest();
+  assert.equal(cleanExtractedUrl('bit.ly/codefest26'), 'https://bit.ly/codefest26');
+  assert.equal(cleanExtractedUrl('forms.gle/vitap99.'), 'https://forms.gle/vitap99');
+  assert.equal(cleanExtractedUrl('javascript:alert(1)'), null);
+
+  assert.equal(resolveGenerationConfigForModel('gemini-3.5-flash-lite').thinking_level, 'minimal');
+  assert.equal(resolveGenerationConfigForModel('gemini-4-hydrogen').thinking_level, 'low');
+
+  const slowClient = {
+    interactions: {
+      create(_params, { signal }) {
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => {
+            const abortErr = new Error('Aborted');
+            abortErr.name = 'AbortError';
+            reject(abortErr);
+          });
+        });
+      },
+    },
+  };
+
+  await assert.rejects(
+    () =>
+      extractEventWithGemini(
+        { text: 'Slow poster extraction timeout test' },
+        { geminiClient: slowClient, env: { GEMINI_API_KEY: 'test-key' }, timeoutMs: 250 },
+      ),
+    (err) => err.statusCode === 504 && /timed out/i.test(err.message),
+  );
 });
 
 test('Combined PDF + announcement text extraction and duplicate request caching', async () => {

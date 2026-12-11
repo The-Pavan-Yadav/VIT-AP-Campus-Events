@@ -95,12 +95,21 @@ export function CreateEventPage() {
 
   // 3. Schedule & Venue
   const [startDateTime, setStartDateTime] = useState(
-    existing?.startDateTime ??
-      (existing?.isoDate ? `${existing.isoDate}T09:00` : aiPrefill?.startDateTime ?? ''),
+    existing?.startDateTime ?? aiPrefill?.startDateTime ?? '',
   );
   const [endDateTime, setEndDateTime] = useState(
-    existing?.endDateTime ??
-      (existing?.isoDate ? `${existing.isoDate}T17:00` : aiPrefill?.endDateTime ?? ''),
+    existing?.endDateTime ?? aiPrefill?.endDateTime ?? '',
+  );
+  const [partialStartDate, setPartialStartDate] = useState(
+    () =>
+      existing && !existing.startDateTime
+        ? existing.isoDate ?? ''
+        : aiPrefill && !aiPrefill.startDateTime
+          ? aiPrefill.startDate ?? ''
+          : '',
+  );
+  const [partialEndDate, setPartialEndDate] = useState(
+    () => (aiPrefill && !aiPrefill.endDateTime ? aiPrefill.endDate ?? '' : ''),
   );
   const [mode, setMode] = useState<'Offline (On Campus)' | 'Online' | 'Hybrid' | ''>(
     existing?.mode ?? aiPrefill?.mode ?? '',
@@ -115,6 +124,12 @@ export function CreateEventPage() {
   );
   const [registrationDeadlineIso, setRegistrationDeadlineIso] = useState(
     existing?.registrationDeadlineIso ?? aiPrefill?.registrationDeadlineIso ?? '',
+  );
+  const [partialDeadlineDate, setPartialDeadlineDate] = useState(
+    () =>
+      aiPrefill && !aiPrefill.registrationDeadlineIso
+        ? aiPrefill.registrationDeadlineDate ?? ''
+        : '',
   );
   const [registrationFee, setRegistrationFee] = useState(
     existing?.registrationFee ?? aiPrefill?.registrationFee ?? '',
@@ -173,9 +188,12 @@ export function CreateEventPage() {
   const [saving, setSaving] = useState(false);
 
   const formattedSchedule = useMemo(() => {
-    const startFmt = formatIstDisplayDate(startDateTime);
-    const endFmt = formatIstDisplayDate(endDateTime);
-    const deadlineFmt = formatIstDateTimeDisplay(registrationDeadlineIso);
+    const effectiveStart = startDateTime || partialStartDate;
+    const effectiveEnd = endDateTime || partialEndDate;
+    const effectiveDeadline = registrationDeadlineIso || partialDeadlineDate;
+    const startFmt = formatIstDisplayDate(effectiveStart);
+    const endFmt = formatIstDisplayDate(effectiveEnd);
+    const deadlineFmt = formatIstDateTimeDisplay(effectiveDeadline);
     const lifecycle = calculateEventLifecycleStatus({
       startDateTime,
       endDateTime,
@@ -184,7 +202,15 @@ export function CreateEventPage() {
       lifecycleStatus: existing?.lifecycleStatus,
     });
     return { startFmt, endFmt, deadlineFmt, lifecycle };
-  }, [startDateTime, endDateTime, registrationDeadlineIso, existing?.lifecycleStatus]);
+  }, [
+    startDateTime,
+    endDateTime,
+    partialStartDate,
+    partialEndDate,
+    registrationDeadlineIso,
+    partialDeadlineDate,
+    existing?.lifecycleStatus,
+  ]);
 
   const handleDiscardUnusedPoster = async (targetPublicId?: string) => {
     if (targetPublicId === posterPublicId) {
@@ -646,9 +672,17 @@ export function CreateEventPage() {
                 <input
                   type="datetime-local"
                   value={startDateTime}
-                  onChange={(e) => setStartDateTime(e.target.value)}
+                  onChange={(e) => {
+                    setStartDateTime(e.target.value);
+                    if (e.target.value) setPartialStartDate('');
+                  }}
                   className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
                 />
+                {!startDateTime && partialStartDate && (
+                  <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Extracted date preserved: {partialStartDate} (time not specified)
+                  </span>
+                )}
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
@@ -656,9 +690,17 @@ export function CreateEventPage() {
                 <input
                   type="datetime-local"
                   value={endDateTime}
-                  onChange={(e) => setEndDateTime(e.target.value)}
+                  onChange={(e) => {
+                    setEndDateTime(e.target.value);
+                    if (e.target.value) setPartialEndDate('');
+                  }}
                   className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
                 />
+                {!endDateTime && partialEndDate && (
+                  <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Extracted end date preserved: {partialEndDate}
+                  </span>
+                )}
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
@@ -716,9 +758,17 @@ export function CreateEventPage() {
                 <input
                   type="datetime-local"
                   value={registrationDeadlineIso}
-                  onChange={(e) => setRegistrationDeadlineIso(e.target.value)}
+                  onChange={(e) => {
+                    setRegistrationDeadlineIso(e.target.value);
+                    if (e.target.value) setPartialDeadlineDate('');
+                  }}
                   className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
                 />
+                {!registrationDeadlineIso && partialDeadlineDate && (
+                  <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Extracted deadline date preserved: {partialDeadlineDate}
+                  </span>
+                )}
               </label>
 
               <label className="flex flex-col gap-gutter-xs">

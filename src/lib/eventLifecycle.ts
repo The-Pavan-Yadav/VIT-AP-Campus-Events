@@ -63,16 +63,19 @@ export function formatIstDisplayDate(dtLocal: string): {
   if (!dtLocal) {
     return { dateLabel: '', timeLabel: '', isoDate: '' };
   }
-  const [datePart, timePart = '09:00'] = dtLocal.split('T');
+  const [datePart, timePart = ''] = dtLocal.split('T');
   const [yStr, mStr, dStr] = datePart.split('-');
   const mIdx = Math.max(0, Math.min(11, Number(mStr) - 1));
   const dateLabel = `${(dStr ?? '01').padStart(2, '0')} ${MONTHS[mIdx]} ${yStr}`;
 
-  const [hhStr, mmStr = '00'] = timePart.split(':');
-  const hh = Number(hhStr);
-  const ampm = hh >= 12 ? 'PM' : 'AM';
-  const h12 = hh % 12 === 0 ? 12 : hh % 12;
-  const timeLabel = `${String(h12).padStart(2, '0')}:${mmStr.padStart(2, '0')} ${ampm}`;
+  let timeLabel = '';
+  if (timePart) {
+    const [hhStr, mmStr = '00'] = timePart.split(':');
+    const hh = Number(hhStr);
+    const ampm = hh >= 12 ? 'PM' : 'AM';
+    const h12 = hh % 12 === 0 ? 12 : hh % 12;
+    timeLabel = `${String(h12).padStart(2, '0')}:${mmStr.padStart(2, '0')} ${ampm}`;
+  }
 
   return { dateLabel, timeLabel, isoDate: datePart };
 }

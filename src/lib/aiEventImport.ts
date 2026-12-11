@@ -1,3 +1,8 @@
+import {
+  calculateEventLifecycleStatus,
+  formatIstDateTimeDisplay,
+  formatIstDisplayDate,
+} from './eventLifecycle.ts';
 import { sniffBrowserImageMagicBytes } from './imageUpload.ts';
 import type { CampusEvent, EventCategory, OdStatus } from '../types/index.ts';
 
@@ -10,11 +15,17 @@ export interface AiExtractedEventFormPrefill {
   tagsInput: string;
   shortDescription: string;
   description: string;
+  startDate: string;
+  startTime: string;
+  endDate: string;
+  endTime: string;
   startDateTime: string;
   endDateTime: string;
   mode: 'Offline (On Campus)' | 'Online' | 'Hybrid' | '';
   venue: string;
   registrationUrl: string;
+  registrationDeadlineDate: string;
+  registrationDeadlineTime: string;
   registrationDeadlineIso: string;
   registrationFee: string;
   capacity: string;
@@ -40,6 +51,12 @@ export interface AiExtractEventResponse {
   ok: true;
   model: string;
   deduped: boolean;
+  timingsMs?: {
+    totalMs: number;
+    attachmentDecodeMs: number;
+    geminiApiMs: number;
+    parseAndSanitizeMs: number;
+  };
   sourceSummary: {
     hasAttachment: boolean;
     attachmentType: 'image' | 'document' | null;
@@ -179,4 +196,85 @@ export function findPotentialDuplicateEvents(
   }
 
   return matches.slice(0, 4);
+}
+
+/**
+ * Maps editable AI Import draft fields + local poster preview URL into a CampusEvent
+ * for zero-network student card previewing (never uploads to Cloudinary or hits Firestore).
+ */
+export function buildPreviewCampusEventFromDraft(
+  draft: AiExtractedEventFormPrefill,
+  posterPreviewUrl = '',
+): CampusEvent {
+  const startSource = draft.startDateTime || draft.startDate || '';
+  const endSource = draft.endDateTime || draft.endDate || '';
+  const deadlineSource = draft.registrationDeadlineIso || draft.registrationDeadlineDate || '';
+
+  const startFmt = formatIstDisplayDate(startSource);
+  const deadlineFormatted = formatIstDateTimeDisplay(deadlineSource);
+  const prizePool = draft.prizePool.trim();
+  const registrationFee = draft.registrationFee.trim();
+  const prizeOrFee = [prizePool, registrationFee].filter(Boolean).join(' · ');
+
+  const lifecycleStatus = calculateEventLifecycleStatus({
+    startDateTime: draft.startDateTime || undefined,
+    endDateTime: endSource || undefined,
+    isoDate: startFmt.isoDate || undefined,
+    registrationDeadlineIso: draft.registrationDeadlineIso || undefined,
+  });
+
+  const organizerLabel = draft.organizer.trim();
+  const organizerInitials = organizerLabel
+    ? organizerLabel
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => w[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : '';
+
+  return {
+    id: 'ai-import-preview',
+    title: draft.title.trim() || 'Untitled Campus Event',
+    organizer: organizerLabel,
+    organizerInitials,
+    category: draft.category,
+    tags: draft.tagsInput
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean),
+    shortDescription: draft.shortDescription.trim() || undefined,
+    dateLabel: startFmt.dateLabel,
+    isoDate: startFmt.isoDate,
+    timeLabel: startFmt.timeLabel,
+    startDateTime: draft.startDateTime || undefined,
+    endDateTime: draft.endDateTime || undefined,
+    mode: draft.mode || undefined,
+    venue: draft.venue.trim(),
+    registrationDeadline: deadlineFormatted,
+    registrationDeadlineIso: draft.registrationDeadlineIso || undefined,
+    registrationFee: registrationFee || undefined,
+    prizePool: prizePool || undefined,
+    capacity: draft.capacity.trim() ? Number(draft.capacity) || undefined : undefined,
+    eligibility: draft.eligibility.trim() || undefined,
+    minTeamSize: draft.minTeamSize.trim() ? Number(draft.minTeamSize) || undefined : undefined,
+    maxTeamSize: draft.maxTeamSize.trim() ? Number(draft.maxTeamSize) || undefined : undefined,
+    prizeOrFee,
+    odStatus: draft.odStatus,
+    registrationUrl: draft.registrationUrl.trim(),
+    organizerContactName: draft.organizerContactName.trim() || undefined,
+    organizerPhone: draft.organizerPhone.trim() || undefined,
+    organizerEmail: draft.organizerEmail.trim() || undefined,
+    officialAnnouncementUrl: draft.officialAnnouncementUrl.trim() || undefined,
+    description: draft.description.trim(),
+    schedule: draft.schedule,
+    rules: draft.rules,
+    posterUrl: posterPreviewUrl,
+    featured: false,
+    publishState: 'Draft',
+    lifecycleStatus,
+    views: 0,
+    clicks: 0,
+  };
 }

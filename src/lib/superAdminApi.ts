@@ -56,21 +56,42 @@ async function callBackendEndpoint<TResponse>(
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   idToken: string,
   body?: unknown,
-  options?: { keepalive?: boolean },
+  options?: { keepalive?: boolean; timeoutMs?: number },
 ): Promise<TResponse> {
   if (!idToken) {
     throw new Error('Missing verified Firebase ID token.');
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${idToken}`,
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    keepalive: options?.keepalive,
-  });
+  const controller = options?.timeoutMs ? new AbortController() : null;
+  const timeoutHandle =
+    controller && options?.timeoutMs
+      ? window.setTimeout(() => controller.abort(), options.timeoutMs)
+      : null;
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      keepalive: options?.keepalive,
+      signal: controller?.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error(
+        'Request timed out after 30 seconds. Please retry or use a smaller poster image.',
+      );
+    }
+    throw err;
+  } finally {
+    if (timeoutHandle !== null) {
+      window.clearTimeout(timeoutHandle);
+    }
+  }
 
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({}));
@@ -690,5 +711,6 @@ export const adminAiApi = {
       'POST',
       idToken,
       payload,
+      { timeoutMs: 30_000 },
     ),
 };

@@ -8,11 +8,16 @@ import { OdBadge } from './OdBadge';
 interface DesktopEventCardProps {
   event: CampusEvent;
   featuredAction?: boolean;
+  previewOnly?: boolean;
 }
 
-export function DesktopEventCard({ event, featuredAction = false }: DesktopEventCardProps) {
+export function DesktopEventCard({
+  event,
+  featuredAction = false,
+  previewOnly = false,
+}: DesktopEventCardProps) {
   const { savedEventIds, toggleBookmark } = useAppState();
-  const isSaved = savedEventIds.includes(event.id);
+  const isSaved = previewOnly ? false : savedEventIds.includes(event.id);
   const isCompleted = event.lifecycleStatus === 'Completed';
   const showPosterFrame = !isCompleted && Boolean(event.posterUrl);
   const shortDeadline = event.registrationDeadline.split('·')[0].trim();
@@ -25,6 +30,7 @@ export function DesktopEventCard({ event, featuredAction = false }: DesktopEvent
         {showPosterFrame && (
           <Link
             to={`/events/${event.id}`}
+            onClick={previewOnly ? (e) => e.preventDefault() : undefined}
             className="relative aspect-[2/3] w-full p-1.5 bg-light-surface-container dark:bg-dark-surface-container overflow-hidden border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center group"
           >
             <EventPosterImage
@@ -50,6 +56,7 @@ export function DesktopEventCard({ event, featuredAction = false }: DesktopEvent
           <header className="min-w-0">
             <Link
               to={`/events/${event.id}`}
+              onClick={previewOnly ? (e) => e.preventDefault() : undefined}
               className="hover:text-light-primary dark:hover:text-dark-primary transition-colors duration-state-change"
             >
               <h3 className="font-title text-[13.5px] leading-[18px] font-semibold text-light-on-surface dark:text-dark-on-surface line-clamp-2">
@@ -110,7 +117,10 @@ export function DesktopEventCard({ event, featuredAction = false }: DesktopEvent
       <footer className="px-2.5 py-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2 bg-light-surface-container-low dark:bg-dark-surface-container-low">
         <button
           type="button"
-          onClick={() => toggleBookmark(event.id)}
+          onClick={() => {
+            if (!previewOnly) toggleBookmark(event.id);
+          }}
+          aria-disabled={previewOnly || undefined}
           aria-label={isSaved ? `Remove ${event.title} from saved` : `Save ${event.title}`}
           aria-pressed={isSaved}
           className={`inline-flex items-center justify-center w-7 h-7 rounded border transition-all duration-state-change active:scale-95 ${
@@ -131,6 +141,7 @@ export function DesktopEventCard({ event, featuredAction = false }: DesktopEvent
 
         <Link
           to={`/events/${event.id}`}
+          onClick={previewOnly ? (e) => e.preventDefault() : undefined}
           className={`inline-flex items-center gap-1 h-7 px-3 rounded hover:opacity-90 transition-opacity duration-state-change ${
             featuredAction
               ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
