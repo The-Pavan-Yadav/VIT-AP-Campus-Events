@@ -348,6 +348,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
       {/* Mobile Bottom 4-Tab Navigation */}
       <nav
         aria-label="Mobile navigation"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-t border-light-outline-variant dark:border-dark-outline-variant"
       >
         <div className="h-[52px] grid grid-cols-5">
