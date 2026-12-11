@@ -16,7 +16,7 @@ import {
   shouldRefreshIdToken,
 } from '../lib/authSession';
 import { auth, authPersistenceReady, db } from '../lib/firebase';
-import { cachedFetch, invalidateCache } from '../lib/firestoreCache';
+import { cachedFetch, invalidateCache, setCacheEntry } from '../lib/firestoreCache';
 import { adminSessionApi } from '../lib/superAdminApi';
 import { AdminAccount } from '../types';
 
@@ -442,6 +442,11 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
           }
         } else {
           data = snap.data() as Partial<AdminAccount>;
+          setCacheEntry(`auth:admin_profile:${cred.user.uid}`, {
+            exists: true,
+            fromCache: snap.metadata.fromCache,
+            data,
+          });
           if (data.status !== 'Active') {
             await signOut(auth);
             setUser(null);

@@ -80,16 +80,17 @@ export async function promoteDueScheduledEvents(adminDb, now = new Date()) {
     .get();
 
   if (snap.empty) {
-    return { promotedCount: 0, promotedIds: [] };
+    return { promotedCount: 0, promotedIds: [], promotedEvents: [] };
   }
 
   const dueDocs = snap.docs.filter((d) => isScheduledPublishDueServer(d.data(), now));
   if (dueDocs.length === 0) {
-    return { promotedCount: 0, promotedIds: [] };
+    return { promotedCount: 0, promotedIds: [], promotedEvents: [] };
   }
 
   const batch = adminDb.batch();
   const promotedIds = [];
+  const promotedEvents = [];
 
   for (const docSnap of dueDocs) {
     const data = docSnap.data();
@@ -100,6 +101,14 @@ export async function promoteDueScheduledEvents(adminDb, now = new Date()) {
       updatedAt: FieldValue.serverTimestamp(),
     });
     promotedIds.push(docSnap.id);
+    promotedEvents.push({
+      id: docSnap.id,
+      data: {
+        ...(data || {}),
+        publishState: 'Published',
+        lifecycleStatus,
+      },
+    });
 
     const logRef = adminDb.collection('admin_logs').doc();
     batch.set(logRef, {
@@ -113,5 +122,5 @@ export async function promoteDueScheduledEvents(adminDb, now = new Date()) {
   }
 
   await batch.commit();
-  return { promotedCount: promotedIds.length, promotedIds };
+  return { promotedCount: promotedIds.length, promotedIds, promotedEvents };
 }

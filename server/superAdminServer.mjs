@@ -257,7 +257,56 @@ const mediaDeleteLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequ
 const deviceRegistrationLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 30 });
 const notificationDispatchLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 25 });
 const analyticsState = createAnalyticsCollectorState();
+const PUBLIC_SYNC_COOLDOWN_MS = 15 * 60_000;
 let lastPublicScheduleSyncMs = 0;
+
+export function resetPublicSyncTimerForTest() {
+  lastPublicScheduleSyncMs = 0;
+}
+
+async function claimPublicScheduledSyncLease(adminDb, nowMs, cooldownMs = PUBLIC_SYNC_COOLDOWN_MS) {
+  const leaseRef = adminDb.collection('fcm_dispatch_locks').doc('public_scheduled_sync_lease');
+  const nextAllowedMs = nowMs + cooldownMs;
+
+  if (typeof adminDb.runTransaction === 'function') {
+    return adminDb.runTransaction(async (tx) => {
+      const snap = await tx.get(leaseRef);
+      const data = snap.exists ? snap.data() || {} : {};
+      const existingNext = typeof data.nextAllowedMs === 'number' ? data.nextAllowedMs : 0;
+      const existingLast = typeof data.lastRunAtMs === 'number' ? data.lastRunAtMs : 0;
+      if (nowMs < existingNext) {
+        return { granted: false, lastRunAtMs: existingLast };
+      }
+      tx.set(
+        leaseRef,
+        {
+          lastRunAtMs: nowMs,
+          nextAllowedMs,
+          updatedAt: new Date(nowMs).toISOString(),
+        },
+        { merge: true },
+      );
+      return { granted: true, lastRunAtMs: nowMs };
+    });
+  }
+
+  const snap = await leaseRef.get();
+  const data = snap.exists ? snap.data() || {} : {};
+  const existingNext = typeof data.nextAllowedMs === 'number' ? data.nextAllowedMs : 0;
+  const existingLast = typeof data.lastRunAtMs === 'number' ? data.lastRunAtMs : 0;
+  if (nowMs < existingNext) {
+    return { granted: false, lastRunAtMs: existingLast };
+  }
+  await leaseRef.set(
+    {
+      lastRunAtMs: nowMs,
+      nextAllowedMs,
+      updatedAt: new Date(nowMs).toISOString(),
+    },
+    { merge: true },
+  );
+  return { granted: true, lastRunAtMs: nowMs };
+}
 
 async function deleteStudentDeviceTokensForUid(adminDb, uid) {
   if (!uid) return 0;
@@ -277,17 +326,28 @@ async function deleteStudentDeviceTokensForUid(adminDb, uid) {
 
 async function runScheduledAutomationCycle(adminDb, adminMessaging) {
   const result = await promoteDueScheduledEvents(adminDb);
+  const notificationSettings = await getNotificationSettings(adminDb).catch(() => null);
+
   if (result.promotedCount > 0) {
     invalidatePublicBootstrapCache();
+    const promotedMap = new Map(
+      Array.isArray(result.promotedEvents)
+        ? result.promotedEvents.map((item) => [item.id, item.data])
+        : [],
+    );
     for (const evId of result.promotedIds) {
       try {
-        const snap = await adminDb.collection('events').doc(evId).get();
-        if (snap.exists) {
+        let entityData = promotedMap.get(evId) ?? null;
+        if (!entityData) {
+          const snap = await adminDb.collection('events').doc(evId).get();
+          entityData = snap.exists ? snap.data() : null;
+        }
+        if (entityData) {
           await triggerAutoEventNotification({
             adminDb,
             messaging: adminMessaging,
             triggerType: 'new_event',
-            entity: { id: evId, ...snap.data() },
+            entity: { id: evId, ...entityData },
             actor: { uid: 'SYSTEM-SCHEDULER', name: 'IST Scheduler', role: 'Scheduler', isSuper: true },
           });
         }
@@ -308,10 +368,26 @@ async function runScheduledAutomationCycle(adminDb, adminMessaging) {
   } catch {
     // Never abort scheduled event publishing on FCM transient failure
   }
+
+  // Share a single Published events query across closing-soon reminders and completed poster cleanup.
+  let sharedPublishedDocs = null;
+  try {
+    const publishedSnap = await adminDb
+      .collection('events')
+      .where('publishState', '==', 'Published')
+      .limit(200)
+      .get();
+    sharedPublishedDocs = publishedSnap.docs ?? [];
+  } catch {
+    sharedPublishedDocs = null;
+  }
+
   try {
     const closingRes = await processAutomaticClosingSoonNotifications({
       adminDb,
       messaging: adminMessaging,
+      prefetchedSettings: notificationSettings,
+      prefetchedPublishedDocs: sharedPublishedDocs,
     });
     closingSoonSent = closingRes.sentCount;
   } catch {
@@ -325,7 +401,10 @@ async function runScheduledAutomationCycle(adminDb, adminMessaging) {
     failedCount: 0,
   };
   try {
-    const cleanupRes = await cleanupCompletedEventPosters(adminDb, { dryRun: false });
+    const cleanupRes = await cleanupCompletedEventPosters(adminDb, {
+      dryRun: false,
+      prefetchedPublishedDocs: sharedPublishedDocs,
+    });
     if (cleanupRes.shouldInvalidateCache) {
       invalidatePublicBootstrapCache();
     }
@@ -340,7 +419,8 @@ async function runScheduledAutomationCycle(adminDb, adminMessaging) {
   }
 
   return {
-    ...result,
+    promotedCount: result.promotedCount,
+    promotedIds: result.promotedIds,
     notificationsDispatched,
     closingSoonSent,
     posterCleanup,
@@ -432,19 +512,48 @@ async function listAppReleasesDesc(adminDb) {
     .sort((a, b) => (Number(b.versionCode) || 0) - (Number(a.versionCode) || 0));
 }
 
-async function syncPublicAppUpdateDoc(adminDb) {
-  const releases = await listAppReleasesDesc(adminDb);
+async function syncPublicAppUpdateDoc(adminDb, { releases: preloadedReleases } = {}) {
+  const releases = Array.isArray(preloadedReleases)
+    ? [...preloadedReleases].sort((a, b) => (Number(b.versionCode) || 0) - (Number(a.versionCode) || 0))
+    : await listAppReleasesDesc(adminDb);
   const latestPublished = selectLatestPublishedRelease(releases);
   const latestMeta = sanitizePublicAppUpdateMetadata(latestPublished);
-  await adminDb
-    .collection('public_config')
-    .doc('app_update')
-    .set({
-      updateAvailable: Boolean(latestMeta),
-      latestRelease: latestMeta,
-      updatedAt: new Date().toISOString(),
-    });
-  invalidatePublicAppUpdateCache();
+  const targetUpdateAvailable = Boolean(latestMeta);
+  const targetFingerprint = JSON.stringify({
+    updateAvailable: targetUpdateAvailable,
+    latestRelease: latestMeta,
+  });
+
+  const cachedPayload = publicAppUpdateCache?.payload;
+  const matchesCached =
+    cachedPayload &&
+    JSON.stringify({
+      updateAvailable: Boolean(cachedPayload.updateAvailable),
+      latestRelease: cachedPayload.latestRelease ?? null,
+    }) === targetFingerprint;
+
+  if (!matchesCached) {
+    const publicRef = adminDb.collection('public_config').doc('app_update');
+    const existingSnap = await publicRef.get();
+    const existingData = existingSnap.exists
+      ? serializePlainFirestoreValue(existingSnap.data())
+      : null;
+    const matchesDb =
+      existingData &&
+      JSON.stringify({
+        updateAvailable: Boolean(existingData.updateAvailable),
+        latestRelease: existingData.latestRelease ?? null,
+      }) === targetFingerprint;
+
+    if (!matchesDb) {
+      await publicRef.set({
+        updateAvailable: targetUpdateAvailable,
+        latestRelease: latestMeta,
+        updatedAt: new Date().toISOString(),
+      });
+      invalidatePublicAppUpdateCache();
+    }
+  }
   return { releases, latestPublished };
 }
 
@@ -1055,12 +1164,18 @@ export async function handleApiRequest(req, res, deps = {}) {
     // Debounced Public Scheduled-Event Sync (runs safely when visitors load the site even with no admin open)
     if (req.method === 'POST' && url.pathname === '/api/public/sync-scheduled') {
       const nowMs = Date.now();
-      if (nowMs - lastPublicScheduleSyncMs < 15 * 60_000) {
+      if (nowMs - lastPublicScheduleSyncMs < PUBLIC_SYNC_COOLDOWN_MS) {
         send(200, { ok: true, skipped: true, promotedCount: 0, promotedIds: [] });
         return;
       }
-      lastPublicScheduleSyncMs = nowMs;
       try {
+        const lease = await claimPublicScheduledSyncLease(adminDb, nowMs, PUBLIC_SYNC_COOLDOWN_MS);
+        if (!lease.granted) {
+          lastPublicScheduleSyncMs = lease.lastRunAtMs || nowMs;
+          send(200, { ok: true, skipped: true, leaseActive: true, promotedCount: 0, promotedIds: [] });
+          return;
+        }
+        lastPublicScheduleSyncMs = nowMs;
         const result = await runScheduledAutomationCycle(adminDb, getMessagingClient());
         send(200, { ok: true, ...result });
       } catch (err) {
@@ -1844,7 +1959,28 @@ export async function handleApiRequest(req, res, deps = {}) {
       const subscribedTopics = normalizeSubscribedTopics(body?.subscribedTopics);
 
       const docId = buildDeviceDocId(uid, deviceId, fcmToken);
-      await adminDb.collection('student_device_tokens').doc(docId).set(
+      const deviceRef = adminDb.collection('student_device_tokens').doc(docId);
+      const existingDeviceSnap = await deviceRef.get();
+      if (existingDeviceSnap.exists) {
+        const existing = existingDeviceSnap.data() || {};
+        const existingTopics = Array.isArray(existing.subscribedTopics)
+          ? existing.subscribedTopics.map(String).sort().join('|')
+          : '';
+        const incomingTopics = [...subscribedTopics].sort().join('|');
+        const unchanged =
+          existing.uid === uid &&
+          existing.fcmToken === fcmToken &&
+          existing.platform === platform &&
+          existing.deviceId === deviceId &&
+          String(existing.osVersion ?? '') === osVersion &&
+          existingTopics === incomingTopics;
+        if (unchanged) {
+          send(200, { ok: true, unchanged: true });
+          return;
+        }
+      }
+
+      await deviceRef.set(
         {
           uid,
           fcmToken,
@@ -3260,7 +3396,9 @@ export async function handleApiRequest(req, res, deps = {}) {
         };
       }
 
-      const { releases, latestPublished } = await syncPublicAppUpdateDoc(adminDb);
+      const { releases, latestPublished } = await syncPublicAppUpdateDoc(adminDb, {
+        releases: [releaseDoc, ...existingReleases],
+      });
       const savedRelease = releases.find((r) => r.id === releaseDoc.id) ?? releaseDoc;
 
       await recordAuditLog(adminDb, {
@@ -3363,7 +3501,22 @@ export async function handleApiRequest(req, res, deps = {}) {
         superAdmin,
       });
 
-      const { releases, latestPublished } = await syncPublicAppUpdateDoc(adminDb);
+      const updatedReleases = existingReleases.map((r) =>
+        r.id === releaseId
+          ? {
+              ...updatedRelease,
+              ...(notificationResult.attempted && notificationResult.logId
+                ? {
+                    notificationSent: notificationResult.status !== 'Failed',
+                    notificationLogId: notificationResult.logId,
+                  }
+                : {}),
+            }
+          : r,
+      );
+      const { releases, latestPublished } = await syncPublicAppUpdateDoc(adminDb, {
+        releases: updatedReleases,
+      });
       const refreshed = releases.find((r) => r.id === releaseId) ?? updatedRelease;
 
       let auditSummary = `Updated Android App release v${refreshed.versionName} (code ${refreshed.versionCode})`;

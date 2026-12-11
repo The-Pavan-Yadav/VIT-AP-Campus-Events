@@ -14,16 +14,13 @@ export function AdminDashboardPage() {
     issues,
     messages,
     studentsDirectory,
+    dashboardStats,
+    isScopeLoaded,
     ensureCollectionLoaded,
   } = useAppState();
 
   useEffect(() => {
-    void Promise.all([
-      ensureCollectionLoaded('submissions'),
-      ensureCollectionLoaded('issues'),
-      ensureCollectionLoaded('messages'),
-      ensureCollectionLoaded('students'),
-    ]);
+    void ensureCollectionLoaded('dashboard_stats');
   }, [ensureCollectionLoaded]);
 
   const metrics = useMemo(() => {
@@ -41,10 +38,24 @@ export function AdminDashboardPage() {
     const odPct = activeCatalog.length
       ? ((odEnabledCount / activeCatalog.length) * 100).toFixed(1)
       : '0.0';
-    const pendingSubs = submissions.filter((s) => s.status === 'Pending Review').length;
-    const unresolvedIssues = issues.filter((i) => i.status !== 'Resolved').length;
-    const highIssues = issues.filter((i) => i.status !== 'Resolved' && i.priority === 'High').length;
-    const unreadMsgs = messages.filter((m) => m.status === 'Unread').length;
+    const pendingSubs = isScopeLoaded('submissions')
+      ? submissions.filter((s) => s.status === 'Pending Review').length
+      : dashboardStats.pendingSubmissions;
+    const unresolvedIssues = isScopeLoaded('issues')
+      ? issues.filter((i) => i.status !== 'Resolved').length
+      : dashboardStats.unresolvedIssues;
+    const highIssues = isScopeLoaded('issues')
+      ? issues.filter((i) => i.status !== 'Resolved' && i.priority === 'High').length
+      : dashboardStats.highIssues;
+    const unreadMsgs = isScopeLoaded('messages')
+      ? messages.filter((m) => m.status === 'Unread').length
+      : dashboardStats.unreadMessages;
+    const totalStudents = isScopeLoaded('students')
+      ? studentsDirectory.length
+      : dashboardStats.studentsTotal;
+    const activeStudents = isScopeLoaded('students')
+      ? studentsDirectory.filter((s) => s.status === 'Active').length
+      : dashboardStats.studentsActive;
     const closingSoonCount = activeCatalog.filter((e) => e.lifecycleStatus === 'Closing Soon').length;
 
     return {
@@ -59,10 +70,21 @@ export function AdminDashboardPage() {
       unresolvedIssues,
       highIssues,
       unreadMsgs,
+      totalStudents,
+      activeStudents,
       closingSoonCount,
       activeTotal: Math.max(1, activeCatalog.length + draftNotConfirmedCount),
     };
-  }, [events, pastEvents, submissions, issues, messages]);
+  }, [
+    events,
+    pastEvents,
+    submissions,
+    issues,
+    messages,
+    studentsDirectory,
+    dashboardStats,
+    isScopeLoaded,
+  ]);
 
   const timelineEvents = useMemo(
     () =>
@@ -216,10 +238,10 @@ export function AdminDashboardPage() {
             </span>
             <div className="flex items-baseline justify-between">
               <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
-                {studentsDirectory.length}
+                {metrics.totalStudents}
               </span>
               <span className="font-mono text-[11px] text-success">
-                {studentsDirectory.filter((s) => s.status === 'Active').length} active
+                {metrics.activeStudents} active
               </span>
             </div>
           </Link>

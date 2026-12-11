@@ -15,6 +15,8 @@ export function SuperAdminDashboardPage() {
     submissions,
     issues,
     messages,
+    dashboardStats,
+    isScopeLoaded,
     platformSettings,
     updatePlatformSettings,
     ensureCollectionLoaded,
@@ -26,11 +28,8 @@ export function SuperAdminDashboardPage() {
     void Promise.all([
       ensureCollectionLoaded('admins'),
       ensureCollectionLoaded('logs'),
-      ensureCollectionLoaded('students'),
-      ensureCollectionLoaded('submissions'),
-      ensureCollectionLoaded('issues'),
-      ensureCollectionLoaded('messages'),
       ensureCollectionLoaded('settings'),
+      ensureCollectionLoaded('dashboard_stats'),
     ]);
   }, [ensureCollectionLoaded]);
 
@@ -39,10 +38,21 @@ export function SuperAdminDashboardPage() {
     const suspendedAdmins = admins.filter((a) => a.status === 'Suspended').length;
     const publishedEvents = events.filter((e) => e.publishState === 'Published').length;
     const scheduledEvents = events.filter((e) => e.publishState === 'Scheduled').length;
-    const activeStudents = studentsDirectory.filter((s) => s.status === 'Active').length;
-    const pendingSubmissions = submissions.filter((s) => s.status === 'Pending Review').length;
-    const openIssues = issues.filter((i) => i.status !== 'Resolved').length;
-    const unreadMessages = messages.filter((m) => m.status === 'Unread').length;
+    const totalStudents = isScopeLoaded('students')
+      ? studentsDirectory.length
+      : dashboardStats.studentsTotal;
+    const activeStudents = isScopeLoaded('students')
+      ? studentsDirectory.filter((s) => s.status === 'Active').length
+      : dashboardStats.studentsActive;
+    const pendingSubmissions = isScopeLoaded('submissions')
+      ? submissions.filter((s) => s.status === 'Pending Review').length
+      : dashboardStats.pendingSubmissions;
+    const openIssues = isScopeLoaded('issues')
+      ? issues.filter((i) => i.status !== 'Resolved').length
+      : dashboardStats.unresolvedIssues;
+    const unreadMessages = isScopeLoaded('messages')
+      ? messages.filter((m) => m.status === 'Unread').length
+      : dashboardStats.unreadMessages;
 
     return {
       activeAdmins,
@@ -50,13 +60,24 @@ export function SuperAdminDashboardPage() {
       totalEvents: events.length + pastEvents.length,
       publishedEvents,
       scheduledEvents,
+      totalStudents,
       activeStudents,
       pendingSubmissions,
       openIssues,
       unreadMessages,
       totalSupportQueue: pendingSubmissions + openIssues + unreadMessages,
     };
-  }, [admins, events, pastEvents, studentsDirectory, submissions, issues, messages]);
+  }, [
+    admins,
+    events,
+    pastEvents,
+    studentsDirectory,
+    submissions,
+    issues,
+    messages,
+    dashboardStats,
+    isScopeLoaded,
+  ]);
 
   const handleToggle = async (patch: Partial<typeof platformSettings>) => {
     try {
@@ -127,7 +148,7 @@ export function SuperAdminDashboardPage() {
             </div>
             <div className="flex items-baseline justify-between mt-1">
               <span className="font-headline text-headline-md tabular-nums">
-                {studentsDirectory.length}
+                {metrics.totalStudents}
               </span>
               <span className="font-mono text-[11px] text-success">
                 {metrics.activeStudents} active

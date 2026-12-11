@@ -288,17 +288,33 @@ export interface PublicBootstrapResponse {
   fetchedAt: string;
 }
 
+let cachedBootstrapEtag: string | null = null;
+let cachedBootstrapPayload: PublicBootstrapResponse | null = null;
+
 export const publicMetricsApi = {
   fetchPublicBootstrap: async (forceRefresh = false): Promise<PublicBootstrapResponse> => {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (cachedBootstrapEtag && cachedBootstrapPayload) {
+      headers['If-None-Match'] = cachedBootstrapEtag;
+    }
     const res = await fetch(`${API_BASE}/api/public/bootstrap`, {
       method: 'GET',
-      headers: { Accept: 'application/json' },
-      cache: forceRefresh ? 'no-store' : 'default',
+      headers,
+      cache: forceRefresh ? 'no-cache' : 'default',
     });
+    if (res.status === 304 && cachedBootstrapPayload) {
+      return cachedBootstrapPayload;
+    }
     if (!res.ok) {
       throw new Error(`Public bootstrap request failed (HTTP ${res.status})`);
     }
-    return (await res.json()) as PublicBootstrapResponse;
+    const nextPayload = (await res.json()) as PublicBootstrapResponse;
+    const nextEtag = res.headers.get('ETag');
+    if (nextEtag) {
+      cachedBootstrapEtag = nextEtag;
+      cachedBootstrapPayload = nextPayload;
+    }
+    return nextPayload;
   },
 
   invalidatePublicCache: async (idToken: string): Promise<void> => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   invalidatePublicBootstrapCache,
+  resetPublicSyncTimerForTest,
   handleApiRequest,
 } from '../server/superAdminServer.mjs';
 import {
@@ -293,6 +294,7 @@ async function invokeServer(
   await handleApiRequest(req, res, {
     adminDb: db as unknown as import('firebase-admin/firestore').Firestore,
     adminAuth: authStub as unknown as import('firebase-admin/auth').Auth,
+    messaging: { send: async () => 'msg-1', sendEachForMulticast: async () => ({ successCount: 0, failureCount: 0, responses: [] }) } as unknown as import('firebase-admin/messaging').Messaging,
     env: { ALLOWED_ORIGIN: 'https://vitap-campus-events.vercel.app' },
   });
 
@@ -402,4 +404,92 @@ test('Public event tracking & analytics collector skip redundant reads and platf
   );
   assert.equal(collectRes.statusCode, 200);
   assert.equal(db._counts.dailyWrites, 0);
+});
+
+test('POST /api/public/sync-scheduled uses cross-instance lease and single Published query per cycle', async () => {
+  resetPublicSyncTimerForTest();
+  const db = createInstrumentedFirestore();
+  // Seed 20 published events to measure collection scan savings clearly
+  for (let i = 2; i <= 20; i += 1) {
+    db._store.set(`events/ev-pub-${i}`, {
+      title: `Campus Event ${i}`,
+      publishState: 'Published',
+      isoDate: '2028-12-31',
+      endIsoDate: '2028-12-31',
+      views: 0,
+      clicks: 0,
+    });
+  }
+  db._counts.reads = 0;
+  db._counts.writes = 0;
+
+  // Cold serverless instance #1 runs full cycle ONCE (shares 1 Published query instead of 2)
+  const firstRun = await invokeServer(db, 'POST', '/api/public/sync-scheduled');
+  assert.equal(firstRun.statusCode, 200);
+  assert.equal(firstRun.json.skipped, undefined);
+  const readsOnInitialCycle = db._counts.reads;
+  // Without optimization: Scheduled(1) + SchedNotif(1) + Settings(2) + ClosingSoon(20) + Cleanup(20) = ~44+ reads.
+  // With shared snapshot + prefetchedSettings: Scheduled(1) + Settings(1) + SchedNotif(1) + PublishedShared(20) + lease = ~25 reads.
+  assert.ok(readsOnInitialCycle < 30, `Expected <30 reads on initial cycle, got ${readsOnInitialCycle}`);
+
+  // Warm hits on instance #1 cost strictly 0 Firestore reads
+  const warmHit = await invokeServer(db, 'POST', '/api/public/sync-scheduled');
+  assert.equal(warmHit.statusCode, 200);
+  assert.equal(warmHit.json.skipped, true);
+  assert.equal(db._counts.reads, readsOnInitialCycle);
+
+  // Cold serverless instances #2..#10 hit distributed lease (1 single-doc read each, 0 writes, 0 collection scans)
+  for (let inst = 2; inst <= 10; inst += 1) {
+    resetPublicSyncTimerForTest();
+    const res = await invokeServer(db, 'POST', '/api/public/sync-scheduled');
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.json.skipped, true);
+    assert.equal(res.json.leaseActive, true);
+  }
+  assert.equal(
+    db._counts.reads - readsOnInitialCycle,
+    9,
+    '9 cold instances should perform exactly 1 lease doc read each (9 total)',
+  );
+  assert.equal(db._counts.writes, 1, 'Only initial lease acquisition should write');
+});
+
+test('POST /api/student/devices/register skips Firestore writes when token metadata is unchanged', async () => {
+  const db = createInstrumentedFirestore();
+  db._store.set('students/stu-1', { id: 'stu-1', status: 'Active', regNo: '23BCE0001' });
+  db._counts.reads = 0;
+  db._counts.writes = 0;
+
+  const payload = {
+    fcmToken: 'fcm_token_example_abcdef_1234567890_abcdef',
+    platform: 'android',
+    deviceId: 'pixel-8-pro',
+    osVersion: '15',
+    subscribedTopics: ['all_students', 'closing_soon'],
+  };
+
+  // Initial registration writes once
+  const first = await invokeServer(
+    db,
+    'POST',
+    '/api/student/devices/register',
+    { authorization: 'Bearer student-token' },
+    payload,
+  );
+  assert.equal(first.statusCode, 200);
+  assert.equal(db._counts.writes, 1);
+
+  // 10 subsequent Android app opens with identical token metadata perform 0 additional writes
+  for (let i = 0; i < 10; i += 1) {
+    const repeat = await invokeServer(
+      db,
+      'POST',
+      '/api/student/devices/register',
+      { authorization: 'Bearer student-token' },
+      { ...payload, subscribedTopics: ['closing_soon', 'all_students'] },
+    );
+    assert.equal(repeat.statusCode, 200);
+    assert.equal(repeat.json.unchanged, true);
+  }
+  assert.equal(db._counts.writes, 1, 'Unchanged device registrations must not rewrite Firestore');
 });

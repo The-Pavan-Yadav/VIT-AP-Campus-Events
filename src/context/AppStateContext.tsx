@@ -12,6 +12,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   limit,
@@ -94,6 +95,7 @@ interface ToastState {
 export type LazyCollectionScope =
   | 'clubs'
   | 'students'
+  | 'dashboard_stats'
   | 'submissions'
   | 'issues'
   | 'messages'
@@ -101,6 +103,15 @@ export type LazyCollectionScope =
   | 'logs'
   | 'analytics'
   | 'settings';
+
+export interface DashboardStatsSummary {
+  studentsTotal: number;
+  studentsActive: number;
+  pendingSubmissions: number;
+  unresolvedIssues: number;
+  highIssues: number;
+  unreadMessages: number;
+}
 
 interface AppStateContextValue {
   events: CampusEvent[];
@@ -150,6 +161,8 @@ interface AppStateContextValue {
   loadMoreAuditLogs: () => Promise<void>;
   platformSettings: PlatformSettings;
   platformAnalytics: PlatformAnalyticsSummary;
+  dashboardStats: DashboardStatsSummary;
+  isScopeLoaded: (scope: LazyCollectionScope) => boolean;
   featuredConfig: FeaturedCarouselConfig;
   orderedFeaturedEvents: CampusEvent[];
   toast: ToastState | null;
@@ -378,6 +391,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [platformAnalytics, setPlatformAnalytics] = useState<PlatformAnalyticsSummary>({
     totalPageViews: 0,
     uniqueVisitors: 0,
+  });
+  const [dashboardStats, setDashboardStats] = useState<DashboardStatsSummary>({
+    studentsTotal: 0,
+    studentsActive: 0,
+    pendingSubmissions: 0,
+    unresolvedIssues: 0,
+    highIssues: 0,
+    unreadMessages: 0,
   });
   const [featuredConfig, setFeaturedConfig] = useState<FeaturedCarouselConfig>({
     featuredEventOrder: [],
@@ -1114,6 +1135,48 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const loadDashboardStatsCollection = useCallback(async (forceRefresh = false) => {
+    const summary = await cachedFetch<DashboardStatsSummary>(
+      'admin:dashboard_stats',
+      PRIVILEGED_COLLECTION_TTL_MS,
+      async () => {
+        const [
+          studentsTotalSnap,
+          studentsActiveSnap,
+          pendingSubsSnap,
+          unresolvedIssuesSnap,
+          unreadMessagesSnap,
+          highIssuesSnap,
+        ] = await Promise.all([
+          getCountFromServer(collection(db, 'students')),
+          getCountFromServer(query(collection(db, 'students'), where('status', '==', 'Active'))),
+          getCountFromServer(
+            query(collection(db, 'event_submissions'), where('status', '==', 'Pending Review')),
+          ),
+          getCountFromServer(query(collection(db, 'reported_issues'), where('status', '!=', 'Resolved'))),
+          getCountFromServer(query(collection(db, 'contact_messages'), where('status', '==', 'Unread'))),
+          getDocs(query(collection(db, 'reported_issues'), where('priority', '==', 'High'), limit(50))),
+        ]);
+
+        const highIssues = highIssuesSnap.docs.filter(
+          (d) => String(d.data()?.status ?? '') !== 'Resolved',
+        ).length;
+
+        return {
+          studentsTotal: studentsTotalSnap.data().count,
+          studentsActive: studentsActiveSnap.data().count,
+          pendingSubmissions: pendingSubsSnap.data().count,
+          unresolvedIssues: unresolvedIssuesSnap.data().count,
+          highIssues,
+          unreadMessages: unreadMessagesSnap.data().count,
+        };
+      },
+      { forceRefresh },
+    );
+    setDashboardStats(summary);
+    loadedScopesRef.current.add('dashboard_stats');
+  }, []);
+
   // 3. Admin operational collections reset on logout; fetched lazily only by pages that display them.
   useEffect(() => {
     if (!authSettled) return;
@@ -1127,7 +1190,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setMessages([]);
       setMessagesLoading(false);
       setPlatformAnalytics({ totalPageViews: 0, uniqueVisitors: 0 });
+      setDashboardStats({
+        studentsTotal: 0,
+        studentsActive: 0,
+        pendingSubmissions: 0,
+        unresolvedIssues: 0,
+        highIssues: 0,
+        unreadMessages: 0,
+      });
       loadedScopesRef.current.delete('students');
+      loadedScopesRef.current.delete('dashboard_stats');
       loadedScopesRef.current.delete('submissions');
       loadedScopesRef.current.delete('issues');
       loadedScopesRef.current.delete('messages');
@@ -1136,6 +1208,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       loadedScopesRef.current.delete('clubs');
     }
   }, [authSettled, hasPrivilegedSession]);
+
+  const isScopeLoaded = useCallback(
+    (scope: LazyCollectionScope) => loadedScopesRef.current.has(scope),
+    [],
+  );
 
   const ensureCollectionLoaded = useCallback(
     async (scope: LazyCollectionScope) => {
@@ -1149,6 +1226,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       switch (scope) {
         case 'students':
           await loadStudentsCollection(false);
+          break;
+        case 'dashboard_stats':
+          await loadDashboardStatsCollection(false);
           break;
         case 'submissions':
           await loadSubmissionsCollection(false);
@@ -1180,6 +1260,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       loadAdminsCollection,
       loadAuditLogsCollection,
       loadClubs,
+      loadDashboardStatsCollection,
       loadIssuesCollection,
       loadMessagesCollection,
       loadPlatformAnalyticsCollection,
@@ -1232,6 +1313,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
       if (scope === 'students' && hasPrivilegedSession) {
         invalidateCache('admin:students');
+        invalidateCache('admin:dashboard_stats');
         await loadStudentsCollection(true);
       }
       if (scope === 'analytics' && hasPrivilegedSession) {
@@ -1922,6 +2004,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const reorderFeaturedEvents = async (orderedIds: string[]) => {
     const cleanOrder = normalizeFeaturedOrderIds(rawEvents, orderedIds);
+    if (cleanOrder.join('\u0001') === featuredConfig.featuredEventOrder.join('\u0001')) {
+      return;
+    }
     await syncFeaturedOrderDoc(cleanOrder);
     await logAdminAction(
       `Reordered Featured Events carousel (${cleanOrder.length} active)`,
@@ -1932,6 +2017,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const updateFeaturedAutoplayInterval = async (seconds: number) => {
     const clean = clampAutoplaySeconds(seconds);
+    if (clean === featuredConfig.featuredAutoplayIntervalSec) {
+      return;
+    }
     await syncFeaturedOrderDoc(featuredConfig.featuredEventOrder, clean);
     await logAdminAction(
       `Updated Featured Carousel autoplay interval -> ${clean}s`,
@@ -1942,6 +2030,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const updateEventOdStatus = async (id: string, odStatus: OdStatus) => {
     const target = rawEvents.find((e) => e.id === id);
+    if (target && target.odStatus === odStatus) {
+      return;
+    }
     await withPrivilegedTokenRetry(auth.currentUser, () =>
       updateDoc(
         doc(db, 'events', id),
@@ -2003,6 +2094,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       prev.map((s) => (s.id === id ? { ...s, status: decision } : s)),
     );
     invalidateCache('admin:submissions');
+    invalidateCache('admin:dashboard_stats');
 
     if (decision === 'Approved' && target) {
       const initials = target.organizer
@@ -2075,6 +2167,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     await updateDoc(doc(db, 'reported_issues', id), { status });
     setIssues((prev) => prev.map((i) => (i.id === id ? { ...i, status } : i)));
     invalidateCache('admin:issues');
+    invalidateCache('admin:dashboard_stats');
     await logAdminAction(`Updated Issue ${id} -> ${status}`, `Issue (${id})`);
     showToast(`Issue marked ${status}`, 'success');
   };
@@ -2100,6 +2193,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     await updateDoc(doc(db, 'contact_messages', id), { status });
     setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, status } : m)));
     invalidateCache('admin:messages');
+    invalidateCache('admin:dashboard_stats');
   };
 
   const toggleCategory = async (id: string) => {
@@ -2224,19 +2318,30 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updatePlatformSettings = async (patch: Partial<PlatformSettings>) => {
+    const changedKeys = (Object.keys(patch) as Array<keyof PlatformSettings>).filter(
+      (k) => patch[k] !== undefined && patch[k] !== platformSettings[k],
+    );
+    if (changedKeys.length === 0) {
+      return;
+    }
+
     const merged: PlatformSettings = {
       ...platformSettings,
       ...patch,
     };
 
-    const publicPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
-    for (const key of PUBLIC_CONFIG_KEYS) {
-      if (merged[key] !== undefined) {
-        publicPatch[key] = merged[key];
+    const touchesPublicConfig = changedKeys.some((k) => PUBLIC_CONFIG_KEYS.has(k));
+    if (touchesPublicConfig) {
+      const publicPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      for (const key of PUBLIC_CONFIG_KEYS) {
+        if (merged[key] !== undefined) {
+          publicPatch[key] = merged[key];
+        }
       }
+      await setDoc(doc(db, 'public_config', 'global'), publicPatch, { merge: true });
+      invalidateCache('public_config:');
     }
 
-    await setDoc(doc(db, 'public_config', 'global'), publicPatch, { merge: true });
     await setDoc(
       doc(db, 'platform_settings', 'global'),
       stripUndefined({
@@ -2248,11 +2353,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     );
 
     setPlatformSettings(merged);
-    invalidateCache('public_config:');
     invalidateCache('admin:platform_settings');
     await logAdminAction(
-      `Updated platform settings (${Object.keys(patch).join(', ')})`,
-      `Settings: ${Object.keys(patch).join(', ')}`,
+      `Updated platform settings (${changedKeys.join(', ')})`,
+      `Settings: ${changedKeys.join(', ')}`,
     );
     showToast('Platform settings saved', 'success');
   };
@@ -2307,6 +2411,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         loadMoreAuditLogs,
         platformSettings,
         platformAnalytics,
+        dashboardStats,
+        isScopeLoaded,
         featuredConfig,
         orderedFeaturedEvents,
         toast,

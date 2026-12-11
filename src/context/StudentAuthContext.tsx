@@ -107,6 +107,22 @@ function mapStudentAuthError(err: unknown): string {
   }
 }
 
+function fetchStudentProfileCached(uid: string, forceRefresh = false) {
+  return cachedFetch(
+    `auth:student_profile:${uid}`,
+    5 * 60_000,
+    async () => {
+      const snap = await getDoc(doc(db, 'students', uid));
+      return {
+        exists: snap.exists(),
+        id: snap.id,
+        data: snap.exists() ? (snap.data() as Partial<StudentProfileData>) : undefined,
+      };
+    },
+    { forceRefresh, persistSession: true },
+  );
+}
+
 export function StudentAuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isStudent, setIsStudent] = useState(false);
@@ -202,19 +218,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         setVerificationPendingEmail(null);
 
         // Fetch student profile via deduplicated 5-minute TTL cache (0 permanent onSnapshot listeners)
-        const result = await cachedFetch(
-          `auth:student_profile:${firebaseUser.uid}`,
-          5 * 60_000,
-          async () => {
-            const snap = await getDoc(doc(db, 'students', firebaseUser.uid));
-            return {
-              exists: snap.exists(),
-              id: snap.id,
-              data: snap.exists() ? (snap.data() as Partial<StudentProfileData>) : undefined,
-            };
-          },
-          { persistSession: true },
-        );
+        const result = await fetchStudentProfileCached(firebaseUser.uid);
         if (!active) return;
 
         if (!result.exists || !result.data) {
@@ -330,11 +334,11 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         return 'error';
       }
 
-      const snap = await getDoc(doc(db, 'students', cred.user.uid));
-      if (!snap.exists()) {
+      const result = await fetchStudentProfileCached(cred.user.uid);
+      if (!result.exists || !result.data) {
         return 'onboarding';
       }
-      if (snap.data().status === 'Suspended') {
+      if (result.data.status === 'Suspended') {
         await signOut(auth).catch(() => undefined);
         setAuthError(
           'Your student account has been suspended. Contact Student Welfare or an administrator.',
@@ -388,11 +392,11 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         return 'unverified';
       }
 
-      const snap = await getDoc(doc(db, 'students', cred.user.uid));
-      if (!snap.exists()) {
+      const result = await fetchStudentProfileCached(cred.user.uid);
+      if (!result.exists || !result.data) {
         return 'onboarding';
       }
-      if (snap.data().status === 'Suspended') {
+      if (result.data.status === 'Suspended') {
         await signOut(auth).catch(() => undefined);
         setAuthError(
           'Your student account has been suspended. Contact Student Welfare or an administrator.',
@@ -480,8 +484,8 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       }
       setEmailVerified(true);
       setVerificationPendingEmail(null);
-      const snap = await getDoc(doc(db, 'students', current.uid));
-      if (!snap.exists()) {
+      const result = await fetchStudentProfileCached(current.uid);
+      if (!result.exists) {
         setNeedsOnboarding(true);
         return 'onboarding';
       }

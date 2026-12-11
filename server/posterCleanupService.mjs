@@ -50,6 +50,7 @@ export async function cleanupCompletedEventPosters(
     dryRun = false,
     now = new Date(),
     batchLimit = 200,
+    prefetchedPublishedDocs = null,
     destroyFn = destroyCloudinaryAssetWithRetry,
     fetchImpl = fetch,
     env = process.env,
@@ -57,13 +58,15 @@ export async function cleanupCompletedEventPosters(
   } = {},
 ) {
   const safeLimit = Math.min(400, Math.max(1, Math.round(Number(batchLimit) || 200)));
-  const snap = await adminDb
-    .collection('events')
-    .where('publishState', '==', 'Published')
-    .limit(safeLimit)
-    .get();
-
-  const docs = snap.docs ?? [];
+  const docs = Array.isArray(prefetchedPublishedDocs)
+    ? prefetchedPublishedDocs
+    : (
+        await adminDb
+          .collection('events')
+          .where('publishState', '==', 'Published')
+          .limit(safeLimit)
+          .get()
+      ).docs ?? [];
   const activePublicIdsInSnapshot = new Set();
   const completedCandidates = [];
 

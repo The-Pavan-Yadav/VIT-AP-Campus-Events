@@ -806,26 +806,32 @@ export async function processAutomaticClosingSoonNotifications({
   adminDb,
   messaging,
   now = new Date(),
+  prefetchedSettings = null,
+  prefetchedPublishedDocs = null,
 }) {
-  const settings = await getNotificationSettings(adminDb);
+  const settings = prefetchedSettings ?? (await getNotificationSettings(adminDb));
   if (!settings.notificationsEnabled || !settings.autoNotifyClosingSoon) {
     return { sentCount: 0, sentEventIds: [] };
   }
 
-  const eventsSnap = await adminDb
-    .collection('events')
-    .where('publishState', '==', 'Published')
-    .limit(100)
-    .get();
+  const docs = Array.isArray(prefetchedPublishedDocs)
+    ? prefetchedPublishedDocs
+    : (
+        await adminDb
+          .collection('events')
+          .where('publishState', '==', 'Published')
+          .limit(100)
+          .get()
+      ).docs;
 
-  if (eventsSnap.empty) {
+  if (!docs || docs.length === 0) {
     return { sentCount: 0, sentEventIds: [] };
   }
 
   const nowMs = now.getTime();
   const sentEventIds = [];
 
-  for (const d of eventsSnap.docs) {
+  for (const d of docs) {
     const ev = d.data() || {};
     const lifecycle = computeIstLifecycleServer(ev, now);
     if (lifecycle !== 'Closing Soon') continue;
