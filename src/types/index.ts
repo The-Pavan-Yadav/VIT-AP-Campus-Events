@@ -11,7 +11,7 @@ export type EventCategory =
   | 'Career Opportunities'
   | 'Sports';
 
-export type OdStatus = 'available' | 'pending' | 'not-confirmed' | 'none';
+export type OdStatus = 'available' | 'not-confirmed' | 'none';
 
 export type EventLifecycleStatus =
   | 'Happening Today'
@@ -48,13 +48,6 @@ export interface CampusEvent {
   maxTeamSize?: number;
   prizeOrFee: string;
   odStatus: OdStatus;
-  odAuthority?: string;
-  odTimeSlots?: string;
-  odEligibilityConditions?: string;
-  odApplicationUrl?: string;
-  odApplicationDeadline?: string;
-  odConfirmationSource?: string;
-  odNotes?: string;
   organizerContactName?: string;
   organizerPhone?: string;
   organizerEmail?: string;

@@ -234,9 +234,9 @@ export function SubmitEventPage() {
                   onChange={(e) => setOdRequested(e.target.value as OdStatus)}
                   className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
                 >
-                  <option value="available">OD Available (Circular Issued)</option>
-                  <option value="not-confirmed">OD Not Confirmed Yet</option>
-                  <option value="none">No OD (After Hours / Weekend)</option>
+                  <option value="not-confirmed">OD Not Confirmed (Default)</option>
+                  <option value="available">OD Available</option>
+                  <option value="none">No OD</option>
                 </select>
               </label>
 

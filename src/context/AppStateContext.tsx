@@ -163,12 +163,7 @@ interface AppStateContextValue {
   toggleEventFeatured: (id: string, featured: boolean) => Promise<void>;
   reorderFeaturedEvents: (orderedIds: string[]) => Promise<void>;
   updateFeaturedAutoplayInterval: (seconds: number) => Promise<void>;
-  updateEventOdStatus: (
-    id: string,
-    odStatus: OdStatus,
-    authority?: string,
-    source?: string,
-  ) => Promise<void>;
+  updateEventOdStatus: (id: string, odStatus: OdStatus) => Promise<void>;
   submitPublicEvent: (
     sub: Omit<EventSubmission, 'id' | 'status' | 'submittedAt'>,
   ) => Promise<void>;
@@ -1772,7 +1767,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       if (
         cleanPatch.odStatus &&
         cleanPatch.odStatus !== previous?.odStatus &&
-        (cleanPatch.odStatus === 'available' || cleanPatch.odStatus === 'pending')
+        (cleanPatch.odStatus === 'available' || cleanPatch.odStatus === 'none')
       ) {
         triggerAutoPush({ triggerType: 'od_update', eventId: id });
       }
@@ -1903,37 +1898,22 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     showToast(`Autoplay interval set to ${clean}s`, 'success');
   };
 
-  const updateEventOdStatus = async (
-    id: string,
-    odStatus: OdStatus,
-    authority?: string,
-    source?: string,
-  ) => {
+  const updateEventOdStatus = async (id: string, odStatus: OdStatus) => {
     const target = rawEvents.find((e) => e.id === id);
     await withPrivilegedTokenRetry(auth.currentUser, () =>
       updateDoc(
         doc(db, 'events', id),
         stripUndefined({
           odStatus,
-          odAuthority: authority ?? target?.odAuthority,
-          odConfirmationSource: source ?? target?.odConfirmationSource,
           updatedAt: serverTimestamp(),
         }),
       ),
     );
     setRawEvents((prev) =>
-      prev.map((ev) =>
-        ev.id === id
-          ? {
-              ...ev,
-              odStatus,
-              odAuthority: authority ?? ev.odAuthority,
-              odConfirmationSource: source ?? ev.odConfirmationSource,
-            }
-          : ev,
-      ),
+      prev.map((ev) => (ev.id === id ? { ...ev, odStatus } : ev)),
     );
     invalidateCache('events:');
+    invalidateCache('public:bootstrap');
     await logAdminAction(
       `Updated OD Status -> ${odStatus} (${target?.title ?? id})`,
       `${target?.title ?? id} (${id})`,
@@ -1941,7 +1921,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (
       target?.publishState === 'Published' &&
       target?.odStatus !== odStatus &&
-      (odStatus === 'available' || odStatus === 'pending')
+      (odStatus === 'available' || odStatus === 'none')
     ) {
       triggerAutoPush({ triggerType: 'od_update', eventId: id });
     }
@@ -2002,8 +1982,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         registrationDeadline: target.dateLabel ? `${target.dateLabel} · 12:00 PM` : '',
         prizeOrFee: '',
         odStatus: target.odRequested,
-        odAuthority: '',
-        odConfirmationSource: 'Approved via Admin Submissions',
         lifecycleStatus: 'Upcoming',
         publishState: 'Published',
         featured: false,

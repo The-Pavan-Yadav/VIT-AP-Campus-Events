@@ -921,24 +921,30 @@ export async function triggerAutoEventNotification({
     if (!entity?.id || entity.publishState !== 'Published') {
       return { skipped: true, reason: 'not_published' };
     }
-    if (entity.odStatus !== 'available' && entity.odStatus !== 'pending') {
-      return { skipped: true, reason: 'od_status_not_notifiable' };
+    const normalizedOdStatus =
+      entity.odStatus === 'available'
+        ? 'available'
+        : entity.odStatus === 'none'
+          ? 'none'
+          : 'not-confirmed';
+    if (normalizedOdStatus !== 'available' && normalizedOdStatus !== 'none') {
+      return { skipped: true, reason: 'od_status_not_confirmed' };
     }
-    lockKey = `auto_od_${entity.id}_${entity.odStatus}`;
-    const statusLabel = entity.odStatus === 'available' ? 'OD Approved' : 'OD Pending';
+    lockKey = `auto_od_${entity.id}_${normalizedOdStatus}`;
+    const statusLabel = normalizedOdStatus === 'available' ? 'OD Available' : 'No OD';
     payload = validateNotificationInput({
       title: `${statusLabel}: ${String(entity.title || 'Campus Event').slice(0, 90)}`,
       body:
-        entity.odStatus === 'available'
-          ? `${entity.odAuthority ? `Approved by ${entity.odAuthority}. ` : ''}Check event details for eligible OD slots.`
-          : 'On-Duty approval has been requested and is pending confirmation.',
+        normalizedOdStatus === 'available'
+          ? 'On-Duty approval is now confirmed as available for this event.'
+          : 'On-Duty is not available for this event.',
       channelId: 'od_updates',
       targetAudience: 'topic_od',
       targetType: 'event',
       eventId: entity.id,
       badgeText: statusLabel,
       imageUrl: typeof entity.posterUrl === 'string' && entity.posterUrl.startsWith('https://') ? entity.posterUrl : '',
-      critical: entity.odStatus === 'available',
+      critical: normalizedOdStatus === 'available',
     });
   } else if (triggerType === 'club_recruitment' && settings.autoNotifyClubRecruitment) {
     if (!entity?.id || entity.publishState !== 'Published' || entity.recruitmentStatus !== 'Recruiting Now') {

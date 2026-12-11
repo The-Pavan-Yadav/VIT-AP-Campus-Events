@@ -33,8 +33,8 @@ export function AdminDashboardPage() {
       (e) => e.lifecycleStatus === 'Upcoming' || e.lifecycleStatus === 'Closing Soon',
     ).length;
     const odEnabledCount = activeCatalog.filter((e) => e.odStatus === 'available').length;
-    const odPendingCount = activeCatalog.filter(
-      (e) => e.odStatus === 'pending' || e.odStatus === 'not-confirmed',
+    const odNotConfirmedCount = activeCatalog.filter(
+      (e) => e.odStatus === 'not-confirmed',
     ).length;
     const noOdCount = activeCatalog.filter((e) => e.odStatus === 'none').length;
     const draftNotConfirmedCount = events.filter((e) => e.publishState === 'Draft').length;
@@ -51,7 +51,7 @@ export function AdminDashboardPage() {
       totalEventsCount,
       upcomingCount,
       odEnabledCount,
-      odPendingCount,
+      odNotConfirmedCount,
       noOdCount,
       draftNotConfirmedCount,
       odPct,
@@ -354,7 +354,7 @@ export function AdminDashboardPage() {
               />
               <div
                 className="bg-warning h-full"
-                style={{ width: `${Math.round((metrics.odPendingCount / metrics.activeTotal) * 100)}%` }}
+                style={{ width: `${Math.round((metrics.odNotConfirmedCount / metrics.activeTotal) * 100)}%` }}
               />
               <div
                 className="bg-light-outline dark:bg-dark-outline h-full"
@@ -377,9 +377,9 @@ export function AdminDashboardPage() {
               <div className="flex items-center justify-between text-body-sm">
                 <span className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-warning" />
-                  OD Pending
+                  OD Not Confirmed
                 </span>
-                <span className="font-mono tabular-nums">{metrics.odPendingCount}</span>
+                <span className="font-mono tabular-nums">{metrics.odNotConfirmedCount}</span>
               </div>
               <div className="flex items-center justify-between text-body-sm">
                 <span className="flex items-center gap-1.5">
@@ -391,7 +391,7 @@ export function AdminDashboardPage() {
               <div className="flex items-center justify-between text-body-sm">
                 <span className="flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest" />
-                  Not Confirmed
+                  Drafts
                 </span>
                 <span className="font-mono tabular-nums">{metrics.draftNotConfirmedCount}</span>
               </div>

@@ -59,7 +59,6 @@ function createFcmMockFirestore() {
         venue: 'AB-1 Auditorium',
         publishState: 'Published',
         odStatus: 'available',
-        odAuthority: 'Dean Student Welfare',
         posterUrl: 'https://res.cloudinary.com/demo/image/upload/v1/hackathon.webp',
       },
     ],
@@ -695,4 +694,40 @@ test('Targeted dispatch strictly enforces channel preferences even when critical
   });
   assert.equal(odTargeted.statusCode, 200);
   assert.equal(messaging.multicastMessages.length, 0);
+});
+
+test('Simplified OD notifications support available/none cleanly and treat legacy pending as not-confirmed', async () => {
+  const db = createFcmMockFirestore();
+  const messaging = createMockMessaging();
+
+  // Historical event with odStatus: 'pending' should NOT emit an OD Pending push
+  db._store.set('events/ev-legacy-pending', {
+    id: 'ev-legacy-pending',
+    title: 'Legacy Event',
+    publishState: 'Published',
+    odStatus: 'pending',
+  });
+  const legacyRes = await triggerAutoEventNotification({
+    adminDb: db,
+    messaging,
+    triggerType: 'od_update',
+    entity: db._store.get('events/ev-legacy-pending'),
+    actor: { uid: 'admin-1', name: 'Moderator', role: 'Events Moderator', isSuper: false },
+    retryDelaysMs: [0, 0],
+  });
+  assert.equal(legacyRes.skipped, true);
+  assert.equal(legacyRes.reason, 'od_status_not_confirmed');
+
+  // Event updated to 'available' triggers OD Available push without referencing removed authority field
+  const availRes = await triggerAutoEventNotification({
+    adminDb: db,
+    messaging,
+    triggerType: 'od_update',
+    entity: db._store.get('events/ev-1'),
+    actor: { uid: 'admin-1', name: 'Moderator', role: 'Events Moderator', isSuper: false },
+    retryDelaysMs: [0, 0],
+  });
+  assert.equal(availRes.skipped, false);
+  assert.equal(availRes.log.badgeText, 'OD Available');
+  assert.match(availRes.log.title, /^OD Available:/);
 });

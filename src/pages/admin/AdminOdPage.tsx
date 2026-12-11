@@ -8,16 +8,12 @@ import { CampusEvent, OdStatus } from '../../types';
 export function AdminOdPage() {
   const { events, eventsLoading, updateEventOdStatus, showToast } = useAppState();
   const [editing, setEditing] = useState<CampusEvent | null>(null);
-  const [odStatus, setOdStatus] = useState<OdStatus>('available');
-  const [authority, setAuthority] = useState('');
-  const [source, setSource] = useState('');
+  const [odStatus, setOdStatus] = useState<OdStatus>('not-confirmed');
   const [saving, setSaving] = useState(false);
 
   const openEditor = (ev: CampusEvent) => {
     setEditing(ev);
     setOdStatus(ev.odStatus);
-    setAuthority(ev.odAuthority ?? '');
-    setSource(ev.odConfirmationSource ?? '');
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -25,7 +21,7 @@ export function AdminOdPage() {
     if (!editing) return;
     setSaving(true);
     try {
-      await updateEventOdStatus(editing.id, odStatus, authority, source);
+      await updateEventOdStatus(editing.id, odStatus);
       setEditing(null);
     } catch {
       showToast('Failed to update OD status', 'error');
@@ -37,7 +33,7 @@ export function AdminOdPage() {
   return (
     <AdminLayout
       title="On Duty (OD) Management"
-      subtitle="Verify academic circular references and update public OD status badges."
+      subtitle="Update public On Duty badges (OD Available, OD Not Confirmed, or No OD) for campus events."
     >
       <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
         <div className="overflow-x-auto">
@@ -46,22 +42,20 @@ export function AdminOdPage() {
               <tr className="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 <th className="px-gutter-md py-gutter-sm">Event</th>
                 <th className="px-gutter-md py-gutter-sm">OD Status</th>
-                <th className="px-gutter-md py-gutter-sm">Approval Authority</th>
-                <th className="px-gutter-md py-gutter-sm">Time Slots</th>
-                <th className="px-gutter-md py-gutter-sm">Confirmation Source</th>
+                <th className="px-gutter-md py-gutter-sm">Event Schedule</th>
                 <th className="px-gutter-md py-gutter-sm text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
               {eventsLoading && events.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-gutter-md py-gutter-lg text-center font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <td colSpan={4} className="px-gutter-md py-gutter-lg text-center font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Loading campus events...
                   </td>
                 </tr>
               ) : events.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-gutter-md py-gutter-lg text-center font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <td colSpan={4} className="px-gutter-md py-gutter-lg text-center font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     No events available for OD management yet.
                   </td>
                 </tr>
@@ -79,14 +73,8 @@ export function AdminOdPage() {
                   <td className="px-gutter-md py-gutter-sm">
                     <OdBadge status={ev.odStatus} compact />
                   </td>
-                  <td className="px-gutter-md py-gutter-sm font-body text-body-sm">
-                    {ev.odAuthority || '—'}
-                  </td>
                   <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm tabular-nums">
-                    {ev.odTimeSlots || [ev.dateLabel, ev.timeLabel].filter(Boolean).join(' · ') || '—'}
-                  </td>
-                  <td className="px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {ev.odConfirmationSource ?? 'Pending'}
+                    {[ev.dateLabel, ev.timeLabel].filter(Boolean).join(' · ') || '—'}
                   </td>
                   <td className="px-gutter-md py-gutter-sm text-right">
                     <button
@@ -119,30 +107,10 @@ export function AdminOdPage() {
               onChange={(e) => setOdStatus(e.target.value as OdStatus)}
               className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
             >
+              <option value="not-confirmed">OD Not Confirmed (Default)</option>
               <option value="available">OD Available</option>
-              <option value="not-confirmed">OD Not Confirmed</option>
               <option value="none">No OD</option>
             </select>
-          </label>
-
-          <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md">Approval Authority</span>
-            <input
-              type="text"
-              value={authority}
-              onChange={(e) => setAuthority(e.target.value)}
-              className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
-            />
-          </label>
-
-          <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md">Circular / Confirmation Source</span>
-            <input
-              type="text"
-              value={source}
-              onChange={(e) => setSource(e.target.value)}
-              className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
-            />
           </label>
 
           <div className="flex justify-end gap-gutter-sm pt-2">
@@ -158,7 +126,7 @@ export function AdminOdPage() {
               disabled={saving}
               className="px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md disabled:opacity-50"
             >
-              {saving ? 'Saving...' : 'Save OD Verification'}
+              {saving ? 'Saving...' : 'Save OD Status'}
             </button>
           </div>
         </form>

@@ -84,6 +84,13 @@ export function formatFirestoreTimestamp(raw: unknown): string {
   return '—';
 }
 
+export function normalizeOdStatus(raw: unknown): CampusEvent['odStatus'] {
+  if (raw === 'available') return 'available';
+  if (raw === 'none') return 'none';
+  // Safely treat historical 'pending' and any unconfirmed/unknown value as 'not-confirmed'
+  return 'not-confirmed';
+}
+
 export function mapDocToCampusEvent(id: string, data: Record<string, unknown>): CampusEvent {
   const raw: CampusEvent = {
     id,
@@ -120,26 +127,7 @@ export function mapDocToCampusEvent(id: string, data: Record<string, unknown>): 
     minTeamSize: typeof data.minTeamSize === 'number' ? data.minTeamSize : undefined,
     maxTeamSize: typeof data.maxTeamSize === 'number' ? data.maxTeamSize : undefined,
     prizeOrFee: typeof data.prizeOrFee === 'string' ? data.prizeOrFee : '',
-    odStatus:
-      data.odStatus === 'available' ||
-      data.odStatus === 'pending' ||
-      data.odStatus === 'not-confirmed' ||
-      data.odStatus === 'none'
-        ? data.odStatus
-        : 'not-confirmed',
-    odAuthority: typeof data.odAuthority === 'string' ? data.odAuthority : undefined,
-    odTimeSlots: typeof data.odTimeSlots === 'string' ? data.odTimeSlots : undefined,
-    odEligibilityConditions:
-      typeof data.odEligibilityConditions === 'string'
-        ? data.odEligibilityConditions
-        : undefined,
-    odApplicationUrl:
-      typeof data.odApplicationUrl === 'string' ? data.odApplicationUrl : undefined,
-    odApplicationDeadline:
-      typeof data.odApplicationDeadline === 'string' ? data.odApplicationDeadline : undefined,
-    odConfirmationSource:
-      typeof data.odConfirmationSource === 'string' ? data.odConfirmationSource : undefined,
-    odNotes: typeof data.odNotes === 'string' ? data.odNotes : undefined,
+    odStatus: normalizeOdStatus(data.odStatus),
     organizerContactName:
       typeof data.organizerContactName === 'string' ? data.organizerContactName : undefined,
     organizerPhone:
@@ -200,13 +188,7 @@ export function mapDocToSubmission(id: string, data: Record<string, unknown>): E
     dateLabel: String(data.dateLabel ?? ''),
     timeLabel: String(data.timeLabel ?? ''),
     venue: String(data.venue ?? ''),
-    odRequested:
-      data.odRequested === 'available' ||
-      data.odRequested === 'pending' ||
-      data.odRequested === 'not-confirmed' ||
-      data.odRequested === 'none'
-        ? data.odRequested
-        : 'not-confirmed',
+    odRequested: normalizeOdStatus(data.odRequested),
     description: String(data.description ?? ''),
     posterUrl: typeof data.posterUrl === 'string' && data.posterUrl ? data.posterUrl : undefined,
     posterPublicId:

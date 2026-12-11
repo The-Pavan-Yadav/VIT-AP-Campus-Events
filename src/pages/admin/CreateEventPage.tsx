@@ -97,25 +97,10 @@ export function CreateEventPage() {
     existing?.maxTeamSize ? String(existing.maxTeamSize) : '',
   );
 
-  // 6. On Duty (OD) Information (defaults to Not Confirmed on create)
+  // 6. On Duty (OD) Information (defaults to OD Not Confirmed)
   const [odStatus, setOdStatus] = useState<OdStatus>(
     existing ? existing.odStatus : 'not-confirmed',
   );
-  const [odAuthority, setOdAuthority] = useState(existing?.odAuthority ?? '');
-  const [odTimeSlots, setOdTimeSlots] = useState(existing?.odTimeSlots ?? '');
-  const [odEligibilityConditions, setOdEligibilityConditions] = useState(
-    existing?.odEligibilityConditions ?? '',
-  );
-  const [odApplicationUrl, setOdApplicationUrl] = useState(
-    existing?.odApplicationUrl ?? '',
-  );
-  const [odApplicationDeadline, setOdApplicationDeadline] = useState(
-    existing?.odApplicationDeadline ?? '',
-  );
-  const [odConfirmationSource, setOdConfirmationSource] = useState(
-    existing?.odConfirmationSource ?? '',
-  );
-  const [odNotes, setOdNotes] = useState(existing?.odNotes ?? '');
 
   // 7. Organizer & Contact Details
   const [organizer, setOrganizer] = useState(existing?.organizer ?? '');
@@ -206,8 +191,6 @@ export function CreateEventPage() {
           .toUpperCase()
       : '';
 
-    const showOdFields = odStatus === 'available' || odStatus === 'pending';
-
     const persistedPosterUrl =
       posterUrl && posterUrl.startsWith('http') ? posterUrl : '';
 
@@ -279,19 +262,6 @@ export function CreateEventPage() {
       maxTeamSize: parsedMaxTeam,
       prizeOrFee: prizeOrFeeSummary.slice(0, 120),
       odStatus,
-      odAuthority: showOdFields ? odAuthority.trim().slice(0, 200) || undefined : undefined,
-      odTimeSlots: showOdFields ? odTimeSlots.trim().slice(0, 200) || undefined : undefined,
-      odEligibilityConditions: showOdFields
-        ? odEligibilityConditions.trim().slice(0, 500) || undefined
-        : undefined,
-      odApplicationUrl: showOdFields ? odApplicationUrl.trim() || undefined : undefined,
-      odApplicationDeadline: showOdFields
-        ? odApplicationDeadline || undefined
-        : undefined,
-      odConfirmationSource: showOdFields
-        ? odConfirmationSource.trim().slice(0, 300) || undefined
-        : undefined,
-      odNotes: showOdFields ? odNotes.trim().slice(0, 1000) || undefined : undefined,
       organizerContactName: organizerContactName.trim().slice(0, 100) || undefined,
       organizerPhone: organizerPhone.trim().slice(0, 30) || undefined,
       organizerEmail: organizerEmail.trim().slice(0, 150) || undefined,
@@ -338,22 +308,16 @@ export function CreateEventPage() {
   const odBadgeLabel =
     odStatus === 'available'
       ? 'OD Available'
-      : odStatus === 'pending'
-      ? 'OD Pending'
       : odStatus === 'none'
       ? 'No OD'
-      : 'Not Confirmed';
+      : 'OD Not Confirmed';
 
   const odBadgeClass =
     odStatus === 'available'
       ? 'bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container'
-      : odStatus === 'pending'
-      ? 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container'
       : odStatus === 'none'
       ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant'
-      : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant';
-
-  const showOdDetails = odStatus === 'available' || odStatus === 'pending';
+      : 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container';
 
   return (
     <div className="min-h-screen flex flex-col bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
@@ -710,7 +674,7 @@ export function CreateEventPage() {
                   6. On Duty (OD) Information
                 </h2>
                 <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  New events default to Not Confirmed until official OD approval is verified.
+                  New events default to OD Not Confirmed until official OD availability is decided.
                 </p>
               </div>
               <span
@@ -728,105 +692,12 @@ export function CreateEventPage() {
                   onChange={(e) => setOdStatus(e.target.value as OdStatus)}
                   className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
                 >
-                  <option value="not-confirmed">Not Confirmed (Default)</option>
+                  <option value="not-confirmed">OD Not Confirmed (Default)</option>
                   <option value="available">OD Available</option>
-                  <option value="pending">OD Pending</option>
                   <option value="none">No OD</option>
                 </select>
               </label>
-
-              {showOdDetails && (
-                <label className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md">OD approval authority</span>
-                  <input
-                    type="text"
-                    value={odAuthority}
-                    onChange={(e) => setOdAuthority(e.target.value)}
-                    placeholder="e.g. Dean, SCOPE / Office of Student Welfare"
-                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
-                  />
-                </label>
-              )}
             </div>
-
-            {!showOdDetails ? (
-              <div className="p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {odStatus === 'none'
-                  ? 'Students will see a "No OD" badge on this event.'
-                  : 'OD status is set to Not Confirmed. Switch to OD Available or OD Pending to enter approval authority, slots, and application links.'}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant">
-                <label className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md">
-                    Applicable dates &amp; time slots
-                  </span>
-                  <input
-                    type="text"
-                    value={odTimeSlots}
-                    onChange={(e) => setOdTimeSlots(e.target.value)}
-                    placeholder="e.g. 14 Dec (08:30 AM – 06:00 PM)"
-                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md">OD eligibility conditions</span>
-                  <input
-                    type="text"
-                    value={odEligibilityConditions}
-                    onChange={(e) => setOdEligibilityConditions(e.target.value)}
-                    placeholder="e.g. Verified venue check-in required"
-                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md">OD application form URL</span>
-                  <input
-                    type="url"
-                    value={odApplicationUrl}
-                    onChange={(e) => setOdApplicationUrl(e.target.value)}
-                    placeholder="https://vtop.vitap.ac.in/od-requests/vtapp-2026"
-                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md">OD application deadline</span>
-                  <input
-                    type="datetime-local"
-                    value={odApplicationDeadline}
-                    onChange={(e) => setOdApplicationDeadline(e.target.value)}
-                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
-                  />
-                </label>
-
-                <label className="md:col-span-2 flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md">
-                    Official confirmation or source link
-                  </span>
-                  <input
-                    type="text"
-                    value={odConfirmationSource}
-                    onChange={(e) => setOdConfirmationSource(e.target.value)}
-                    placeholder="https://vitap.ac.in/notices/od-approval-vtapp-2026 or Circular #"
-                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
-                  />
-                </label>
-
-                <label className="md:col-span-2 flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md">Additional instructions</span>
-                  <textarea
-                    rows={2}
-                    value={odNotes}
-                    onChange={(e) => setOdNotes(e.target.value)}
-                    placeholder="Carry physical VIT-AP ID card for morning and afternoon QR verification..."
-                    className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
-                  />
-                </label>
-              </div>
-            )}
           </section>
 
           {/* 7. Organizer and Contact Details */}

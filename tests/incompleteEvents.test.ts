@@ -5,7 +5,7 @@ import {
   formatIstDateTimeDisplay,
   formatIstDisplayDate,
 } from '../src/lib/eventLifecycle.ts';
-import { mapDocToCampusEvent } from '../src/lib/firestoreData.ts';
+import { mapDocToCampusEvent, normalizeOdStatus } from '../src/lib/firestoreData.ts';
 import { withPrivilegedTokenRetry } from '../src/lib/authSession.ts';
 import { computeIstLifecycleServer } from '../server/scheduledPublisher.mjs';
 
@@ -74,6 +74,21 @@ test('mapDocToCampusEvent handles minimal name-only Firestore event documents sa
   assert.equal(mapped.maxTeamSize, undefined);
   assert.equal(mapped.capacity, undefined);
   assert.equal(mapped.mode, undefined);
+});
+
+test('normalizeOdStatus safely treats legacy pending and unknown values as not-confirmed', () => {
+  assert.equal(normalizeOdStatus('available'), 'available');
+  assert.equal(normalizeOdStatus('none'), 'none');
+  assert.equal(normalizeOdStatus('not-confirmed'), 'not-confirmed');
+  assert.equal(normalizeOdStatus('pending'), 'not-confirmed');
+  assert.equal(normalizeOdStatus(undefined), 'not-confirmed');
+
+  const legacyMapped = mapDocToCampusEvent('evt-legacy-pending', {
+    title: 'Legacy Pending Event',
+    odStatus: 'pending',
+    publishState: 'Published',
+  });
+  assert.equal(legacyMapped.odStatus, 'not-confirmed');
 });
 
 test('withPrivilegedTokenRetry force-refreshes stale ID tokens and retries once on permission-denied', async () => {

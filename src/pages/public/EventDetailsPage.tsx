@@ -93,7 +93,6 @@ export function EventDetailsPage() {
   ].filter(isValidOrganizerValue);
 
   const dateTimeDisplay = [event.dateLabel, event.timeLabel].filter(Boolean).join(' · ');
-  const odTimeSlotsDisplay = event.odTimeSlots?.trim() || dateTimeDisplay;
   const hasAboutContent = Boolean(
     event.shortDescription?.trim() ||
       event.description?.trim() ||
@@ -356,72 +355,18 @@ export function EventDetailsPage() {
             <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
               <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
                 <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
-                  On Duty (OD) Information
+                  On Duty (OD) Status
                 </h2>
                 <OdBadge status={event.odStatus} />
               </div>
 
-              {(event.odAuthority || odTimeSlotsDisplay) && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-                  {event.odAuthority && (
-                    <div className="p-gutter-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
-                      <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        Approval Authority
-                      </span>
-                      <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-                        {event.odAuthority}
-                      </span>
-                    </div>
-                  )}
-                  {odTimeSlotsDisplay && (
-                    <div className="p-gutter-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
-                      <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        Covered Time Slots
-                      </span>
-                      <span className="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
-                        {odTimeSlotsDisplay}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {(event.odConfirmationSource || event.odEligibilityConditions || event.odNotes) && (
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {event.odConfirmationSource && (
-                    <>
-                      <strong>Confirmation Source:</strong> {event.odConfirmationSource}.{' '}
-                    </>
-                  )}
-                  {event.odEligibilityConditions && (
-                    <>
-                      <strong>Eligibility:</strong> {event.odEligibilityConditions}.{' '}
-                    </>
-                  )}
-                  {event.odNotes}
-                </p>
-              )}
-
-              {(event.odApplicationUrl || event.odApplicationDeadline) && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
-                  {event.odApplicationDeadline && (
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      OD Deadline: {event.odApplicationDeadline.replace('T', ' · ')}
-                    </span>
-                  )}
-                  {event.odApplicationUrl && (
-                    <a
-                      href={event.odApplicationUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-label text-label-md text-light-primary dark:text-dark-primary hover:underline inline-flex items-center gap-1"
-                    >
-                      Open OD Application Form
-                      <span className="material-symbols-outlined text-[15px]">open_in_new</span>
-                    </a>
-                  )}
-                </div>
-              )}
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {event.odStatus === 'available'
+                  ? 'On Duty (OD) is available for this event. Follow coordinator verification instructions at the venue.'
+                  : event.odStatus === 'none'
+                    ? 'On Duty (OD) is not provided for this event.'
+                    : 'On Duty (OD) availability has not been confirmed yet. Check back or contact the organizers for updates.'}
+              </p>
 
               {(validOrganizerContacts.length > 0 || event.officialAnnouncementUrl) && (
                 <div className="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
