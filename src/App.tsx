@@ -68,7 +68,9 @@ const AdminStudentsPage = lazyNamed(() => import('./pages/admin/AdminStudentsPag
 const AdminSubmissionsPage = lazyNamed(() => import('./pages/admin/AdminSubmissionsPage'), 'AdminSubmissionsPage');
 const CreateEventPage = lazyNamed(() => import('./pages/admin/CreateEventPage'), 'CreateEventPage');
 
-const SuperAdminLayout = lazyNamed(() => import('./components/layouts/SuperAdminLayout'), 'SuperAdminLayout');
+const AdminPortalOutlet = lazyNamed(() => import('./components/layouts/AdminLayout'), 'AdminPortalOutlet');
+const SuperAdminPortalOutlet = lazyNamed(() => import('./components/layouts/SuperAdminLayout'), 'SuperAdminPortalOutlet');
+const SuperAdminShellBreadcrumb = lazyNamed(() => import('./components/layouts/SuperAdminLayout'), 'SuperAdminShellBreadcrumb');
 const SuperAdminAllAdminsPage = lazyNamed(() => import('./pages/superadmin/SuperAdminAdminPages'), 'SuperAdminAllAdminsPage');
 const SuperAdminCreateAdminPage = lazyNamed(() => import('./pages/superadmin/SuperAdminAdminPages'), 'SuperAdminCreateAdminPage');
 const SuperAdminSuspendedAdminsPage = lazyNamed(() => import('./pages/superadmin/SuperAdminAdminPages'), 'SuperAdminSuspendedAdminsPage');
@@ -104,13 +106,7 @@ function SuperAdminShell({
   breadcrumb: string;
   children: React.ReactNode;
 }) {
-  return (
-    <RequireSuperAdmin>
-      <SuperAdminLayout breadcrumb={breadcrumb} title={breadcrumb}>
-        {children}
-      </SuperAdminLayout>
-    </RequireSuperAdmin>
-  );
+  return <SuperAdminShellBreadcrumb breadcrumb={breadcrumb}>{children}</SuperAdminShellBreadcrumb>;
 }
 
 export function App() {
@@ -166,36 +162,44 @@ export function App() {
 
             {/* Admin Portal (isolated from public navbar) */}
             <Route path="/admin/login" element={<AdminLoginPage />} />
-            <Route path="/admin" element={<RequireAdmin><AdminDashboardPage /></RequireAdmin>} />
-            <Route path="/admin/analytics" element={<RequireAdmin><AdminAnalyticsPage /></RequireAdmin>} />
-            <Route path="/admin/events" element={<RequireAdmin><AdminEventsPage view="all" /></RequireAdmin>} />
-            <Route path="/admin/featured-events" element={<RequireAdmin><AdminFeaturedEventsPage /></RequireAdmin>} />
-            <Route path="/admin/featured" element={<Navigate to="/admin/featured-events" replace />} />
             <Route path="/admin/events/new" element={<RequireAdmin><CreateEventPage /></RequireAdmin>} />
             <Route path="/admin/events/:id/edit" element={<RequireAdmin><CreateEventPage /></RequireAdmin>} />
-            <Route path="/admin/future-events" element={<RequireAdmin><AdminFutureEventsPage /></RequireAdmin>} />
-            <Route path="/admin/published-events" element={<RequireAdmin><AdminEventsPage view="published" /></RequireAdmin>} />
-            <Route path="/admin/drafts" element={<RequireAdmin><AdminEventsPage view="drafts" /></RequireAdmin>} />
-            <Route path="/admin/past-events" element={<RequireAdmin><AdminEventsPage view="past" /></RequireAdmin>} />
-            <Route path="/admin/od" element={<RequireAdmin><AdminOdPage /></RequireAdmin>} />
-            <Route path="/admin/clubs" element={<RequireAdmin><AdminClubsPage /></RequireAdmin>} />
-            <Route path="/admin/clubs/new" element={<RequireAdmin><AdminClubFormPage /></RequireAdmin>} />
-            <Route path="/admin/clubs/:id/edit" element={<RequireAdmin><AdminClubFormPage /></RequireAdmin>} />
-            <Route path="/admin/clubs/recruitment" element={<RequireAdmin><AdminRecruitmentPage /></RequireAdmin>} />
-            <Route path="/admin/submissions" element={<RequireAdmin><AdminSubmissionsPage /></RequireAdmin>} />
-            <Route path="/admin/issues" element={<RequireAdmin><AdminIssuesPage /></RequireAdmin>} />
-            <Route path="/admin/messages" element={<RequireAdmin><AdminMessagesPage /></RequireAdmin>} />
-            <Route path="/admin/students" element={<RequireAdmin><AdminStudentsPage /></RequireAdmin>} />
-            <Route path="/admin/notifications" element={<Navigate to="/admin/notifications/send" replace />} />
-            <Route path="/admin/notifications/new" element={<Navigate to="/admin/notifications/send" replace />} />
-            <Route path="/admin/notifications/send" element={<RequireAdmin><AdminSendNotificationPage /></RequireAdmin>} />
-            <Route path="/admin/notifications/scheduled" element={<Navigate to="/admin/notifications/history" replace />} />
-            <Route path="/admin/notifications/history" element={<RequireAdmin><AdminNotificationHistoryPage /></RequireAdmin>} />
-            <Route path="/admin/categories" element={<RequireAdmin><AdminCategoriesPage /></RequireAdmin>} />
-            <Route path="/admin/announcements" element={<RequireAdmin><AdminAnnouncementsPage /></RequireAdmin>} />
-            <Route path="/admin/legal" element={<RequireAdmin><AdminLegalPage /></RequireAdmin>} />
-            <Route path="/admin/platform" element={<Navigate to="/admin/legal" replace />} />
-            <Route path="/admin/settings" element={<RequireAdmin><AdminSettingsPage /></RequireAdmin>} />
+            <Route
+              element={
+                <RequireAdmin>
+                  <AdminPortalOutlet />
+                </RequireAdmin>
+              }
+            >
+              <Route path="/admin" element={<AdminDashboardPage />} />
+              <Route path="/admin/analytics" element={<AdminAnalyticsPage />} />
+              <Route path="/admin/events" element={<AdminEventsPage view="all" />} />
+              <Route path="/admin/featured-events" element={<AdminFeaturedEventsPage />} />
+              <Route path="/admin/featured" element={<Navigate to="/admin/featured-events" replace />} />
+              <Route path="/admin/future-events" element={<AdminFutureEventsPage />} />
+              <Route path="/admin/published-events" element={<AdminEventsPage view="published" />} />
+              <Route path="/admin/drafts" element={<AdminEventsPage view="drafts" />} />
+              <Route path="/admin/past-events" element={<AdminEventsPage view="past" />} />
+              <Route path="/admin/od" element={<AdminOdPage />} />
+              <Route path="/admin/clubs" element={<AdminClubsPage />} />
+              <Route path="/admin/clubs/new" element={<AdminClubFormPage />} />
+              <Route path="/admin/clubs/:id/edit" element={<AdminClubFormPage />} />
+              <Route path="/admin/clubs/recruitment" element={<AdminRecruitmentPage />} />
+              <Route path="/admin/submissions" element={<AdminSubmissionsPage />} />
+              <Route path="/admin/issues" element={<AdminIssuesPage />} />
+              <Route path="/admin/messages" element={<AdminMessagesPage />} />
+              <Route path="/admin/students" element={<AdminStudentsPage />} />
+              <Route path="/admin/notifications" element={<Navigate to="/admin/notifications/send" replace />} />
+              <Route path="/admin/notifications/new" element={<Navigate to="/admin/notifications/send" replace />} />
+              <Route path="/admin/notifications/send" element={<AdminSendNotificationPage />} />
+              <Route path="/admin/notifications/scheduled" element={<Navigate to="/admin/notifications/history" replace />} />
+              <Route path="/admin/notifications/history" element={<AdminNotificationHistoryPage />} />
+              <Route path="/admin/categories" element={<AdminCategoriesPage />} />
+              <Route path="/admin/announcements" element={<AdminAnnouncementsPage />} />
+              <Route path="/admin/legal" element={<AdminLegalPage />} />
+              <Route path="/admin/platform" element={<Navigate to="/admin/legal" replace />} />
+              <Route path="/admin/settings" element={<AdminSettingsPage />} />
+            </Route>
             <Route
               path="/admin/logs"
               element={
@@ -208,245 +212,169 @@ export function App() {
             {/* Super Admin Portal */}
             <Route path="/super-admin/login" element={<SuperAdminLoginPage />} />
             <Route
-              path="/super-admin"
               element={
                 <RequireSuperAdmin>
-                  <SuperAdminDashboardPage />
+                  <SuperAdminPortalOutlet />
                 </RequireSuperAdmin>
               }
-            />
-            <Route
-              path="/super-admin/analytics"
-              element={
-                <SuperAdminShell breadcrumb="Platform Analytics">
-                  <AdminAnalyticsPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/admins"
-              element={
-                <RequireSuperAdmin>
-                  <SuperAdminAllAdminsPage />
-                </RequireSuperAdmin>
-              }
-            />
-            <Route
-              path="/super-admin/admins/new"
-              element={
-                <RequireSuperAdmin>
-                  <SuperAdminCreateAdminPage />
-                </RequireSuperAdmin>
-              }
-            />
-            <Route
-              path="/super-admin/admins/suspended"
-              element={
-                <RequireSuperAdmin>
-                  <SuperAdminSuspendedAdminsPage />
-                </RequireSuperAdmin>
-              }
-            />
-            <Route
-              path="/super-admin/events"
-              element={
-                <SuperAdminShell breadcrumb="Event Management">
-                  <AdminEventsPage view="all" />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/events/new"
-              element={
-                <SuperAdminShell breadcrumb="Create Event">
-                  <CreateEventPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/events/:id/edit"
-              element={
-                <SuperAdminShell breadcrumb="Edit Event">
-                  <CreateEventPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/clubs"
-              element={
-                <SuperAdminShell breadcrumb="Club Management">
-                  <AdminClubsPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/clubs/new"
-              element={
-                <SuperAdminShell breadcrumb="Add Club">
-                  <AdminClubFormPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/clubs/:id/edit"
-              element={
-                <SuperAdminShell breadcrumb="Edit Club">
-                  <AdminClubFormPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/clubs/recruitment"
-              element={
-                <SuperAdminShell breadcrumb="Recruitment Management">
-                  <AdminRecruitmentPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/students"
-              element={
-                <SuperAdminShell breadcrumb="Student Management">
-                  <AdminStudentsPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/featured-events"
-              element={
-                <SuperAdminShell breadcrumb="Featured Events">
-                  <AdminFeaturedEventsPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/announcements"
-              element={
-                <SuperAdminShell breadcrumb="Announcements">
-                  <AdminAnnouncementsPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/homepage"
-              element={
-                <RequireSuperAdmin>
-                  <SuperAdminHomepageSettingsPage />
-                </RequireSuperAdmin>
-              }
-            />
-            <Route
-              path="/super-admin/settings"
-              element={
-                <RequireSuperAdmin>
-                  <SuperAdminGlobalSettingsPage />
-                </RequireSuperAdmin>
-              }
-            />
-            <Route
-              path="/super-admin/notifications"
-              element={
-                <RequireSuperAdmin>
-                  <SuperAdminNotificationsPage />
-                </RequireSuperAdmin>
-              }
-            />
-            <Route
-              path="/super-admin/notifications/new"
-              element={<Navigate to="/super-admin/notifications/send" replace />}
-            />
-            <Route
-              path="/super-admin/notifications/send"
-              element={
-                <SuperAdminShell breadcrumb="Send Notification">
-                  <AdminSendNotificationPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/notifications/scheduled"
-              element={<Navigate to="/super-admin/notifications/history" replace />}
-            />
-            <Route
-              path="/super-admin/notifications/history"
-              element={
-                <SuperAdminShell breadcrumb="Notification History">
-                  <AdminNotificationHistoryPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/legal"
-              element={
-                <SuperAdminShell breadcrumb="Legal Pages">
-                  <AdminLegalPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/activity"
-              element={
-                <RequireSuperAdmin>
-                  <SuperAdminRecentActivityPage />
-                </RequireSuperAdmin>
-              }
-            />
-            <Route
-              path="/super-admin/logs"
-              element={
-                <RequireSuperAdmin>
-                  <SuperAdminActivityLogsPage />
-                </RequireSuperAdmin>
-              }
-            />
-            <Route
-              path="/super-admin/login-history"
-              element={
-                <RequireSuperAdmin>
-                  <SuperAdminLoginHistoryPage />
-                </RequireSuperAdmin>
-              }
-            />
-            <Route
-              path="/super-admin/security"
-              element={
-                <RequireSuperAdmin>
-                  <SuperAdminSecurityCentrePage />
-                </RequireSuperAdmin>
-              }
-            />
-            <Route
-              path="/super-admin/health"
-              element={
-                <RequireSuperAdmin>
-                  <SuperAdminPlatformHealthPage />
-                </RequireSuperAdmin>
-              }
-            />
-            <Route
-              path="/super-admin/submissions"
-              element={
-                <SuperAdminShell breadcrumb="Event Submissions">
-                  <AdminSubmissionsPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/issues"
-              element={
-                <SuperAdminShell breadcrumb="Reported Issues">
-                  <AdminIssuesPage />
-                </SuperAdminShell>
-              }
-            />
-            <Route
-              path="/super-admin/messages"
-              element={
-                <SuperAdminShell breadcrumb="Contact Messages">
-                  <AdminMessagesPage />
-                </SuperAdminShell>
-              }
-            />
+            >
+              <Route path="/super-admin" element={<SuperAdminDashboardPage />} />
+              <Route
+                path="/super-admin/analytics"
+                element={
+                  <SuperAdminShell breadcrumb="Platform Analytics">
+                    <AdminAnalyticsPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route path="/super-admin/admins" element={<SuperAdminAllAdminsPage />} />
+              <Route path="/super-admin/admins/new" element={<SuperAdminCreateAdminPage />} />
+              <Route path="/super-admin/admins/suspended" element={<SuperAdminSuspendedAdminsPage />} />
+              <Route
+                path="/super-admin/events"
+                element={
+                  <SuperAdminShell breadcrumb="Event Management">
+                    <AdminEventsPage view="all" />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/events/new"
+                element={
+                  <SuperAdminShell breadcrumb="Create Event">
+                    <CreateEventPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/events/:id/edit"
+                element={
+                  <SuperAdminShell breadcrumb="Edit Event">
+                    <CreateEventPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/clubs"
+                element={
+                  <SuperAdminShell breadcrumb="Club Management">
+                    <AdminClubsPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/clubs/new"
+                element={
+                  <SuperAdminShell breadcrumb="Add Club">
+                    <AdminClubFormPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/clubs/:id/edit"
+                element={
+                  <SuperAdminShell breadcrumb="Edit Club">
+                    <AdminClubFormPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/clubs/recruitment"
+                element={
+                  <SuperAdminShell breadcrumb="Recruitment Management">
+                    <AdminRecruitmentPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/students"
+                element={
+                  <SuperAdminShell breadcrumb="Student Management">
+                    <AdminStudentsPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/featured-events"
+                element={
+                  <SuperAdminShell breadcrumb="Featured Events">
+                    <AdminFeaturedEventsPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/announcements"
+                element={
+                  <SuperAdminShell breadcrumb="Announcements">
+                    <AdminAnnouncementsPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route path="/super-admin/homepage" element={<SuperAdminHomepageSettingsPage />} />
+              <Route path="/super-admin/settings" element={<SuperAdminGlobalSettingsPage />} />
+              <Route path="/super-admin/notifications" element={<SuperAdminNotificationsPage />} />
+              <Route
+                path="/super-admin/notifications/new"
+                element={<Navigate to="/super-admin/notifications/send" replace />}
+              />
+              <Route
+                path="/super-admin/notifications/send"
+                element={
+                  <SuperAdminShell breadcrumb="Send Notification">
+                    <AdminSendNotificationPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/notifications/scheduled"
+                element={<Navigate to="/super-admin/notifications/history" replace />}
+              />
+              <Route
+                path="/super-admin/notifications/history"
+                element={
+                  <SuperAdminShell breadcrumb="Notification History">
+                    <AdminNotificationHistoryPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/legal"
+                element={
+                  <SuperAdminShell breadcrumb="Legal Pages">
+                    <AdminLegalPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route path="/super-admin/activity" element={<SuperAdminRecentActivityPage />} />
+              <Route path="/super-admin/logs" element={<SuperAdminActivityLogsPage />} />
+              <Route path="/super-admin/login-history" element={<SuperAdminLoginHistoryPage />} />
+              <Route path="/super-admin/security" element={<SuperAdminSecurityCentrePage />} />
+              <Route path="/super-admin/health" element={<SuperAdminPlatformHealthPage />} />
+              <Route
+                path="/super-admin/submissions"
+                element={
+                  <SuperAdminShell breadcrumb="Event Submissions">
+                    <AdminSubmissionsPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/issues"
+                element={
+                  <SuperAdminShell breadcrumb="Reported Issues">
+                    <AdminIssuesPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/messages"
+                element={
+                  <SuperAdminShell breadcrumb="Contact Messages">
+                    <AdminMessagesPage />
+                  </SuperAdminShell>
+                }
+              />
+            </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>

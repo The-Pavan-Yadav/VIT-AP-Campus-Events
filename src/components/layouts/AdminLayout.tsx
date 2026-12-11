@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import { useAppState } from '../../context/AppStateContext';
-import { usePortalShell } from '../../context/PortalShellContext';
+import { PortalShellProvider, ShellHeaderMeta, usePortalShell } from '../../context/PortalShellContext';
 import { useTheme } from '../../context/ThemeContext';
 import { BrandLogo } from '../common/BrandLogo';
+import { usePersistentSidebarScroll } from './usePersistentSidebarScroll';
 
 interface AdminLayoutProps {
   title: string;
@@ -12,6 +14,30 @@ interface AdminLayoutProps {
   subtitle?: string;
   actions?: React.ReactNode;
   children: React.ReactNode;
+  isOutletHost?: boolean;
+}
+
+const ADMIN_SIDEBAR_SCROLL_KEY = 'vitap-admin-sidebar-scroll';
+
+function AdminWorkspaceFallback() {
+  return (
+    <div className="min-h-[45vh] flex flex-col items-center justify-center gap-3 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+      <span className="material-symbols-outlined text-[28px] text-light-primary dark:text-dark-primary animate-pulse">
+        hourglass_top
+      </span>
+      <span className="font-body text-body-sm">Loading...</span>
+    </div>
+  );
+}
+
+export function AdminPortalOutlet() {
+  return (
+    <AdminLayout title="Dashboard Overview" breadcrumb="Dashboard" isOutletHost>
+      <Suspense fallback={<AdminWorkspaceFallback />}>
+        <Outlet />
+      </Suspense>
+    </AdminLayout>
+  );
 }
 
 interface SidebarNavItem {
@@ -29,17 +55,80 @@ export function AdminLayout({
   subtitle,
   actions,
   children,
+  isOutletHost = false,
 }: AdminLayoutProps) {
   const { theme, toggleTheme } = useTheme();
-  const { isSuperAdminShell } = usePortalShell();
+  const {
+    shellMode,
+    isSuperAdminShell,
+    setHeaderMeta: setOuterHeaderMeta,
+    actionsSlot: outerActionsSlot,
+  } = usePortalShell();
   const { events, clubs, orderedFeaturedEvents, submissions, issues, messages, showToast } =
     useAppState();
   const { adminProfile, signOutAdmin } = useAdminAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [skeletonMode, setSkeletonMode] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [headerMeta, setHeaderMetaState] = useState<ShellHeaderMeta>({
+    title,
+    breadcrumb,
+    subtitle,
+  });
+  const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  const isInsideAdminShell = !isOutletHost && shellMode === 'admin';
+
+  const setHeaderMeta = useCallback((next: ShellHeaderMeta) => {
+    setHeaderMetaState((prev) => {
+      if (
+        prev.title === next.title &&
+        prev.breadcrumb === next.breadcrumb &&
+        prev.subtitle === next.subtitle
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (isInsideAdminShell) {
+      setOuterHeaderMeta?.({ title, breadcrumb, subtitle });
+    }
+  }, [isInsideAdminShell, setOuterHeaderMeta, title, breadcrumb, subtitle]);
+
+  const { setDesktopNavRef, setMobileNavRef, handleNavScroll } = usePersistentSidebarScroll(
+    ADMIN_SIDEBAR_SCROLL_KEY,
+    [location.pathname, collapsed, drawerOpen],
+  );
+
+  // Scroll the main workspace back to top on route navigation without touching sidebar scroll.
+  useEffect(() => {
+    if (isInsideAdminShell || isSuperAdminShell) return;
+    mainRef.current?.scrollTo({ top: 0 });
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      window.scrollTo({ top: 0 });
+    }
+  }, [location.pathname, isInsideAdminShell, isSuperAdminShell]);
+
+  const shellContextValue = useMemo(
+    () => ({
+      shellMode: 'admin' as const,
+      isSuperAdminShell: false,
+      routeBase: '/admin' as const,
+      setHeaderMeta,
+      actionsSlot,
+    }),
+    [setHeaderMeta, actionsSlot],
+  );
+
+  const effectiveTitle = isOutletHost ? headerMeta.title ?? title : title;
+  const effectiveBreadcrumb = isOutletHost ? headerMeta.breadcrumb ?? breadcrumb : breadcrumb;
 
   const featuredCount = orderedFeaturedEvents.length;
   const draftsCount = events.filter((e) => e.publishState === 'Draft').length;
@@ -219,8 +308,10 @@ export function AdminLayout({
 
         {/* Grouped Navigation */}
         <nav
+          ref={isMobile ? setMobileNavRef : setDesktopNavRef}
+          onScroll={handleNavScroll}
           aria-label="Admin navigation"
-          className="flex-1 overflow-y-auto px-gutter-sm py-gutter-sm flex flex-col gap-gutter-sm"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain sidebar-scrollbar px-gutter-sm py-gutter-sm flex flex-col gap-gutter-sm"
         >
           {groups.map((group, idx) => (
             <div key={group.heading} className="flex flex-col gap-0.5">
@@ -390,161 +481,190 @@ export function AdminLayout({
     );
   }
 
+  if (isInsideAdminShell) {
+    return (
+      <>
+        {actions && outerActionsSlot ? createPortal(actions, outerActionsSlot) : null}
+        {subtitle && breadcrumb !== 'Dashboard' && (
+          <div className="mb-gutter-md">
+            <h1 className="font-headline text-headline-lg-mobile sm:text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              {title}
+            </h1>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {subtitle}
+            </p>
+          </div>
+        )}
+        {children}
+      </>
+    );
+  }
+
   return (
-    <div className="min-h-screen flex overflow-x-hidden bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
-      {/* Desktop Sidebar */}
-      <aside
-        className={`hidden lg:flex flex-col sticky top-0 h-screen bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant shrink-0 transition-all duration-state-change ${
-          collapsed ? 'w-16' : 'w-64'
-        }`}
-      >
-        {sidebarContent(false)}
-      </aside>
-
-      {/* Mobile Drawer */}
-      {drawerOpen && (
-        <div
-          className="lg:hidden fixed inset-0 z-50 bg-black/50 flex"
-          onClick={() => setDrawerOpen(false)}
+    <PortalShellProvider value={shellContextValue}>
+      <div className="min-h-screen lg:h-screen lg:overflow-hidden flex bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
+        {/* Desktop Sidebar */}
+        <aside
+          className={`hidden lg:flex flex-col h-full overflow-hidden bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant shrink-0 transition-[width] duration-state-change ${
+            collapsed ? 'w-16' : 'w-64'
+          }`}
         >
-          <aside
-            className="w-72 max-w-[85vw] h-full bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant"
-            onClick={(e) => e.stopPropagation()}
+          {sidebarContent(false)}
+        </aside>
+
+        {/* Mobile Drawer */}
+        {drawerOpen && (
+          <div
+            className="lg:hidden fixed inset-0 z-50 bg-black/50 flex"
+            onClick={() => setDrawerOpen(false)}
           >
-            {sidebarContent(true)}
-          </aside>
-        </div>
-      )}
-
-      {/* Main Content Wrapper */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Mobile Header */}
-        <header className="lg:hidden sticky top-0 z-30 h-14 px-4 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="Open navigation menu"
-              className="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            <aside
+              className="w-72 max-w-[85vw] h-full flex flex-col overflow-hidden bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant"
+              onClick={(e) => e.stopPropagation()}
             >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                menu
-              </span>
-            </button>
-            <span className="font-title text-title-md truncate">{breadcrumb ?? title}</span>
+              {sidebarContent(true)}
+            </aside>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Toggle color theme"
-              className="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface"
-            >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                {theme === 'dark' ? 'light_mode' : 'dark_mode'}
-              </span>
-            </button>
-            <Link
-              to="/admin/events/new"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
-            >
-              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                add
-              </span>
-              Create
-            </Link>
-          </div>
-        </header>
+        )}
 
-        {/* Desktop Header */}
-        <header className="hidden lg:flex sticky top-0 z-20 h-14 bg-light-surface/95 dark:bg-dark-surface/95 border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-xl items-center justify-between gap-gutter-md">
-          <div className="flex items-center gap-gutter-sm">
-            <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Admin CMS
-            </span>
-            <span className="text-light-outline dark:text-dark-outline">/</span>
-            <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-              {breadcrumb ?? title}
-            </span>
-            <span className="ml-gutter-sm inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <span className="w-1.5 h-1.5 rounded-full bg-success" />
-              <span>Local State Synced</span>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-gutter-sm">
-            {actions}
-            <button
-              type="button"
-              onClick={() => setSkeletonMode((s) => !s)}
-              className={`px-gutter-sm py-1.5 rounded border font-label text-label-sm transition-colors duration-state-change ${
-                skeletonMode
-                  ? 'border-light-primary dark:border-dark-primary bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
-                  : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
-              }`}
-            >
-              {skeletonMode ? 'Exit Skeleton' : 'Preview Skeleton'}
-            </button>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Toggle color theme"
-              className="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
-            >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                {theme === 'dark' ? 'light_mode' : 'dark_mode'}
+        {/* Main Content Wrapper */}
+        <div className="flex-1 flex flex-col min-w-0 lg:h-full lg:overflow-hidden">
+          {/* Mobile Header */}
+          <header className="lg:hidden sticky top-0 z-30 h-14 shrink-0 px-4 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                aria-label="Open navigation menu"
+                className="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  menu
+                </span>
+              </button>
+              <span className="font-title text-title-md truncate">
+                {effectiveBreadcrumb ?? effectiveTitle}
               </span>
-            </button>
-            <Link
-              to="/admin/events/new"
-              className="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90"
-            >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                add
-              </span>
-              <span className="font-label text-label-md">Create Event</span>
-            </Link>
-          </div>
-        </header>
-
-        {/* Main Workspace */}
-        <main className="flex-1 p-gutter-md sm:p-gutter-lg lg:p-gutter-xl max-w-7xl w-full mx-auto">
-          {skeletonMode ? (
-            <div className="space-y-gutter-lg animate-pulse" aria-label="Loading skeleton preview">
-              <div className="h-8 w-56 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high" />
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="h-20 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-gutter-md flex flex-col justify-between"
-                  >
-                    <div className="h-3 w-24 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high" />
-                    <div className="h-6 w-12 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high" />
-                  </div>
-                ))}
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
-                <div className="lg:col-span-7 h-52 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface" />
-                <div className="lg:col-span-5 h-52 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface" />
-              </div>
             </div>
-          ) : (
-            <>
-              {subtitle && breadcrumb !== 'Dashboard' && (
-                <div className="mb-gutter-md">
-                  <h1 className="font-headline text-headline-lg-mobile sm:text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                    {title}
-                  </h1>
-                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {subtitle}
-                  </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="Toggle color theme"
+                className="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface"
+              >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  {theme === 'dark' ? 'light_mode' : 'dark_mode'}
+                </span>
+              </button>
+              <Link
+                to="/admin/events/new"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
+              >
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  add
+                </span>
+                Create
+              </Link>
+            </div>
+          </header>
+
+          {/* Desktop Header */}
+          <header className="hidden lg:flex z-20 shrink-0 h-14 bg-light-surface/95 dark:bg-dark-surface/95 border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-xl items-center justify-between gap-gutter-md">
+            <div className="flex items-center gap-gutter-sm">
+              <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Admin CMS
+              </span>
+              <span className="text-light-outline dark:text-dark-outline">/</span>
+              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                {effectiveBreadcrumb ?? effectiveTitle}
+              </span>
+              <span className="ml-gutter-sm inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span className="w-1.5 h-1.5 rounded-full bg-success" />
+                <span>Local State Synced</span>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-gutter-sm">
+              <div ref={setActionsSlot} className="flex items-center gap-gutter-sm empty:hidden" />
+              {!isOutletHost && actions}
+              <button
+                type="button"
+                onClick={() => setSkeletonMode((s) => !s)}
+                className={`px-gutter-sm py-1.5 rounded border font-label text-label-sm transition-colors duration-state-change ${
+                  skeletonMode
+                    ? 'border-light-primary dark:border-dark-primary bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
+                    : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                }`}
+              >
+                {skeletonMode ? 'Exit Skeleton' : 'Preview Skeleton'}
+              </button>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="Toggle color theme"
+                className="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+              >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  {theme === 'dark' ? 'light_mode' : 'dark_mode'}
+                </span>
+              </button>
+              <Link
+                to="/admin/events/new"
+                className="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90"
+              >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  add
+                </span>
+                <span className="font-label text-label-md">Create Event</span>
+              </Link>
+            </div>
+          </header>
+
+          {/* Main Workspace */}
+          <main
+            ref={mainRef}
+            className="flex-1 min-h-0 lg:overflow-y-auto sidebar-scrollbar p-gutter-md sm:p-gutter-lg lg:p-gutter-xl"
+          >
+            <div className="max-w-7xl w-full mx-auto">
+              {skeletonMode ? (
+                <div className="space-y-gutter-lg animate-pulse" aria-label="Loading skeleton preview">
+                  <div className="h-8 w-56 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high" />
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md">
+                    {Array.from({ length: 8 }).map((_, i) => (
+                      <div
+                        key={i}
+                        className="h-20 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-gutter-md flex flex-col justify-between"
+                      >
+                        <div className="h-3 w-24 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high" />
+                        <div className="h-6 w-12 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high" />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
+                    <div className="lg:col-span-7 h-52 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface" />
+                    <div className="lg:col-span-5 h-52 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface" />
+                  </div>
                 </div>
+              ) : (
+                <>
+                  {!isOutletHost && subtitle && breadcrumb !== 'Dashboard' && (
+                    <div className="mb-gutter-md">
+                      <h1 className="font-headline text-headline-lg-mobile sm:text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                        {title}
+                      </h1>
+                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {subtitle}
+                      </p>
+                    </div>
+                  )}
+                  {children}
+                </>
               )}
-              {children}
-            </>
-          )}
-        </main>
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+    </PortalShellProvider>
   );
 }

@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAppState } from '../../context/AppStateContext';
-import { PortalShellProvider } from '../../context/PortalShellContext';
+import { PortalShellProvider, ShellHeaderMeta, usePortalShell } from '../../context/PortalShellContext';
 import { useSuperAdminAuth } from '../../context/SuperAdminAuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { BrandLogo } from '../common/BrandLogo';
+import { usePersistentSidebarScroll } from './usePersistentSidebarScroll';
 
 interface SuperAdminLayoutProps {
   title?: string;
@@ -12,6 +14,44 @@ interface SuperAdminLayoutProps {
   subtitle?: string;
   actions?: React.ReactNode;
   children: React.ReactNode;
+  isOutletHost?: boolean;
+}
+
+const SUPER_ADMIN_SIDEBAR_SCROLL_KEY = 'vitap-superadmin-sidebar-scroll';
+
+function SuperAdminWorkspaceFallback() {
+  return (
+    <div className="min-h-[45vh] flex flex-col items-center justify-center gap-3 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+      <span className="material-symbols-outlined text-[28px] text-light-primary dark:text-dark-primary animate-pulse">
+        hourglass_top
+      </span>
+      <span className="font-body text-body-sm">Loading...</span>
+    </div>
+  );
+}
+
+export function SuperAdminPortalOutlet() {
+  return (
+    <SuperAdminLayout title="Dashboard" breadcrumb="Dashboard" isOutletHost>
+      <Suspense fallback={<SuperAdminWorkspaceFallback />}>
+        <Outlet />
+      </Suspense>
+    </SuperAdminLayout>
+  );
+}
+
+export function SuperAdminShellBreadcrumb({
+  breadcrumb,
+  children,
+}: {
+  breadcrumb: string;
+  children: React.ReactNode;
+}) {
+  const { setHeaderMeta } = usePortalShell();
+  useLayoutEffect(() => {
+    setHeaderMeta?.({ title: breadcrumb, breadcrumb });
+  }, [setHeaderMeta, breadcrumb]);
+  return <>{children}</>;
 }
 
 interface SidebarItem {
@@ -29,8 +69,14 @@ export function SuperAdminLayout({
   subtitle,
   actions,
   children,
+  isOutletHost = false,
 }: SuperAdminLayoutProps) {
   const { theme, toggleTheme } = useTheme();
+  const {
+    shellMode,
+    setHeaderMeta: setOuterHeaderMeta,
+    actionsSlot: outerActionsSlot,
+  } = usePortalShell();
   const {
     admins,
     clubs,
@@ -42,10 +88,67 @@ export function SuperAdminLayout({
   } = useAppState();
   const { user, signOutSuperAdmin } = useSuperAdminAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [headerMeta, setHeaderMetaState] = useState<ShellHeaderMeta>({
+    title,
+    breadcrumb,
+    subtitle,
+  });
+  const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  const isInsideSuperAdminShell = !isOutletHost && shellMode === 'super-admin';
+
+  const setHeaderMeta = useCallback((next: ShellHeaderMeta) => {
+    setHeaderMetaState((prev) => {
+      if (
+        prev.title === next.title &&
+        prev.breadcrumb === next.breadcrumb &&
+        prev.subtitle === next.subtitle
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (isInsideSuperAdminShell) {
+      setOuterHeaderMeta?.({ title, breadcrumb, subtitle });
+    }
+  }, [isInsideSuperAdminShell, setOuterHeaderMeta, title, breadcrumb, subtitle]);
+
+  const { setDesktopNavRef, setMobileNavRef, handleNavScroll } = usePersistentSidebarScroll(
+    SUPER_ADMIN_SIDEBAR_SCROLL_KEY,
+    [location.pathname, collapsed, drawerOpen],
+  );
+
+  // Reset main content scroll on route transitions without affecting the sidebar nav.
+  useEffect(() => {
+    if (isInsideSuperAdminShell) return;
+    mainRef.current?.scrollTo({ top: 0 });
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      window.scrollTo({ top: 0 });
+    }
+  }, [location.pathname, isInsideSuperAdminShell]);
+
+  const shellContextValue = useMemo(
+    () => ({
+      shellMode: 'super-admin' as const,
+      isSuperAdminShell: true,
+      routeBase: '/super-admin' as const,
+      setHeaderMeta,
+      actionsSlot,
+    }),
+    [setHeaderMeta, actionsSlot],
+  );
+
+  const effectiveTitle = isOutletHost ? headerMeta.title ?? title : title;
+  const effectiveBreadcrumb = isOutletHost ? headerMeta.breadcrumb ?? breadcrumb : breadcrumb;
 
   const suspendedAdmins = admins.filter((a) => a.status === 'Suspended').length;
   const featuredCount = orderedFeaturedEvents.length;
@@ -246,8 +349,10 @@ export function SuperAdminLayout({
 
         {/* Scrollable Navigation Groups */}
         <nav
+          ref={isMobile ? setMobileNavRef : setDesktopNavRef}
+          onScroll={handleNavScroll}
           aria-label="Super Admin navigation"
-          className="flex-1 overflow-y-auto px-gutter-sm py-gutter-sm flex flex-col gap-gutter-sm"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain sidebar-scrollbar px-gutter-sm py-gutter-sm flex flex-col gap-gutter-sm"
         >
           {groups.map((group) => (
             <div key={group.heading} className="flex flex-col gap-0.5">
@@ -305,19 +410,6 @@ export function SuperAdminLayout({
                 Account
               </span>
             )}
-            <Link
-              to="/"
-              onClick={() => setDrawerOpen(false)}
-              title={collapsed && !isMobile ? 'View Public Website' : undefined}
-              className="w-full flex items-center gap-gutter-sm px-gutter-sm py-1.5 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
-            >
-              <span className="material-symbols-outlined text-[17px] shrink-0" aria-hidden="true">
-                open_in_new
-              </span>
-              {(!collapsed || isMobile) && (
-                <span className="font-label text-[13px] truncate">View Public Website</span>
-              )}
-            </Link>
             <button
               type="button"
               onClick={() => void handleSignOut()}
@@ -343,8 +435,8 @@ export function SuperAdminLayout({
         </nav>
       </div>
 
-      {/* Permanently Visible Bottom-Left Profile Section with Quick Logout Icon */}
-      <div className="p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant shrink-0 bg-light-surface dark:bg-dark-surface">
+      {/* Permanently Fixed Bottom-Left Profile Section, Logout Icon & View Public Site */}
+      <div className="p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-xs shrink-0 bg-light-surface dark:bg-dark-surface">
         <div
           className={`flex items-center px-gutter-xs py-1 ${
             collapsed && !isMobile ? 'flex-col gap-1.5' : 'justify-between gap-gutter-xs'
@@ -393,16 +485,50 @@ export function SuperAdminLayout({
             </span>
           </div>
         </div>
+        <Link
+          to="/"
+          onClick={() => setDrawerOpen(false)}
+          title={collapsed && !isMobile ? 'View Public Site' : undefined}
+          className={`flex items-center gap-gutter-sm px-gutter-xs py-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change ${
+            collapsed && !isMobile ? 'justify-center' : ''
+          }`}
+        >
+          <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">
+            open_in_new
+          </span>
+          {(!collapsed || isMobile) && (
+            <span className="font-label text-label-sm truncate">View Public Site</span>
+          )}
+        </Link>
       </div>
     </div>
   );
 
+  if (isInsideSuperAdminShell) {
+    return (
+      <>
+        {actions && outerActionsSlot ? createPortal(actions, outerActionsSlot) : null}
+        {subtitle && (
+          <div className="mb-gutter-md">
+            <h1 className="font-headline text-headline-lg-mobile sm:text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              {title}
+            </h1>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+              {subtitle}
+            </p>
+          </div>
+        )}
+        {children}
+      </>
+    );
+  }
+
   return (
-    <PortalShellProvider value={{ isSuperAdminShell: true, routeBase: '/super-admin' }}>
-      <div className="min-h-screen flex overflow-x-hidden bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
+    <PortalShellProvider value={shellContextValue}>
+      <div className="min-h-screen lg:h-screen lg:overflow-hidden flex bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
         {/* Desktop Collapsible Sidebar */}
         <aside
-          className={`hidden lg:flex flex-col sticky top-0 h-screen bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant shrink-0 transition-all duration-state-change ${
+          className={`hidden lg:flex flex-col h-full overflow-hidden bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant shrink-0 transition-[width] duration-state-change ${
             collapsed ? 'w-16' : 'w-64'
           }`}
         >
@@ -416,7 +542,7 @@ export function SuperAdminLayout({
             onClick={() => setDrawerOpen(false)}
           >
             <aside
-              className="w-72 max-w-[85vw] h-full bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant"
+              className="w-72 max-w-[85vw] h-full flex flex-col overflow-hidden bg-light-surface dark:bg-dark-surface border-r border-light-outline-variant dark:border-dark-outline-variant"
               onClick={(e) => e.stopPropagation()}
             >
               {sidebarContent(true)}
@@ -425,9 +551,9 @@ export function SuperAdminLayout({
         )}
 
         {/* Main Workspace */}
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-0 lg:h-full lg:overflow-hidden">
           {/* Mobile / Tablet Sticky Header */}
-          <header className="lg:hidden sticky top-0 z-30 h-14 px-4 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
+          <header className="lg:hidden sticky top-0 z-30 h-14 shrink-0 px-4 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
@@ -439,7 +565,9 @@ export function SuperAdminLayout({
                   menu
                 </span>
               </button>
-              <span className="font-title text-title-md truncate">{breadcrumb ?? title}</span>
+              <span className="font-title text-title-md truncate">
+                {effectiveBreadcrumb ?? effectiveTitle}
+              </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -465,14 +593,14 @@ export function SuperAdminLayout({
           </header>
 
           {/* Desktop Linear/Vercel-style Sticky Header */}
-          <header className="hidden lg:flex sticky top-0 z-20 h-14 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-xl items-center justify-between gap-gutter-md">
+          <header className="hidden lg:flex z-20 shrink-0 h-14 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-xl items-center justify-between gap-gutter-md">
             <div className="flex items-center gap-gutter-sm min-w-0">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Super Admin
               </span>
               <span className="text-light-outline dark:text-dark-outline">/</span>
               <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface truncate">
-                {breadcrumb ?? title}
+                {effectiveBreadcrumb ?? effectiveTitle}
               </span>
               <span className="ml-gutter-xs inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-success" />
@@ -481,7 +609,8 @@ export function SuperAdminLayout({
             </div>
 
             <div className="flex items-center gap-gutter-sm shrink-0">
-              {actions}
+              <div ref={setActionsSlot} className="flex items-center gap-gutter-sm empty:hidden" />
+              {!isOutletHost && actions}
               <Link
                 to="/admin"
                 className="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-sm"
@@ -514,18 +643,23 @@ export function SuperAdminLayout({
           </header>
 
           {/* Main Content Area */}
-          <main className="flex-1 p-gutter-md sm:p-gutter-lg lg:p-gutter-xl max-w-7xl w-full mx-auto">
-            {subtitle && (
-              <div className="mb-gutter-md">
-                <h1 className="font-headline text-headline-lg-mobile sm:text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                  {title}
-                </h1>
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                  {subtitle}
-                </p>
-              </div>
-            )}
-            {children}
+          <main
+            ref={mainRef}
+            className="flex-1 min-h-0 lg:overflow-y-auto sidebar-scrollbar p-gutter-md sm:p-gutter-lg lg:p-gutter-xl"
+          >
+            <div className="max-w-7xl w-full mx-auto">
+              {!isOutletHost && subtitle && (
+                <div className="mb-gutter-md">
+                  <h1 className="font-headline text-headline-lg-mobile sm:text-headline-md text-light-on-surface dark:text-dark-on-surface">
+                    {title}
+                  </h1>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                    {subtitle}
+                  </p>
+                </div>
+              )}
+              {children}
+            </div>
           </main>
         </div>
       </div>

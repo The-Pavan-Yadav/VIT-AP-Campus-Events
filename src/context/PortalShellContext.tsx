@@ -1,11 +1,21 @@
 import React, { createContext, useContext } from 'react';
 
-interface PortalShellContextValue {
+export interface ShellHeaderMeta {
+  title?: string;
+  breadcrumb?: string;
+  subtitle?: string;
+}
+
+export interface PortalShellContextValue {
+  shellMode?: 'none' | 'admin' | 'super-admin';
   isSuperAdminShell: boolean;
   routeBase: '/admin' | '/super-admin';
+  setHeaderMeta?: (meta: ShellHeaderMeta) => void;
+  actionsSlot?: HTMLElement | null;
 }
 
 const PortalShellContext = createContext<PortalShellContextValue>({
+  shellMode: 'none',
   isSuperAdminShell: false,
   routeBase: '/admin',
 });
