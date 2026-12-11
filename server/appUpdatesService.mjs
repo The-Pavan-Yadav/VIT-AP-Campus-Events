@@ -37,6 +37,59 @@ export function isValidSha256Checksum(value) {
   return /^[a-f0-9]{64}$/.test(normalized);
 }
 
+export function buildAutoUpdateTitle(versionName) {
+  return `VIT-AP Campus Events v${String(versionName || '').trim()}`.slice(0, 120);
+}
+
+export function validateSimplifiedPublishInput(raw) {
+  if (!raw || typeof raw !== 'object') {
+    throw createHttpError(400, 'Invalid app update payload.');
+  }
+
+  const versionName = typeof raw.versionName === 'string' ? raw.versionName.trim() : '';
+  if (!isValidSemverVersionName(versionName)) {
+    throw createHttpError(
+      400,
+      'Enter a valid Version Name (e.g. 1.0.1).',
+    );
+  }
+
+  const releaseNotes = typeof raw.releaseNotes === 'string' ? raw.releaseNotes.trim() : '';
+  if (releaseNotes.length < 3 || releaseNotes.length > 4000) {
+    throw createHttpError(
+      400,
+      "Enter What's New / Release Notes (minimum 3 characters).",
+    );
+  }
+
+  const downloadUrl = typeof raw.downloadUrl === 'string' ? raw.downloadUrl.trim() : '';
+  if (!isValidSecureApkUrl(downloadUrl)) {
+    throw createHttpError(
+      400,
+      'Enter a valid public HTTPS APK download link.',
+    );
+  }
+
+  const mandatoryBool =
+    raw.mandatory === true || raw.updateType === 'Mandatory';
+  const updateType = mandatoryBool ? 'Mandatory' : 'Optional';
+
+  const notifyAllUsers = Boolean(raw.notifyAllUsers);
+  const confirmedMandatory = Boolean(raw.confirmedMandatory);
+
+  return {
+    versionName,
+    updateTitle: buildAutoUpdateTitle(versionName),
+    releaseNotes,
+    downloadUrl,
+    updateType,
+    reminderIntervalHours: 24,
+    notifyAllUsers,
+    publishState: 'Published',
+    confirmedMandatory,
+  };
+}
+
 export function validateAppReleasePayload(raw, { requireFull = true } = {}) {
   if (!raw || typeof raw !== 'object') {
     throw createHttpError(400, 'Invalid app update payload.');

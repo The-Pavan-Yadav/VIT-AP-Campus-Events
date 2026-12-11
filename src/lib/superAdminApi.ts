@@ -540,6 +540,15 @@ export const adminNotificationsApi = {
     ),
 };
 
+export interface AppReleasePublishPayload {
+  versionName: string;
+  releaseNotes: string;
+  downloadUrl: string;
+  mandatory: boolean;
+  notifyAllUsers: boolean;
+  confirmedMandatory?: boolean;
+}
+
 export interface AppReleaseUpsertPayload {
   versionName: string;
   versionCode: number;
@@ -576,7 +585,7 @@ export const appUpdatesApi = {
       idToken,
     ),
 
-  create: (idToken: string, payload: AppReleaseUpsertPayload) =>
+  create: (idToken: string, payload: AppReleasePublishPayload) =>
     callBackendEndpoint<AppReleaseMutationResponse>(
       '/api/super-admin/app-updates',
       'POST',

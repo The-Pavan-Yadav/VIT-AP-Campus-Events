@@ -72,7 +72,9 @@ import {
   sanitizePublicAppUpdateMetadata,
   selectLatestPublishedRelease,
   validateAppReleasePayload,
+  validateSimplifiedPublishInput,
 } from './appUpdatesService.mjs';
+import { verifyAndExtractApkMetadata } from './apkVerifier.mjs';
 
 loadServerEnvFile();
 
@@ -3190,22 +3192,30 @@ export async function handleApiRequest(req, res, deps = {}) {
 
     if (req.method === 'POST' && url.pathname === '/api/super-admin/app-updates') {
       const body = await readJsonBody(req);
-      const input = validateAppReleasePayload(body, { requireFull: true });
+      const baseInput = validateSimplifiedPublishInput(body);
 
-      if (
-        input.publishState === 'Published' &&
-        input.updateType === 'Mandatory' &&
-        body?.confirmedMandatory !== true
-      ) {
+      if (baseInput.updateType === 'Mandatory' && baseInput.confirmedMandatory !== true) {
         send(400, {
           error: 'Confirmation is required before publishing a Mandatory Android update.',
         });
         return;
       }
 
+      // Extract verified versionCode, fileSize, and SHA-256 directly from the actual APK binary
+      const apkMeta = await verifyAndExtractApkMetadata(baseInput.downloadUrl, {
+        ...(deps?.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
+      });
+
+      if (apkMeta.versionName !== baseInput.versionName) {
+        send(400, {
+          error: `Version mismatch: entered "${baseInput.versionName}" does not match APK manifest version "${apkMeta.versionName}".`,
+        });
+        return;
+      }
+
       const existingReleases = await listAppReleasesDesc(adminDb);
       assertMonotonicUniqueVersionCode({
-        nextVersionCode: input.versionCode,
+        nextVersionCode: apkMeta.versionCode,
         existingReleases,
         editingReleaseId: null,
       });
@@ -3214,8 +3224,18 @@ export async function handleApiRequest(req, res, deps = {}) {
       const docRef = adminDb.collection('app_releases').doc();
       let releaseDoc = {
         id: docRef.id,
-        ...input,
-        publishedAt: input.publishState === 'Published' ? nowIso : null,
+        versionName: apkMeta.versionName,
+        versionCode: apkMeta.versionCode,
+        updateTitle: baseInput.updateTitle,
+        releaseNotes: baseInput.releaseNotes,
+        downloadUrl: baseInput.downloadUrl,
+        fileSize: apkMeta.fileSize,
+        sha256Checksum: apkMeta.sha256Checksum,
+        updateType: baseInput.updateType,
+        reminderIntervalHours: baseInput.reminderIntervalHours,
+        notifyAllUsers: baseInput.notifyAllUsers,
+        publishState: 'Published',
+        publishedAt: nowIso,
         notificationSent: false,
         notificationLogId: null,
         createdAt: nowIso,
@@ -3247,10 +3267,7 @@ export async function handleApiRequest(req, res, deps = {}) {
         adminId: 'SUPER-ADMIN',
         adminName: superAdmin.name || 'Super Admin',
         actorUid: superAdmin.uid,
-        event:
-          input.publishState === 'Published'
-            ? `Published Android App v${input.versionName} (code ${input.versionCode}, ${input.updateType})`
-            : `Saved Android App draft v${input.versionName} (code ${input.versionCode}, ${input.updateType})`,
+        event: `Published Android App v${apkMeta.versionName} (code ${apkMeta.versionCode}, ${apkMeta.fileSize}, ${baseInput.updateType})`,
         targetRecord: releaseDoc.id,
         targetIp: clientIp,
       });

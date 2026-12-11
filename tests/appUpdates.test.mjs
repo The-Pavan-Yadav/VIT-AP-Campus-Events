@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import zlib from 'node:zlib';
+import {
+  extractAndroidManifestFromApkBuffer,
+  formatApkFileSize,
+  parseAndroidManifestBinary,
+  verifyAndExtractApkMetadata,
+} from '../server/apkVerifier.mjs';
 import {
   assertMonotonicUniqueVersionCode,
   isValidSecureApkUrl,
@@ -10,7 +18,119 @@ import {
   sanitizePublicAppUpdateMetadata,
   selectLatestPublishedRelease,
   validateAppReleasePayload,
+  validateSimplifiedPublishInput,
 } from '../server/appUpdatesService.mjs';
+
+function buildMinimalBinaryManifest({ versionCode = 7, versionName = '1.2.3' }) {
+  const strings = ['versionCode', 'versionName', 'manifest', versionName];
+  // Build UTF-8 ResStringPool chunk
+  const strEntries = strings.map((s) => {
+    const b = Buffer.from(s, 'utf8');
+    return Buffer.concat([Buffer.from([s.length, b.length]), b, Buffer.from([0])]);
+  });
+  const offsets = [];
+  let cursor = 0;
+  for (const e of strEntries) {
+    offsets.push(cursor);
+    cursor += e.length;
+  }
+  const poolData = Buffer.concat(strEntries);
+  const pad = (4 - (poolData.length % 4)) % 4;
+  const headerSize = 28;
+  const stringsStart = headerSize + strings.length * 4;
+  const poolChunkSize = stringsStart + poolData.length + pad;
+  const poolBuf = Buffer.alloc(poolChunkSize);
+  poolBuf.writeUInt16LE(0x0001, 0);
+  poolBuf.writeUInt16LE(headerSize, 2);
+  poolBuf.writeUInt32LE(poolChunkSize, 4);
+  poolBuf.writeUInt32LE(strings.length, 8);
+  poolBuf.writeUInt32LE(0, 12);
+  poolBuf.writeUInt32LE(0x100, 16); // UTF-8
+  poolBuf.writeUInt32LE(stringsStart, 20);
+  poolBuf.writeUInt32LE(0, 24);
+  offsets.forEach((off, idx) => poolBuf.writeUInt32LE(off, headerSize + idx * 4));
+  poolData.copy(poolBuf, stringsStart);
+
+  // Build ResXMLTree_resourceMap (resIds for indices 0 and 1)
+  const resMapSize = 8 + 8;
+  const resMapBuf = Buffer.alloc(resMapSize);
+  resMapBuf.writeUInt16LE(0x0180, 0);
+  resMapBuf.writeUInt16LE(8, 2);
+  resMapBuf.writeUInt32LE(resMapSize, 4);
+  resMapBuf.writeUInt32LE(0x0101021b, 8); // android:versionCode
+  resMapBuf.writeUInt32LE(0x0101021c, 12); // android:versionName
+
+  // Build RES_XML_START_ELEMENT_TYPE for <manifest> with 2 attributes
+  const elemSize = 16 + 20 + 2 * 20;
+  const elemBuf = Buffer.alloc(elemSize);
+  elemBuf.writeUInt16LE(0x0102, 0);
+  elemBuf.writeUInt16LE(16, 2);
+  elemBuf.writeUInt32LE(elemSize, 4);
+  elemBuf.writeUInt32LE(1, 8);
+  elemBuf.writeInt32LE(-1, 12);
+  // ResXMLTree_attrExt at +16
+  elemBuf.writeInt32LE(-1, 16); // ns
+  elemBuf.writeInt32LE(2, 20); // name = "manifest"
+  elemBuf.writeUInt16LE(20, 24); // attributeStart
+  elemBuf.writeUInt16LE(20, 26); // attributeSize
+  elemBuf.writeUInt16LE(2, 28); // attributeCount
+  // attr 0: versionCode (INT_DEC)
+  const a0 = 36;
+  elemBuf.writeInt32LE(0, a0 + 4);
+  elemBuf.writeInt32LE(-1, a0 + 8);
+  elemBuf.writeUInt16LE(8, a0 + 12);
+  elemBuf.writeUInt8(0x10, a0 + 15);
+  elemBuf.writeInt32LE(versionCode, a0 + 16);
+  // attr 1: versionName (STRING)
+  const a1 = 56;
+  elemBuf.writeInt32LE(1, a1 + 4);
+  elemBuf.writeInt32LE(3, a1 + 8);
+  elemBuf.writeUInt16LE(8, a1 + 12);
+  elemBuf.writeUInt8(0x03, a1 + 15);
+  elemBuf.writeInt32LE(3, a1 + 16);
+
+  const totalSize = 8 + poolBuf.length + resMapBuf.length + elemBuf.length;
+  const rootHeader = Buffer.alloc(8);
+  rootHeader.writeUInt16LE(0x0003, 0);
+  rootHeader.writeUInt16LE(8, 2);
+  rootHeader.writeUInt32LE(totalSize, 4);
+  return Buffer.concat([rootHeader, poolBuf, resMapBuf, elemBuf]);
+}
+
+function buildMinimalZipWithManifest(manifestBuf) {
+  const fileName = Buffer.from('AndroidManifest.xml', 'utf8');
+  const compressed = zlib.deflateRawSync(manifestBuf);
+
+  const localHeader = Buffer.alloc(30 + fileName.length);
+  localHeader.writeUInt32LE(0x04034b50, 0);
+  localHeader.writeUInt16LE(20, 4);
+  localHeader.writeUInt16LE(8, 8); // deflate
+  localHeader.writeUInt32LE(compressed.length, 18);
+  localHeader.writeUInt32LE(manifestBuf.length, 22);
+  localHeader.writeUInt16LE(fileName.length, 26);
+  fileName.copy(localHeader, 30);
+
+  const cdOffset = localHeader.length + compressed.length;
+  const cdHeader = Buffer.alloc(46 + fileName.length);
+  cdHeader.writeUInt32LE(0x02014b50, 0);
+  cdHeader.writeUInt16LE(20, 4);
+  cdHeader.writeUInt16LE(20, 6);
+  cdHeader.writeUInt16LE(8, 10);
+  cdHeader.writeUInt32LE(compressed.length, 20);
+  cdHeader.writeUInt32LE(manifestBuf.length, 24);
+  cdHeader.writeUInt16LE(fileName.length, 28);
+  cdHeader.writeUInt32LE(0, 42);
+  fileName.copy(cdHeader, 46);
+
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(cdHeader.length, 12);
+  eocd.writeUInt32LE(cdOffset, 16);
+
+  return Buffer.concat([localHeader, compressed, cdHeader, eocd]);
+}
 
 const VALID_SHA = 'A'.repeat(64);
 const VALID_BASE = {
@@ -160,4 +280,70 @@ test('App Updates section is strictly isolated to Super Admin portal & backend g
   const guardPos = server.indexOf('const superAdmin = await verifySuperAdminRequest(req, adminAuth);');
   const routePos = server.indexOf("url.pathname === '/api/super-admin/app-updates'");
   assert.ok(guardPos > 0 && routePos > guardPos, 'Super Admin app-updates routes execute strictly after verifySuperAdminRequest');
+
+  const pageSrc = fs.readFileSync(
+    path.join(root, 'src/pages/superadmin/SuperAdminAppUpdatesPage.tsx'),
+    'utf8',
+  );
+  assert.ok(!pageSrc.includes('SHA-256'), 'Simplified UI removes manual SHA-256 input');
+  assert.ok(!pageSrc.includes('Reminder Interval'), 'Simplified UI removes reminder interval input');
+  assert.ok(!pageSrc.includes('Save as Draft'), 'Simplified UI removes draft clutter');
+  assert.ok(!pageSrc.includes('Version Name *'), 'Simplified UI omits mandatory asterisks');
+  assert.ok(pageSrc.includes('APK Download Link') && pageSrc.includes('Mandatory Update') && pageSrc.includes('Notify All Users'));
+});
+
+test('verifyAndExtractApkMetadata extracts real SHA-256, size, versionCode, and versionName from APK ZIP + AXML', async () => {
+  const manifestBuf = buildMinimalBinaryManifest({ versionCode: 12, versionName: '2.1.0' });
+  const apkBuf = buildMinimalZipWithManifest(manifestBuf);
+  const expectedSha = crypto.createHash('sha256').update(apkBuf).digest('hex');
+
+  const parsedDirect = parseAndroidManifestBinary(extractAndroidManifestFromApkBuffer(apkBuf));
+  assert.equal(parsedDirect.versionCode, 12);
+  assert.equal(parsedDirect.versionName, '2.1.0');
+
+  const meta = await verifyAndExtractApkMetadata(
+    'https://github.com/vitap/app/releases/download/v2.1.0/app-release.apk',
+    {
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/vnd.android.package-archive' }),
+        arrayBuffer: async () => apkBuf.buffer.slice(apkBuf.byteOffset, apkBuf.byteOffset + apkBuf.byteLength),
+      }),
+    },
+  );
+
+  assert.equal(meta.versionCode, 12);
+  assert.equal(meta.versionName, '2.1.0');
+  assert.equal(meta.fileSizeBytes, apkBuf.length);
+  assert.equal(meta.fileSize, formatApkFileSize(apkBuf.length));
+  assert.equal(meta.sha256Checksum, expectedSha);
+
+  await assert.rejects(
+    () => verifyAndExtractApkMetadata('https://127.0.0.1/app.apk'),
+    (err) => err.statusCode === 400,
+  );
+  await assert.rejects(
+    () =>
+      verifyAndExtractApkMetadata('https://cdn.example.com/bad.html', {
+        fetchImpl: async () => ({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'text/html' }),
+          arrayBuffer: async () => Buffer.from('<html>not an apk</html>'),
+        }),
+      }),
+    (err) => err.statusCode === 400,
+  );
+
+  const simplified = validateSimplifiedPublishInput({
+    versionName: '2.1.0',
+    releaseNotes: 'Verified release notes.',
+    downloadUrl: 'https://cdn.example.com/app.apk',
+    mandatory: false,
+    notifyAllUsers: true,
+  });
+  assert.equal(simplified.updateTitle, 'VIT-AP Campus Events v2.1.0');
+  assert.equal(simplified.reminderIntervalHours, 24);
+  assert.equal(simplified.updateType, 'Optional');
 });

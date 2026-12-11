@@ -1,42 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Modal } from '../../components/common/Modal';
 import { SuperAdminLayout } from '../../components/layouts/SuperAdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { useSuperAdminAuth } from '../../context/SuperAdminAuthContext';
-import { appUpdatesApi, AppReleaseUpsertPayload } from '../../lib/superAdminApi';
-import { AppRelease, AppReleasePublishState, AppReleaseUpdateType } from '../../types';
+import {
+  appUpdatesApi,
+  AppReleasePublishPayload,
+  AppReleaseUpsertPayload,
+} from '../../lib/superAdminApi';
+import { AppRelease, AppReleaseUpdateType } from '../../types';
 
 const SEMVER_REGEX = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
-const SHA256_REGEX = /^[a-fA-F0-9]{64}$/;
-
-interface FormState {
-  versionName: string;
-  versionCode: string;
-  updateTitle: string;
-  releaseNotes: string;
-  downloadUrl: string;
-  fileSize: string;
-  sha256Checksum: string;
-  updateType: AppReleaseUpdateType;
-  reminderIntervalHours: string;
-  notifyAllUsers: boolean;
-}
-
-const EMPTY_FORM: FormState = {
-  versionName: '',
-  versionCode: '',
-  updateTitle: '',
-  releaseNotes: '',
-  downloadUrl: '',
-  fileSize: '',
-  sha256Checksum: '',
-  updateType: 'Optional',
-  reminderIntervalHours: '24',
-  notifyAllUsers: false,
-};
 
 function formatReleaseDate(iso?: string | null): string {
-  if (!iso) return 'Not published yet';
+  if (!iso) return '—';
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
   return new Intl.DateTimeFormat('en-IN', {
@@ -61,24 +38,65 @@ function isValidHttpsApkUrl(url: string): boolean {
   }
 }
 
+function ToggleSwitch({
+  checked,
+  onChange,
+  label,
+  tone = 'primary',
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  tone?: 'primary' | 'danger';
+}) {
+  const activeBg =
+    tone === 'danger'
+      ? 'bg-light-error dark:bg-dark-error'
+      : 'bg-light-primary dark:bg-dark-primary';
+
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="flex items-center justify-between gap-3 w-full px-3.5 py-2.5 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low hover:border-light-outline dark:hover:border-dark-outline transition-colors text-left"
+    >
+      <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+        {label}
+      </span>
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
+          checked ? activeBg : 'bg-light-outline/40 dark:bg-dark-outline/50'
+        }`}
+      >
+        <span
+          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform mt-0.5 ${
+            checked ? 'translate-x-4 ml-0.5' : 'translate-x-0.5'
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
 type PendingConfirmation =
   | {
-      kind: 'publish-mandatory-form';
-      payload: AppReleaseUpsertPayload;
-      editingId: string | null;
+      kind: 'publish-mandatory';
+      payload: AppReleasePublishPayload;
     }
   | {
       kind: 'patch-release';
       release: AppRelease;
       patch: Partial<AppReleaseUpsertPayload>;
       title: string;
-      subtitle: string;
       message: string;
       confirmLabel: string;
       danger?: boolean;
     }
   | {
-      kind: 'delete-draft';
+      kind: 'delete-release';
       release: AppRelease;
     };
 
@@ -89,12 +107,15 @@ export function SuperAdminAppUpdatesPage() {
   const [releases, setReleases] = useState<AppRelease[]>([]);
   const [latestPublished, setLatestPublished] = useState<AppRelease | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [versionName, setVersionName] = useState('');
+  const [releaseNotes, setReleaseNotes] = useState('');
+  const [downloadUrl, setDownloadUrl] = useState('');
+  const [mandatory, setMandatory] = useState(false);
+  const [notifyAllUsers, setNotifyAllUsers] = useState(true);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmation | null>(null);
 
   const loadReleases = useCallback(async () => {
@@ -106,7 +127,7 @@ export function SuperAdminAppUpdatesPage() {
       setReleases(data.releases ?? []);
       setLatestPublished(data.latestPublished ?? null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to load Android release history.');
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to load app updates.');
     } finally {
       setLoading(false);
     }
@@ -116,203 +137,74 @@ export function SuperAdminAppUpdatesPage() {
     void loadReleases();
   }, [loadReleases]);
 
-  const highestVersionCode = useMemo(
-    () => releases.reduce((max, rel) => Math.max(max, Number(rel.versionCode) || 0), 0),
-    [releases],
-  );
-
-  const highestPublishedVersionCode = useMemo(
-    () =>
-      releases
-        .filter((r) => r.publishState === 'Published' && r.id !== editingId)
-        .reduce((max, rel) => Math.max(max, Number(rel.versionCode) || 0), 0),
-    [releases, editingId],
-  );
-
-  const editingRelease = useMemo(
-    () => releases.find((r) => r.id === editingId) ?? null,
-    [releases, editingId],
-  );
-
-  const resetForm = () => {
-    setEditingId(null);
-    setForm(EMPTY_FORM);
-    setErrorMsg(null);
-  };
-
-  const startEditDraft = (rel: AppRelease) => {
-    if (rel.publishState === 'Published') {
-      showToast('Unpublish this release first before editing its details.', 'error');
-      return;
-    }
-    setEditingId(rel.id);
-    setErrorMsg(null);
-    setForm({
-      versionName: rel.versionName,
-      versionCode: String(rel.versionCode),
-      updateTitle: rel.updateTitle,
-      releaseNotes: rel.releaseNotes,
-      downloadUrl: rel.downloadUrl,
-      fileSize: rel.fileSize,
-      sha256Checksum: rel.sha256Checksum,
-      updateType: rel.updateType,
-      reminderIntervalHours: String(rel.reminderIntervalHours ?? 24),
-      notifyAllUsers: Boolean(rel.notifyAllUsers),
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const buildValidatedPayload = (
-    targetState: AppReleasePublishState,
-  ): AppReleaseUpsertPayload | null => {
-    setErrorMsg(null);
-    const versionName = form.versionName.trim();
-    const versionCode = Number(form.versionCode);
-    const updateTitle = form.updateTitle.trim();
-    const releaseNotes = form.releaseNotes.trim();
-    const downloadUrl = form.downloadUrl.trim();
-    const fileSize = form.fileSize.trim();
-    const sha256Checksum = form.sha256Checksum.trim().toLowerCase();
-    const reminderIntervalHours = form.reminderIntervalHours.trim()
-      ? Number(form.reminderIntervalHours)
-      : 24;
-
-    if (!SEMVER_REGEX.test(versionName)) {
-      setErrorMsg('Version Name must follow semantic versioning (e.g. 1.0.1).');
-      return null;
-    }
-    if (!Number.isInteger(versionCode) || versionCode < 1) {
-      setErrorMsg('Version Code must be a positive integer.');
-      return null;
-    }
-    const duplicate = releases.find(
-      (r) => r.id !== editingId && Number(r.versionCode) === versionCode,
-    );
-    if (duplicate) {
-      setErrorMsg(
-        `Version Code ${versionCode} already exists (${duplicate.versionName}). Use a unique incrementing version code.`,
-      );
-      return null;
-    }
-    if (!editingId && highestVersionCode > 0 && versionCode <= highestVersionCode) {
-      setErrorMsg(
-        `Version Code must be greater than the latest release (${highestVersionCode}).`,
-      );
-      return null;
-    }
-    if (
-      editingId &&
-      highestPublishedVersionCode > 0 &&
-      versionCode <= highestPublishedVersionCode
-    ) {
-      setErrorMsg(
-        `Version Code must be greater than the highest published release (${highestPublishedVersionCode}).`,
-      );
-      return null;
-    }
-    if (updateTitle.length < 2 || updateTitle.length > 120) {
-      setErrorMsg('Update Title must be between 2 and 120 characters.');
-      return null;
-    }
-    if (releaseNotes.length < 3) {
-      setErrorMsg("Enter Release Notes / What's New (minimum 3 characters).");
-      return null;
-    }
-    if (!isValidHttpsApkUrl(downloadUrl)) {
-      setErrorMsg('Enter a valid HTTPS APK Download URL starting with https://.');
-      return null;
-    }
-    if (fileSize.length < 2) {
-      setErrorMsg('Enter APK file size (e.g. 18.4 MB).');
-      return null;
-    }
-    if (!SHA256_REGEX.test(sha256Checksum)) {
-      setErrorMsg('APK SHA-256 checksum must be exactly 64 hexadecimal characters.');
-      return null;
-    }
-    if (!Number.isInteger(reminderIntervalHours) || reminderIntervalHours < 1 || reminderIntervalHours > 720) {
-      setErrorMsg('Reminder interval must be a whole number between 1 and 720 hours.');
-      return null;
-    }
-
-    return {
-      versionName,
-      versionCode,
-      updateTitle,
-      releaseNotes,
-      downloadUrl,
-      fileSize,
-      sha256Checksum,
-      updateType: form.updateType,
-      reminderIntervalHours,
-      notifyAllUsers: form.notifyAllUsers,
-      publishState: targetState,
-    };
-  };
-
-  const executeFormSave = async (
-    payload: AppReleaseUpsertPayload,
-    currentEditId: string | null,
-  ) => {
-    setSaving(true);
+  const executePublish = async (payload: AppReleasePublishPayload) => {
+    setPublishing(true);
     setErrorMsg(null);
     try {
       const idToken = await getVerifiedIdToken(true);
-      const res = currentEditId
-        ? await appUpdatesApi.update(idToken, currentEditId, payload)
-        : await appUpdatesApi.create(idToken, payload);
-
+      const res = await appUpdatesApi.create(idToken, payload);
       setReleases(res.releases ?? []);
       setLatestPublished(res.latestPublished ?? null);
-      resetForm();
-
-      if (payload.publishState === 'Published') {
-        const notifMsg =
-          res.notificationResult?.attempted && res.notificationResult.status !== 'Failed'
-            ? ' & broadcast sent'
-            : '';
-        showToast(
-          `Published Android v${payload.versionName} (${payload.updateType})${notifMsg}`,
-          'success',
-        );
-      } else {
-        showToast(
-          currentEditId
-            ? `Updated draft v${payload.versionName}`
-            : `Saved draft v${payload.versionName}`,
-          'success',
-        );
-      }
+      setVersionName('');
+      setReleaseNotes('');
+      setDownloadUrl('');
+      setMandatory(false);
+      setNotifyAllUsers(true);
+      showToast(`Published v${payload.versionName}`, 'success');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to save app update.';
+      const msg = err instanceof Error ? err.message : 'APK verification or publication failed.';
       setErrorMsg(msg);
       showToast(msg, 'error');
     } finally {
-      setSaving(false);
+      setPublishing(false);
     }
   };
 
-  const handleFormAction = (targetState: AppReleasePublishState) => {
-    if (saving) return;
-    const payload = buildValidatedPayload(targetState);
-    if (!payload) return;
+  const handlePublishSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (publishing) return;
+    setErrorMsg(null);
 
-    if (targetState === 'Published' && payload.updateType === 'Mandatory') {
+    const cleanVersion = versionName.trim();
+    const cleanNotes = releaseNotes.trim();
+    const cleanUrl = downloadUrl.trim();
+
+    if (!SEMVER_REGEX.test(cleanVersion)) {
+      setErrorMsg('Enter a valid Version Name (e.g. 1.0.1).');
+      return;
+    }
+    if (cleanNotes.length < 3) {
+      setErrorMsg("Enter What's New / Release Notes.");
+      return;
+    }
+    if (!isValidHttpsApkUrl(cleanUrl)) {
+      setErrorMsg('Enter a valid HTTPS APK Download Link.');
+      return;
+    }
+
+    const payload: AppReleasePublishPayload = {
+      versionName: cleanVersion,
+      releaseNotes: cleanNotes,
+      downloadUrl: cleanUrl,
+      mandatory,
+      notifyAllUsers,
+    };
+
+    if (mandatory) {
       setPendingConfirm({
-        kind: 'publish-mandatory-form',
+        kind: 'publish-mandatory',
         payload: { ...payload, confirmedMandatory: true },
-        editingId,
       });
       return;
     }
 
-    void executeFormSave(payload, editingId);
+    void executePublish(payload);
   };
 
   const executeRowPatch = async (
     release: AppRelease,
     patch: Partial<AppReleaseUpsertPayload>,
-    successMessage: string,
+    successMsg: string,
   ) => {
     setBusyRowId(release.id);
     setErrorMsg(null);
@@ -321,9 +213,9 @@ export function SuperAdminAppUpdatesPage() {
       const res = await appUpdatesApi.update(idToken, release.id, patch);
       setReleases(res.releases ?? []);
       setLatestPublished(res.latestPublished ?? null);
-      showToast(successMessage, 'success');
+      showToast(successMsg, 'success');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Operation failed.';
+      const msg = err instanceof Error ? err.message : 'Unable to update release.';
       setErrorMsg(msg);
       showToast(msg, 'error');
     } finally {
@@ -331,7 +223,7 @@ export function SuperAdminAppUpdatesPage() {
     }
   };
 
-  const executeDeleteDraft = async (release: AppRelease) => {
+  const executeRowDelete = async (release: AppRelease) => {
     setBusyRowId(release.id);
     setErrorMsg(null);
     try {
@@ -339,12 +231,9 @@ export function SuperAdminAppUpdatesPage() {
       const res = await appUpdatesApi.remove(idToken, release.id);
       setReleases(res.releases ?? []);
       setLatestPublished(res.latestPublished ?? null);
-      if (editingId === release.id) {
-        resetForm();
-      }
-      showToast(`Deleted draft v${release.versionName}`, 'default');
+      showToast(`Removed v${release.versionName}`, 'default');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to delete draft release.';
+      const msg = err instanceof Error ? err.message : 'Unable to remove release.';
       showToast(msg, 'error');
     } finally {
       setBusyRowId(null);
@@ -358,10 +247,8 @@ export function SuperAdminAppUpdatesPage() {
         release: rel,
         patch: { publishState: 'Draft' },
         title: `Unpublish v${rel.versionName}?`,
-        subtitle: `Version code ${rel.versionCode}`,
-        message:
-          'Android clients checking /api/public/app-update will no longer see this version as live until published again.',
-        confirmLabel: 'Unpublish Release',
+        message: 'Android users will stop receiving this version as an active update.',
+        confirmLabel: 'Unpublish',
       });
       return;
     }
@@ -372,20 +259,14 @@ export function SuperAdminAppUpdatesPage() {
         release: rel,
         patch: { publishState: 'Published', confirmedMandatory: true },
         title: `Publish Mandatory Update v${rel.versionName}?`,
-        subtitle: `Version code ${rel.versionCode} · Forces upgrade`,
-        message:
-          'Mandatory updates require Android users on older versions to update before continuing to use the app.',
-        confirmLabel: 'Confirm & Publish Mandatory Update',
+        message: 'Users on older versions will be required to update before using the app.',
+        confirmLabel: 'Publish Mandatory Update',
         danger: true,
       });
       return;
     }
 
-    void executeRowPatch(
-      rel,
-      { publishState: 'Published' },
-      `Published Android v${rel.versionName}`,
-    );
+    void executeRowPatch(rel, { publishState: 'Published' }, `Published v${rel.versionName}`);
   };
 
   const handleToggleMandatory = (rel: AppRelease) => {
@@ -397,129 +278,60 @@ export function SuperAdminAppUpdatesPage() {
         kind: 'patch-release',
         release: rel,
         patch: { updateType: 'Mandatory', confirmedMandatory: true },
-        title: `Enable Mandatory Enforcement for v${rel.versionName}?`,
-        subtitle: `Version code ${rel.versionCode}`,
-        message:
-          'Switching a live release to Mandatory will block older Android app versions until users install this update.',
-        confirmLabel: 'Enable Mandatory Update',
+        title: `Make v${rel.versionName} Mandatory?`,
+        message: 'Users on older versions will be required to update before using the app.',
+        confirmLabel: 'Make Mandatory',
         danger: true,
       });
       return;
     }
 
-    void executeRowPatch(
-      rel,
-      { updateType: nextType },
-      `Updated v${rel.versionName} to ${nextType}`,
-    );
+    void executeRowPatch(rel, { updateType: nextType }, `Updated v${rel.versionName} to ${nextType}`);
   };
 
-  const handleConfirmDialog = () => {
+  const handleConfirm = () => {
     if (!pendingConfirm) return;
     const action = pendingConfirm;
     setPendingConfirm(null);
 
-    if (action.kind === 'publish-mandatory-form') {
-      void executeFormSave(action.payload, action.editingId);
+    if (action.kind === 'publish-mandatory') {
+      void executePublish(action.payload);
       return;
     }
     if (action.kind === 'patch-release') {
-      const label =
+      const msg =
         action.patch.publishState === 'Draft'
           ? `Unpublished v${action.release.versionName}`
           : action.patch.publishState === 'Published'
-            ? `Published Mandatory v${action.release.versionName}`
-            : `Enabled Mandatory enforcement for v${action.release.versionName}`;
-      void executeRowPatch(action.release, action.patch, label);
+            ? `Published v${action.release.versionName}`
+            : `Updated v${action.release.versionName} to Mandatory`;
+      void executeRowPatch(action.release, action.patch, msg);
       return;
     }
-    if (action.kind === 'delete-draft') {
-      void executeDeleteDraft(action.release);
+    if (action.kind === 'delete-release') {
+      void executeRowDelete(action.release);
     }
   };
 
-  const publicApiEndpoint = `${window.location.origin}/api/public/app-update`;
-
   return (
-    <SuperAdminLayout
-      title="App Updates"
-      breadcrumb="App Updates"
-      subtitle="Manage Android APK releases, mandatory enforcement, SHA-256 verification metadata, and cached version checks."
-      actions={
-        <button
-          type="button"
-          onClick={() => void loadReleases()}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 px-gutter-sm py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-label text-label-sm hover:border-light-primary dark:hover:border-dark-primary disabled:opacity-50"
-        >
-          <span
-            className={`material-symbols-outlined text-[15px] ${loading ? 'animate-spin' : ''}`}
-            aria-hidden="true"
-          >
-            refresh
-          </span>
-          <span>Refresh</span>
-        </button>
-      }
-    >
-      <div className="space-y-gutter-lg">
-        {/* Top Live Status Overview Cards */}
-        <section aria-label="Latest Android release overview" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-md">
+    <SuperAdminLayout title="App Updates" breadcrumb="App Updates">
+      <div className="max-w-4xl space-y-gutter-lg">
+        {/* Compact Status Strip */}
+        <section className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
           <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Latest Published Version
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Latest Version
             </span>
-            <p className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface mt-1 tabular-nums">
-              {latestPublished ? `v${latestPublished.versionName}` : 'None'}
+            <p className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface mt-0.5 tabular-nums">
+              {latestPublished ? `v${latestPublished.versionName}` : '—'}
             </p>
           </div>
 
           <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Version Code
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Status
             </span>
-            <p className="font-headline text-headline-md text-light-primary dark:text-dark-primary mt-1 tabular-nums">
-              {latestPublished ? latestPublished.versionCode : '—'}
-            </p>
-          </div>
-
-          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Release Date
-            </span>
-            <p className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface mt-1.5">
-              {latestPublished ? formatReleaseDate(latestPublished.publishedAt) : 'Not published'}
-            </p>
-          </div>
-
-          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Update Type
-            </span>
-            <div className="mt-2">
-              {latestPublished ? (
-                <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-sm ${
-                    latestPublished.updateType === 'Mandatory'
-                      ? 'bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container'
-                      : 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface'
-                  }`}
-                >
-                  {latestPublished.updateType}
-                </span>
-              ) : (
-                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  —
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Publication Status
-            </span>
-            <div className="mt-2">
+            <div className="mt-1.5">
               <span
                 className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-label text-label-sm ${
                   latestPublished
@@ -532,285 +344,163 @@ export function SuperAdminAppUpdatesPage() {
                     latestPublished ? 'bg-success' : 'bg-light-outline dark:bg-dark-outline'
                   }`}
                 />
-                <span>{latestPublished ? 'Published' : 'No Live Release'}</span>
+                <span>{latestPublished ? 'Live' : 'No Release'}</span>
               </span>
             </div>
+          </div>
+
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md">
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Update Type
+            </span>
+            <p className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mt-1">
+              {latestPublished ? latestPublished.updateType : '—'}
+            </p>
+          </div>
+
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md">
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Released
+            </span>
+            <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface mt-1.5">
+              {latestPublished ? formatReleaseDate(latestPublished.publishedAt) : '—'}
+            </p>
           </div>
         </section>
 
-        {/* Publish New Update / Edit Draft Form + Android Endpoint Info */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
-          <div className="lg:col-span-8 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-gutter-md">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-gutter-xs border-b border-light-outline-variant dark:border-dark-outline-variant">
-              <div>
-                <h2 className="font-title text-title-lg">
-                  {editingRelease
-                    ? `Edit Draft Release (v${editingRelease.versionName})`
-                    : 'Publish New Update'}
-                </h2>
-                <p className="font-body text-body-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {highestVersionCode > 0
-                    ? `Next recommended version code: ${highestVersionCode + 1} (strictly higher than ${highestVersionCode}).`
-                    : 'Enter the verified APK release metadata and SHA-256 digest.'}
-                </p>
-              </div>
-              {editingRelease && (
-                <button
-                  type="button"
-                  onClick={resetForm}
-                  className="px-3 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low"
-                >
-                  Cancel Edit
-                </button>
-              )}
+        {/* Simplified Publish New Update Form */}
+        <form
+          onSubmit={handlePublishSubmit}
+          className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-gutter-md"
+        >
+          <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
+            Publish New Update
+          </h2>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="p-gutter-sm rounded border border-light-error dark:border-dark-error bg-light-error-container/70 dark:bg-dark-error-container/60 text-light-on-error-container dark:text-dark-on-error-container font-body text-body-sm flex items-start gap-2"
+            >
+              <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5" aria-hidden="true">
+                error
+              </span>
+              <span>{errorMsg}</span>
             </div>
+          )}
 
-            {errorMsg && (
-              <div
-                role="alert"
-                className="p-gutter-sm rounded border border-light-error dark:border-dark-error bg-light-error-container/70 dark:bg-dark-error-container/60 text-light-on-error-container dark:text-dark-on-error-container font-body text-body-sm flex items-start gap-2"
-              >
-                <span className="material-symbols-outlined text-[16px] shrink-0 mt-0.5" aria-hidden="true">
-                  error
-                </span>
-                <span>{errorMsg}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm">Version Name *</span>
-                <input
-                  type="text"
-                  value={form.versionName}
-                  onChange={(e) => setForm((f) => ({ ...f, versionName: e.target.value }))}
-                  placeholder="1.0.1"
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm">Version Code *</span>
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={form.versionCode}
-                  onChange={(e) => setForm((f) => ({ ...f, versionCode: e.target.value }))}
-                  placeholder={String(Math.max(1, highestVersionCode + 1))}
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
-                />
-              </label>
-            </div>
-
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm">Update Title *</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+            <label className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                Version Name
+              </span>
               <input
                 type="text"
-                value={form.updateTitle}
-                onChange={(e) => setForm((f) => ({ ...f, updateTitle: e.target.value }))}
-                placeholder="e.g. Faster Event Discovery & Push Notification Reliability"
-                className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
+                value={versionName}
+                onChange={(e) => setVersionName(e.target.value)}
+                placeholder="1.0.1"
+                disabled={publishing}
+                className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary disabled:opacity-60"
               />
             </label>
 
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm">Release Notes / What&apos;s New *</span>
-              <textarea
-                rows={4}
-                value={form.releaseNotes}
-                onChange={(e) => setForm((f) => ({ ...f, releaseNotes: e.target.value }))}
-                placeholder="- Improved event loading speed&#10;- Added instant OD status alert badges&#10;- Fixed minor dark-mode UI bugs"
-                className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-sm focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
-              />
-            </label>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
-              <label className="sm:col-span-2 flex flex-col gap-1">
-                <span className="font-label text-label-sm">Secure HTTPS APK Download URL *</span>
-                <input
-                  type="url"
-                  value={form.downloadUrl}
-                  onChange={(e) => setForm((f) => ({ ...f, downloadUrl: e.target.value }))}
-                  placeholder="https://github.com/.../releases/download/v1.0.1/app-release.apk"
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-sm font-mono focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
-                />
-              </label>
-
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm">APK File Size *</span>
-                <input
-                  type="text"
-                  value={form.fileSize}
-                  onChange={(e) => setForm((f) => ({ ...f, fileSize: e.target.value }))}
-                  placeholder="18.4 MB"
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
-                />
-              </label>
-            </div>
-
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm">APK SHA-256 Checksum (64 hex characters) *</span>
+            <label className="flex flex-col gap-1.5">
+              <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                APK Download Link
+              </span>
               <input
-                type="text"
-                value={form.sha256Checksum}
-                onChange={(e) => setForm((f) => ({ ...f, sha256Checksum: e.target.value }))}
-                placeholder="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-                className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-sm font-mono focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
+                type="url"
+                value={downloadUrl}
+                onChange={(e) => setDownloadUrl(e.target.value)}
+                placeholder="https://..."
+                disabled={publishing}
+                className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary disabled:opacity-60"
               />
             </label>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-              <div className="flex flex-col gap-1.5">
-                <span className="font-label text-label-sm">Update Type</span>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['Optional', 'Mandatory'] as const).map((mode) => {
-                    const active = form.updateType === mode;
-                    return (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => setForm((f) => ({ ...f, updateType: mode }))}
-                        aria-pressed={active}
-                        className={`px-3 py-2 rounded border font-label text-label-md transition-colors duration-state-change ${
-                          active
-                            ? mode === 'Mandatory'
-                              ? 'border-light-error dark:border-dark-error bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container'
-                              : 'border-light-primary dark:border-dark-primary bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
-                            : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                        }`}
-                      >
-                        {mode}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <label className="flex flex-col gap-1.5">
-                <span className="font-label text-label-sm">Reminder Interval (Hours)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={720}
-                  step={1}
-                  value={form.reminderIntervalHours}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, reminderIntervalHours: e.target.value }))
-                  }
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
-                />
-              </label>
-            </div>
-
-            <label className="flex items-start justify-between gap-3 p-3 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low cursor-pointer">
-              <div>
-                <p className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                  Notify All Users via FCM
-                </p>
-                <p className="font-body text-body-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  When published, automatically broadcast a push notification announcement once to Android devices subscribed to campus announcements.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={form.notifyAllUsers}
-                onChange={(e) => setForm((f) => ({ ...f, notifyAllUsers: e.target.checked }))}
-                className="mt-1 h-4 w-4 rounded text-light-primary dark:text-dark-primary focus:ring-light-primary"
-              />
-            </label>
-
-            <div className="flex flex-wrap items-center justify-end gap-gutter-sm pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => handleFormAction('Draft')}
-                className="px-gutter-md py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low font-label text-label-md disabled:opacity-50"
-              >
-                {editingRelease ? 'Update Draft' : 'Save as Draft'}
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => handleFormAction('Published')}
-                className="inline-flex items-center gap-1.5 px-gutter-lg py-2 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-md disabled:opacity-50"
-              >
-                {saving && (
-                  <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
-                )}
-                <span>Publish Update</span>
-              </button>
-            </div>
           </div>
 
-          {/* Right Panel: Endpoint Integration & Rules Summary */}
-          <aside className="lg:col-span-4 space-y-gutter-md">
-            <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-gutter-sm">
-              <h2 className="font-title text-title-md">Android Version Check API</h2>
-              <p className="font-body text-body-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Cached public endpoint returning only the latest published Android release metadata (zero drafts or admin fields exposed).
-              </p>
-              <div className="p-2.5 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[11px] break-all">
-                GET {publicApiEndpoint}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(publicApiEndpoint);
-                  showToast('Copied version-check API URL', 'default');
-                }}
-                className="w-full py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm hover:border-light-primary dark:hover:border-dark-primary"
-              >
-                Copy Endpoint URL
-              </button>
-            </section>
+          <label className="flex flex-col gap-1.5">
+            <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+              What&apos;s New / Release Notes
+            </span>
+            <textarea
+              rows={4}
+              value={releaseNotes}
+              onChange={(e) => setReleaseNotes(e.target.value)}
+              placeholder="Summarize improvements, fixes, and new features..."
+              disabled={publishing}
+              className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-sm focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary disabled:opacity-60"
+            />
+          </label>
 
-            <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-2">
-              <h2 className="font-title text-title-md">Release Safeguards</h2>
-              <ul className="space-y-1.5 font-body text-body-xs text-light-on-surface-variant dark:text-dark-on-surface-variant list-disc pl-4">
-                <li>Strict monotonic &amp; unique versionCode enforcement.</li>
-                <li>Server-verified HTTPS APK download URL &amp; 64-char SHA-256 checksum.</li>
-                <li>Explicit confirmation required before enabling Mandatory updates.</li>
-                <li>Exclusive to Super Admin UID with immutable audit log entries.</li>
-              </ul>
-            </section>
-          </aside>
-        </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+            <ToggleSwitch
+              checked={mandatory}
+              onChange={setMandatory}
+              label="Mandatory Update"
+              tone="danger"
+            />
+            <ToggleSwitch
+              checked={notifyAllUsers}
+              onChange={setNotifyAllUsers}
+              label="Notify All Users"
+            />
+          </div>
 
-        {/* Previous Release History Table */}
+          <div className="flex justify-end pt-1">
+            <button
+              type="submit"
+              disabled={publishing}
+              className="inline-flex items-center gap-2 px-gutter-lg py-2 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-md disabled:opacity-50"
+            >
+              {publishing && (
+                <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
+              )}
+              <span>{publishing ? 'Verifying APK & Publishing...' : 'Publish Update'}</span>
+            </button>
+          </div>
+        </form>
+
+        {/* Compact Release History */}
         <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
-          <div className="p-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-title text-title-lg">Previous Release History</h2>
-              <p className="font-body text-body-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {releases.length} {releases.length === 1 ? 'release' : 'releases'} recorded in Firestore (`app_releases`).
-              </p>
-            </div>
+          <div className="px-gutter-md py-3 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
+            <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+              Release History ({releases.length})
+            </h2>
+            <button
+              type="button"
+              onClick={() => void loadReleases()}
+              disabled={loading}
+              aria-label="Refresh release history"
+              className="inline-flex items-center justify-center w-8 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary disabled:opacity-50"
+            >
+              <span
+                className={`material-symbols-outlined text-[16px] ${loading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              >
+                refresh
+              </span>
+            </button>
           </div>
 
           {loading ? (
-            <div className="p-gutter-xl text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Loading release history...
+            <div className="p-gutter-lg text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Loading...
             </div>
           ) : releases.length === 0 ? (
-            <div className="p-gutter-xl text-center space-y-2">
-              <span className="material-symbols-outlined text-[32px] text-light-outline dark:text-dark-outline">
-                smartphone
-              </span>
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                No Android releases have been created yet. Use the form above to save a draft or publish your first release.
-              </p>
+            <div className="p-gutter-lg text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              No releases published yet.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-[11px] uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <tr className="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     <th className="py-2.5 px-gutter-md">Version</th>
-                    <th className="py-2.5 px-gutter-md">Title &amp; Package</th>
+                    <th className="py-2.5 px-gutter-md">Release Notes</th>
                     <th className="py-2.5 px-gutter-md">Type</th>
                     <th className="py-2.5 px-gutter-md">Status</th>
-                    <th className="py-2.5 px-gutter-md">Release Date</th>
+                    <th className="py-2.5 px-gutter-md">Date</th>
                     <th className="py-2.5 px-gutter-md text-right">Actions</th>
                   </tr>
                 </thead>
@@ -818,36 +508,20 @@ export function SuperAdminAppUpdatesPage() {
                   {releases.map((rel) => {
                     const rowBusy = busyRowId === rel.id;
                     const isPublished = rel.publishState === 'Published';
-                    const isLatestLive = latestPublished?.id === rel.id;
                     return (
                       <tr key={rel.id} className="align-top">
                         <td className="py-3 px-gutter-md whitespace-nowrap">
-                          <div className="font-mono text-mono-md font-semibold text-light-on-surface dark:text-dark-on-surface">
+                          <div className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
                             v{rel.versionName}
                           </div>
                           <div className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            Code {rel.versionCode}
-                            {isLatestLive && (
-                              <span className="ml-1.5 text-light-primary dark:text-dark-primary">
-                                · Latest
-                              </span>
-                            )}
+                            Code {rel.versionCode} · {rel.fileSize}
                           </div>
                         </td>
 
-                        <td className="py-3 px-gutter-md min-w-[240px]">
-                          <p className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
-                            {rel.updateTitle}
-                          </p>
-                          <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                            {rel.fileSize} · Remind every {rel.reminderIntervalHours}h
-                            {rel.notificationSent ? ' · FCM Notified' : ''}
-                          </p>
-                          <p
-                            className="font-mono text-[10px] text-light-outline dark:text-dark-outline truncate max-w-xs"
-                            title={rel.sha256Checksum}
-                          >
-                            SHA-256: {rel.sha256Checksum.slice(0, 16)}...
+                        <td className="py-3 px-gutter-md max-w-xs">
+                          <p className="text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2 whitespace-pre-line">
+                            {rel.releaseNotes}
                           </p>
                         </td>
 
@@ -871,36 +545,21 @@ export function SuperAdminAppUpdatesPage() {
                                 : 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container'
                             }`}
                           >
-                            {rel.publishState}
+                            {isPublished ? 'Published' : 'Unpublished'}
                           </span>
                         </td>
 
-                        <td className="py-3 px-gutter-md whitespace-nowrap font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        <td className="py-3 px-gutter-md whitespace-nowrap text-light-on-surface-variant dark:text-dark-on-surface-variant">
                           {formatReleaseDate(rel.publishedAt ?? rel.updatedAt)}
                         </td>
 
                         <td className="py-3 px-gutter-md whitespace-nowrap text-right">
-                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                            {!isPublished && (
-                              <button
-                                type="button"
-                                disabled={rowBusy}
-                                onClick={() => startEditDraft(rel)}
-                                className="px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm hover:border-light-primary dark:hover:border-dark-primary disabled:opacity-50"
-                              >
-                                Edit
-                              </button>
-                            )}
-
+                          <div className="inline-flex items-center justify-end gap-1.5">
                             <button
                               type="button"
                               disabled={rowBusy}
                               onClick={() => handleTogglePublish(rel)}
-                              className={`px-2.5 py-1 rounded border font-label text-label-sm disabled:opacity-50 ${
-                                isPublished
-                                  ? 'border-light-outline-variant dark:border-dark-outline-variant hover:border-light-warning dark:hover:border-dark-warning'
-                                  : 'border-light-primary dark:border-dark-primary bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
-                              }`}
+                              className="px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm hover:border-light-primary dark:hover:border-dark-primary disabled:opacity-50"
                             >
                               {isPublished ? 'Unpublish' : 'Publish'}
                             </button>
@@ -911,7 +570,7 @@ export function SuperAdminAppUpdatesPage() {
                               onClick={() => handleToggleMandatory(rel)}
                               className="px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm hover:border-light-primary dark:hover:border-dark-primary disabled:opacity-50"
                             >
-                              {rel.updateType === 'Mandatory' ? 'Set Optional' : 'Set Mandatory'}
+                              {rel.updateType === 'Mandatory' ? 'Optional' : 'Mandatory'}
                             </button>
 
                             {!isPublished && (
@@ -919,14 +578,14 @@ export function SuperAdminAppUpdatesPage() {
                                 type="button"
                                 disabled={rowBusy}
                                 onClick={() =>
-                                  setPendingConfirm({
-                                    kind: 'delete-draft',
-                                    release: rel,
-                                  })
+                                  setPendingConfirm({ kind: 'delete-release', release: rel })
                                 }
-                                className="px-2.5 py-1 rounded border border-light-error/40 dark:border-dark-error/40 text-light-error dark:text-dark-error font-label text-label-sm hover:bg-light-error-container/40 dark:hover:bg-dark-error-container/30 disabled:opacity-50"
+                                aria-label={`Delete v${rel.versionName}`}
+                                className="p-1 rounded border border-light-error/40 dark:border-dark-error/40 text-light-error dark:text-dark-error hover:bg-light-error-container/40 dark:hover:bg-dark-error-container/30 disabled:opacity-50"
                               >
-                                Delete
+                                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                  delete
+                                </span>
                               </button>
                             )}
                           </div>
@@ -941,37 +600,27 @@ export function SuperAdminAppUpdatesPage() {
         </section>
       </div>
 
-      {/* Confirmation Modal for Mandatory Publishing, Unpublishing, or Draft Deletion */}
       <Modal
         open={Boolean(pendingConfirm)}
         onClose={() => setPendingConfirm(null)}
         title={
-          pendingConfirm?.kind === 'publish-mandatory-form'
+          pendingConfirm?.kind === 'publish-mandatory'
             ? `Publish Mandatory Update v${pendingConfirm.payload.versionName}?`
             : pendingConfirm?.kind === 'patch-release'
               ? pendingConfirm.title
-              : pendingConfirm?.kind === 'delete-draft'
-                ? `Delete Draft v${pendingConfirm.release.versionName}?`
-                : 'Confirm Action'
-        }
-        subtitle={
-          pendingConfirm?.kind === 'publish-mandatory-form'
-            ? `Version code ${pendingConfirm.payload.versionCode} · Mandatory enforcement`
-            : pendingConfirm?.kind === 'patch-release'
-              ? pendingConfirm.subtitle
-              : pendingConfirm?.kind === 'delete-draft'
-                ? `Version code ${pendingConfirm.release.versionCode}`
-                : undefined
+              : pendingConfirm?.kind === 'delete-release'
+                ? `Delete v${pendingConfirm.release.versionName}?`
+                : 'Confirm'
         }
       >
         <div className="space-y-gutter-md">
           <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            {pendingConfirm?.kind === 'publish-mandatory-form'
-              ? 'Publishing a Mandatory update requires Android users on older versions to upgrade before using the app. Verify the HTTPS APK URL and SHA-256 checksum are accurate before continuing.'
+            {pendingConfirm?.kind === 'publish-mandatory'
+              ? 'Users on older app versions will be required to update before using the app.'
               : pendingConfirm?.kind === 'patch-release'
                 ? pendingConfirm.message
-                : pendingConfirm?.kind === 'delete-draft'
-                  ? 'This permanently removes the unpublished draft from release history. Published releases are unaffected.'
+                : pendingConfirm?.kind === 'delete-release'
+                  ? 'This removes the unpublished release from release history.'
                   : ''}
           </p>
 
@@ -985,20 +634,20 @@ export function SuperAdminAppUpdatesPage() {
             </button>
             <button
               type="button"
-              onClick={handleConfirmDialog}
+              onClick={handleConfirm}
               className={`px-4 py-1.5 rounded font-label text-label-md ${
-                pendingConfirm?.kind === 'publish-mandatory-form' ||
-                pendingConfirm?.kind === 'delete-draft' ||
+                pendingConfirm?.kind === 'publish-mandatory' ||
+                pendingConfirm?.kind === 'delete-release' ||
                 (pendingConfirm?.kind === 'patch-release' && pendingConfirm.danger)
                   ? 'bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error'
                   : 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
               }`}
             >
-              {pendingConfirm?.kind === 'publish-mandatory-form'
-                ? 'Confirm & Publish Mandatory Update'
+              {pendingConfirm?.kind === 'publish-mandatory'
+                ? 'Publish Mandatory Update'
                 : pendingConfirm?.kind === 'patch-release'
                   ? pendingConfirm.confirmLabel
-                  : 'Delete Draft'}
+                  : 'Delete'}
             </button>
           </div>
         </div>
