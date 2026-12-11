@@ -286,10 +286,11 @@ export interface PublicBootstrapResponse {
 }
 
 export const publicMetricsApi = {
-  fetchPublicBootstrap: async (): Promise<PublicBootstrapResponse> => {
+  fetchPublicBootstrap: async (forceRefresh = false): Promise<PublicBootstrapResponse> => {
     const res = await fetch(`${API_BASE}/api/public/bootstrap`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      cache: forceRefresh ? 'no-store' : 'default',
     });
     if (!res.ok) {
       throw new Error(`Public bootstrap request failed (HTTP ${res.status})`);

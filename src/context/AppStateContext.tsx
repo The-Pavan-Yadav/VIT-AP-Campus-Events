@@ -732,7 +732,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         const payload = await cachedFetch<PublicBootstrapResponse>(
           'public:bootstrap',
           PUBLIC_EVENTS_TTL_MS,
-          () => publicMetricsApi.fetchPublicBootstrap(),
+          () => publicMetricsApi.fetchPublicBootstrap(forceRefresh),
           { forceRefresh, persistSession: true },
         );
 
@@ -1634,6 +1634,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       featuredAutoplayIntervalSec: cleanInterval,
     });
     invalidateCache('public_config:featured');
+    invalidateCache('public:bootstrap');
+    const idToken = await auth.currentUser?.getIdToken(false).catch(() => '');
+    if (idToken) {
+      await publicMetricsApi.invalidatePublicCache(idToken);
+    }
   };
 
   const addEvent = async (
@@ -1860,11 +1865,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setRawEvents((prev) => prev.map((ev) => (ev.id === id ? { ...ev, featured } : ev)));
     invalidateCache('events:');
     invalidateCache('public_config:featured');
+    invalidateCache('public:bootstrap');
 
     setFeaturedConfig({
       featuredEventOrder: cleanOrder,
       featuredAutoplayIntervalSec: intervalSec,
     });
+
+    const idToken = await auth.currentUser?.getIdToken(false).catch(() => '');
+    if (idToken) {
+      await publicMetricsApi.invalidatePublicCache(idToken);
+    }
 
     await logAdminAction(
       `${featured ? 'Featured' : 'Removed from Featured'}: ${target?.title ?? id}`,

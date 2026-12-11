@@ -780,7 +780,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     ) {
       const entry = await getCachedPublicBootstrap(adminDb, false);
       const cacheHeaders = {
-        'Cache-Control': 'public, max-age=30, s-maxage=120, stale-while-revalidate=300',
+        'Cache-Control': 'public, max-age=15, s-maxage=60, stale-while-revalidate=120',
         ETag: entry.etag,
       };
       if (req.headers['if-none-match'] === entry.etag) {

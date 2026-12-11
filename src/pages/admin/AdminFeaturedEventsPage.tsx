@@ -99,8 +99,8 @@ export function AdminFeaturedEventsPage() {
     await applyOrder(ids);
   };
 
-  const handleDropOnTarget = async (targetId: string) => {
-    const sourceId = draggedId;
+  const handleDropOnTarget = async (targetId: string, transferredId?: string) => {
+    const sourceId = draggedId || transferredId || '';
     setDraggedId(null);
     setDragOverId(null);
     if (!sourceId || sourceId === targetId) return;
@@ -269,7 +269,8 @@ export function AdminFeaturedEventsPage() {
                     }}
                     onDrop={(e) => {
                       e.preventDefault();
-                      void handleDropOnTarget(ev.id);
+                      const transferred = e.dataTransfer.getData('text/plain');
+                      void handleDropOnTarget(ev.id, transferred);
                     }}
                     onDragEnd={() => {
                       setDraggedId(null);

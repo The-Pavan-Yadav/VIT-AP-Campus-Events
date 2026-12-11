@@ -317,7 +317,7 @@ test('Shared public bootstrap server cache & ETag coalesces 50 public loads into
   );
 
   assert.equal(wave1[0].statusCode, 200);
-  assert.match(wave1[0].headers['Cache-Control'] ?? '', /s-maxage=120/);
+  assert.match(wave1[0].headers['Cache-Control'] ?? '', /s-maxage=60/);
   assert.ok(wave1[0].headers.ETag);
   assert.equal(wave1[0].json.events.length, 1);
   assert.equal(wave1[0].json.events[0].id, 'ev-pub-1');
