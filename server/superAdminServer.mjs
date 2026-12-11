@@ -1937,6 +1937,26 @@ export async function handleApiRequest(req, res, deps = {}) {
           return;
         }
 
+        if (body?.action === 'cancel') {
+          const cancelledAt = new Date().toISOString();
+          await ref.update({
+            status: 'Cancelled',
+            cancelledAt,
+            cancelledByUid: ctx.decodedToken.uid,
+            updatedAt: cancelledAt,
+          });
+          await recordAuditLog(adminDb, {
+            adminId: ctx.adminCode,
+            adminName: ctx.adminName,
+            actorUid: ctx.decodedToken.uid,
+            event: `Cancelled scheduled notification: ${existing.title || schedId}`,
+            targetRecord: schedId,
+            targetIp: clientIp,
+          });
+          send(200, { ok: true, id: schedId });
+          return;
+        }
+
         const mergedInput = validateNotificationInput({ ...existing, ...body });
         if (!mergedInput.scheduledAtIso) {
           send(400, { error: 'A future IST date & time is required for scheduled notifications.' });

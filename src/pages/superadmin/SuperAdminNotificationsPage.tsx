@@ -79,16 +79,16 @@ export function SuperAdminNotificationsPage() {
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            to="/super-admin/notifications/new"
+            to="/super-admin/notifications/history"
             className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm"
           >
-            Create Notification
+            Notification History
           </Link>
           <Link
             to="/super-admin/notifications/send"
             className="px-3 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
           >
-            Send Push
+            Send Notification
           </Link>
         </div>
       }
@@ -263,16 +263,16 @@ export function SuperAdminNotificationsPage() {
 
             <div className="pt-2 flex flex-wrap gap-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
               <Link
-                to="/super-admin/notifications/scheduled"
+                to="/super-admin/notifications/send"
                 className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm"
               >
-                Manage Scheduled Queue
+                Send or Schedule Notification
               </Link>
               <Link
                 to="/super-admin/notifications/history"
                 className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm"
               >
-                View Full Delivery History
+                View Notification History
               </Link>
             </div>
           </section>

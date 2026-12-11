@@ -53,17 +53,9 @@ const AdminIssuesPage = lazyNamed(() => import('./pages/admin/AdminIssuesPage'),
 const AdminLegalPage = lazyNamed(() => import('./pages/admin/AdminLegalPage'), 'AdminLegalPage');
 const AdminLoginPage = lazyNamed(() => import('./pages/admin/AdminLoginPage'), 'AdminLoginPage');
 const AdminMessagesPage = lazyNamed(() => import('./pages/admin/AdminMessagesPage'), 'AdminMessagesPage');
-const AdminCreateNotificationPage = lazyNamed(
-  () => import('./pages/admin/AdminNotificationsPages'),
-  'AdminCreateNotificationPage',
-);
 const AdminSendNotificationPage = lazyNamed(
   () => import('./pages/admin/AdminNotificationsPages'),
   'AdminSendNotificationPage',
-);
-const AdminScheduledNotificationsPage = lazyNamed(
-  () => import('./pages/admin/AdminNotificationsPages'),
-  'AdminScheduledNotificationsPage',
 );
 const AdminNotificationHistoryPage = lazyNamed(
   () => import('./pages/admin/AdminNotificationsPages'),
@@ -195,9 +187,9 @@ export function App() {
             <Route path="/admin/messages" element={<RequireAdmin><AdminMessagesPage /></RequireAdmin>} />
             <Route path="/admin/students" element={<RequireAdmin><AdminStudentsPage /></RequireAdmin>} />
             <Route path="/admin/notifications" element={<Navigate to="/admin/notifications/send" replace />} />
-            <Route path="/admin/notifications/new" element={<RequireAdmin><AdminCreateNotificationPage /></RequireAdmin>} />
+            <Route path="/admin/notifications/new" element={<Navigate to="/admin/notifications/send" replace />} />
             <Route path="/admin/notifications/send" element={<RequireAdmin><AdminSendNotificationPage /></RequireAdmin>} />
-            <Route path="/admin/notifications/scheduled" element={<RequireAdmin><AdminScheduledNotificationsPage /></RequireAdmin>} />
+            <Route path="/admin/notifications/scheduled" element={<Navigate to="/admin/notifications/history" replace />} />
             <Route path="/admin/notifications/history" element={<RequireAdmin><AdminNotificationHistoryPage /></RequireAdmin>} />
             <Route path="/admin/categories" element={<RequireAdmin><AdminCategoriesPage /></RequireAdmin>} />
             <Route path="/admin/announcements" element={<RequireAdmin><AdminAnnouncementsPage /></RequireAdmin>} />
@@ -361,11 +353,7 @@ export function App() {
             />
             <Route
               path="/super-admin/notifications/new"
-              element={
-                <SuperAdminShell breadcrumb="Create Notification">
-                  <AdminCreateNotificationPage />
-                </SuperAdminShell>
-              }
+              element={<Navigate to="/super-admin/notifications/send" replace />}
             />
             <Route
               path="/super-admin/notifications/send"
@@ -377,11 +365,7 @@ export function App() {
             />
             <Route
               path="/super-admin/notifications/scheduled"
-              element={
-                <SuperAdminShell breadcrumb="Scheduled Notifications">
-                  <AdminScheduledNotificationsPage />
-                </SuperAdminShell>
-              }
+              element={<Navigate to="/super-admin/notifications/history" replace />}
             />
             <Route
               path="/super-admin/notifications/history"

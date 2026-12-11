@@ -535,6 +535,36 @@ test('Super Admin permission governance blocks unauthorized admin sends and sche
   });
   assert.equal(schedRes.statusCode, 201);
 
+  // Scheduled notifications can also be cancelled cleanly while preventing dispatch
+  const cancelRes = await callApi({
+    db,
+    messaging,
+    method: 'POST',
+    path: '/api/admin/notifications/send',
+    token: 'super-token',
+    body: {
+      title: 'To Be Cancelled Notification',
+      body: 'Should not deliver after cancel',
+      channelId: 'campus_announcements',
+      targetAudience: 'topic_all',
+      scheduledAtIst: '2099-01-01T10:00',
+    },
+  });
+  assert.equal(cancelRes.statusCode, 201);
+  const cancelledPatch = await callApi({
+    db,
+    messaging,
+    method: 'PATCH',
+    path: `/api/admin/notifications/scheduled/${cancelRes.json.scheduled.id}`,
+    token: 'super-token',
+    body: { action: 'cancel' },
+  });
+  assert.equal(cancelledPatch.statusCode, 200);
+  assert.equal(
+    db._store.get(`scheduled_notifications/${cancelRes.json.scheduled.id}`).status,
+    'Cancelled',
+  );
+
   const futureResult = await processDueScheduledNotifications({
     adminDb: db,
     messaging,

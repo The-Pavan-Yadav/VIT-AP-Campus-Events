@@ -184,18 +184,14 @@ export function useNotificationOverview() {
   return { overview, loading, error, reload: loadOverview };
 }
 
-function NotificationComposerView({ mode }: { mode: 'create' | 'send' }) {
+export function AdminSendNotificationPage() {
   const navigate = useNavigate();
   const { routeBase } = usePortalShell();
   const { events, clubs, studentsDirectory, ensureCollectionLoaded, showToast } = useAppState();
   const { overview, loading: overviewLoading, reload } = useNotificationOverview();
 
-  const [channelId, setChannelId] = useState<FcmChannelId>(
-    mode === 'send' ? 'campus_announcements' : 'new_events',
-  );
-  const [targetAudience, setTargetAudience] = useState<FcmTargetAudience>(
-    mode === 'send' ? 'topic_all' : 'topic_new_events',
-  );
+  const [channelId, setChannelId] = useState<FcmChannelId>('campus_announcements');
+  const [targetAudience, setTargetAudience] = useState<FcmTargetAudience>('topic_all');
   const [categorySlug, setCategorySlug] = useState('category_hackathons');
   const [linkMode, setLinkMode] = useState<'none' | 'event' | 'club'>('event');
   const [eventId, setEventId] = useState('');
@@ -211,9 +207,7 @@ function NotificationComposerView({ mode }: { mode: 'create' | 'send' }) {
   const [selectedStudentUids, setSelectedStudentUids] = useState<string[]>([]);
   const [studentSearch, setStudentSearch] = useState('');
 
-  const [deliveryMode, setDeliveryMode] = useState<'now' | 'schedule'>(
-    mode === 'create' ? 'schedule' : 'now',
-  );
+  const [deliveryMode, setDeliveryMode] = useState<'now' | 'schedule'>('now');
   const [scheduledAtIst, setScheduledAtIst] = useState(getDefaultIstScheduleInput);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -388,7 +382,7 @@ function NotificationComposerView({ mode }: { mode: 'create' | 'send' }) {
 
       if (res.scheduled) {
         showToast(`Notification scheduled for ${formatIstPreview(res.scheduled.scheduledAtIso)}`, 'success');
-        navigate(`${routeBase}/notifications/scheduled`);
+        navigate(`${routeBase}/notifications/history`);
       } else if (res.deduplicated) {
         showToast('Duplicate dispatch prevented cleanly.', 'default');
       } else if (res.log) {
@@ -409,24 +403,16 @@ function NotificationComposerView({ mode }: { mode: 'create' | 'send' }) {
 
   return (
     <AdminLayout
-      title={mode === 'create' ? 'Create Notification' : 'Send Push Notification'}
-      breadcrumb={mode === 'create' ? 'Create Notification' : 'Send Notification'}
-      subtitle="Compose Android FCM notifications aligned with channel preferences, IST scheduling, and idempotent dispatch."
+      title="Send Notification"
+      breadcrumb="Send Notification"
+      subtitle="Compose push notifications with Send Now or Schedule for Later (IST) and channel preference targeting."
       actions={
-        <div className="flex items-center gap-2">
-          <Link
-            to={`${routeBase}/notifications/scheduled`}
-            className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
-          >
-            Scheduled ({overview?.stats.scheduledCount ?? 0})
-          </Link>
-          <Link
-            to={`${routeBase}/notifications/history`}
-            className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
-          >
-            History ({overview?.stats.totalSent ?? 0})
-          </Link>
-        </div>
+        <Link
+          to={`${routeBase}/notifications/history`}
+          className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface dark:text-dark-on-surface"
+        >
+          Notification History ({(overview?.stats.totalSent ?? 0) + (overview?.stats.scheduledCount ?? 0)})
+        </Link>
       }
     >
       {!overviewLoading && !canSend && (
@@ -724,7 +710,7 @@ function NotificationComposerView({ mode }: { mode: 'create' | 'send' }) {
                     : 'border-light-outline-variant dark:border-dark-outline-variant'
                 }`}
               >
-                Send Immediately
+                Send Now
               </button>
               <button
                 type="button"
@@ -735,7 +721,7 @@ function NotificationComposerView({ mode }: { mode: 'create' | 'send' }) {
                     : 'border-light-outline-variant dark:border-dark-outline-variant'
                 }`}
               >
-                Schedule (IST)
+                Schedule for Later
               </button>
             </div>
           </div>
@@ -890,27 +876,100 @@ function NotificationComposerView({ mode }: { mode: 'create' | 'send' }) {
   );
 }
 
-export function AdminCreateNotificationPage() {
-  return <NotificationComposerView mode="create" />;
-}
+type HistoryStatusFilter = 'All' | 'Scheduled' | 'Sent' | 'Failed' | 'Cancelled';
 
-export function AdminSendNotificationPage() {
-  return <NotificationComposerView mode="send" />;
-}
+type UnifiedNotificationEntry =
+  | {
+      kind: 'scheduled';
+      id: string;
+      status: 'Scheduled' | 'Cancelled';
+      sortTs: string;
+      title: string;
+      body: string;
+      channelId: FcmChannelId;
+      targetLabel: string;
+      scheduled: ScheduledNotificationItem;
+    }
+  | {
+      kind: 'log';
+      id: string;
+      status: 'Sent' | 'Partial' | 'Failed';
+      sortTs: string;
+      title: string;
+      body: string;
+      channelId: FcmChannelId;
+      targetLabel: string;
+      log: NotificationLogItem;
+    };
 
-export function AdminScheduledNotificationsPage() {
-  const { routeBase } = usePortalShell();
+export function AdminNotificationHistoryPage() {
+  const { routeBase, isSuperAdminShell } = usePortalShell();
   const { showToast } = useAppState();
   const { overview, loading, error, reload } = useNotificationOverview();
+
+  const [search, setSearch] = useState('');
+  const [channelFilter, setChannelFilter] = useState<'all' | FcmChannelId>('all');
+  const [statusFilter, setStatusFilter] = useState<HistoryStatusFilter>('All');
 
   const [editTarget, setEditTarget] = useState<ScheduledNotificationItem | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editBody, setEditBody] = useState('');
   const [editScheduleIst, setEditScheduleIst] = useState('');
+  const [cancelTarget, setCancelTarget] = useState<ScheduledNotificationItem | null>(null);
+  const [deleteLogTarget, setDeleteLogTarget] = useState<NotificationLogItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<ScheduledNotificationItem | null>(null);
 
-  const scheduled = overview?.scheduled ?? [];
+  const unifiedEntries = useMemo<UnifiedNotificationEntry[]>(() => {
+    const entries: UnifiedNotificationEntry[] = [];
+
+    for (const sched of overview?.scheduled ?? []) {
+      if (sched.status !== 'Scheduled' && sched.status !== 'Cancelled') continue;
+      entries.push({
+        kind: 'scheduled',
+        id: `sched:${sched.id}`,
+        status: sched.status,
+        sortTs: sched.scheduledAtIso || sched.createdAt || '',
+        title: sched.title,
+        body: sched.body,
+        channelId: sched.channelId,
+        targetLabel: sched.targetAudience,
+        scheduled: sched,
+      });
+    }
+
+    for (const log of overview?.history ?? []) {
+      entries.push({
+        kind: 'log',
+        id: `log:${log.id}`,
+        status: log.status,
+        sortTs: log.sentAt || '',
+        title: log.title,
+        body: log.body,
+        channelId: log.channelId,
+        targetLabel: log.deliveryMode === 'topic' ? `Topic: ${log.targetLabel}` : log.targetLabel,
+        log,
+      });
+    }
+
+    entries.sort((a, b) => b.sortTs.localeCompare(a.sortTs));
+
+    const q = search.trim().toLowerCase();
+    return entries.filter((entry) => {
+      if (channelFilter !== 'all' && entry.channelId !== channelFilter) return false;
+      if (statusFilter === 'Scheduled' && entry.status !== 'Scheduled') return false;
+      if (statusFilter === 'Sent' && entry.status !== 'Sent') return false;
+      if (statusFilter === 'Failed' && entry.status !== 'Failed' && entry.status !== 'Partial') {
+        return false;
+      }
+      if (statusFilter === 'Cancelled' && entry.status !== 'Cancelled') return false;
+      if (!q) return true;
+      const actor =
+        entry.kind === 'log' ? entry.log.sentByName ?? '' : entry.scheduled.createdByName ?? '';
+      return `${entry.title} ${entry.body} ${entry.targetLabel} ${actor}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [channelFilter, overview?.history, overview?.scheduled, search, statusFilter]);
 
   const handleOpenEdit = (item: ScheduledNotificationItem) => {
     setEditTarget(item);
@@ -941,7 +1000,7 @@ export function AdminScheduledNotificationsPage() {
     }
   };
 
-  const handleSendNow = async (item: ScheduledNotificationItem) => {
+  const handleSendScheduledNow = async (item: ScheduledNotificationItem) => {
     if (busyId) return;
     const token = await auth.currentUser?.getIdToken(true);
     if (!token) return;
@@ -951,253 +1010,34 @@ export function AdminScheduledNotificationsPage() {
       showToast(`Dispatched "${item.title}"`, 'success');
       void reload();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to send now', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to send scheduled notification', 'error');
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget || busyId) return;
+  const handleConfirmCancelScheduled = async () => {
+    if (!cancelTarget || busyId) return;
     const token = await auth.currentUser?.getIdToken(true);
     if (!token) return;
-    setBusyId(deleteTarget.id);
+    setBusyId(cancelTarget.id);
     try {
-      await adminNotificationsApi.deleteScheduled(token, deleteTarget.id);
-      setDeleteTarget(null);
+      await adminNotificationsApi.cancelScheduled(token, cancelTarget.id);
+      setCancelTarget(null);
       showToast('Scheduled notification cancelled', 'success');
       void reload();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to delete schedule', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to cancel notification', 'error');
     } finally {
       setBusyId(null);
-    }
-  };
-
-  return (
-    <AdminLayout
-      title="Scheduled Notifications (IST)"
-      breadcrumb="Scheduled Notifications"
-      subtitle="Queued push broadcasts triggered automatically via IST cron and scheduled-sync cycles."
-      actions={
-        <Link
-          to={`${routeBase}/notifications/new`}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
-        >
-          <span className="material-symbols-outlined text-[16px]">notification_add</span>
-          <span>Create Scheduled</span>
-        </Link>
-      }
-    >
-      {error && (
-        <p className="mb-4 font-body text-body-sm text-light-error dark:text-dark-error">{error}</p>
-      )}
-      <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-        {loading && scheduled.length === 0 ? (
-          <div className="p-6 font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Loading scheduled notifications...
-          </div>
-        ) : scheduled.length === 0 ? (
-          <div className="p-8 text-center font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            No scheduled notifications queued.
-          </div>
-        ) : (
-          scheduled.map((item) => (
-            <div
-              key={item.id}
-              className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
-            >
-              <div className="space-y-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`px-2 py-0.5 rounded-full font-label text-[10px] ${
-                      item.status === 'Scheduled'
-                        ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
-                        : item.status === 'Sent'
-                          ? 'bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container'
-                          : 'bg-light-error-container dark:bg-dark-error-container text-light-error dark:text-dark-error'
-                    }`}
-                  >
-                    {item.status}
-                  </span>
-                  <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {formatIstPreview(item.scheduledAtIso)}
-                  </span>
-                  <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high">
-                    {item.channelId}
-                  </span>
-                </div>
-                <h3 className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
-                  {item.title}
-                </h3>
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {item.body}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {item.status === 'Scheduled' && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={busyId === item.id || !(overview?.canSend ?? true)}
-                      onClick={() => void handleSendNow(item)}
-                      className="px-3 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm disabled:opacity-50"
-                    >
-                      Send Now
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === item.id}
-                      onClick={() => handleOpenEdit(item)}
-                      className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm"
-                    >
-                      Reschedule
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  disabled={busyId === item.id}
-                  onClick={() => setDeleteTarget(item)}
-                  className="px-3 py-1.5 rounded border border-light-error/40 text-light-error dark:text-dark-error font-label text-label-sm"
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      <Modal open={Boolean(editTarget)} onClose={() => setEditTarget(null)} title="Reschedule Notification">
-        <form onSubmit={handleSaveEdit} className="space-y-gutter-md">
-          <div>
-            <label className="block font-label text-label-sm mb-1">Title</label>
-            <input
-              type="text"
-              required
-              maxLength={120}
-              value={editTitle}
-              onChange={(e) => setEditTitle(e.target.value)}
-              className="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background px-3 py-2 font-body text-body-sm"
-            />
-          </div>
-          <div>
-            <label className="block font-label text-label-sm mb-1">Message</label>
-            <textarea
-              rows={3}
-              required
-              maxLength={600}
-              value={editBody}
-              onChange={(e) => setEditBody(e.target.value)}
-              className="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background px-3 py-2 font-body text-body-sm"
-            />
-          </div>
-          <div>
-            <label className="block font-label text-label-sm mb-1">New Scheduled Time (IST)</label>
-            <input
-              type="datetime-local"
-              required
-              value={editScheduleIst}
-              onChange={(e) => setEditScheduleIst(e.target.value)}
-              className="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background px-3 py-2 font-mono text-body-sm"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setEditTarget(null)}
-              className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={Boolean(busyId)}
-              className="px-4 py-2 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
-            >
-              Save Changes
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal
-        open={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        title="Delete Scheduled Notification"
-      >
-        <div className="space-y-gutter-md">
-          <p className="font-body text-body-md">
-            Cancel &amp; remove scheduled notification <strong>{deleteTarget?.title}</strong>?
-          </p>
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setDeleteTarget(null)}
-              className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm"
-            >
-              Keep
-            </button>
-            <button
-              type="button"
-              disabled={Boolean(busyId)}
-              onClick={() => void handleDelete()}
-              className="px-4 py-2 rounded bg-light-error text-white font-label text-label-sm"
-            >
-              Delete
-            </button>
-          </div>
-        </div>
-      </Modal>
-    </AdminLayout>
-  );
-}
-
-export function AdminNotificationHistoryPage() {
-  const { routeBase, isSuperAdminShell } = usePortalShell();
-  const { showToast } = useAppState();
-  const { overview, loading, error, reload } = useNotificationOverview();
-
-  const [search, setSearch] = useState('');
-  const [channelFilter, setChannelFilter] = useState<'all' | FcmChannelId>('all');
-  const [deleteTarget, setDeleteTarget] = useState<NotificationLogItem | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [retryingId, setRetryingId] = useState<string | null>(null);
-
-  const history = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return (overview?.history ?? []).filter((item) => {
-      if (channelFilter !== 'all' && item.channelId !== channelFilter) return false;
-      if (!q) return true;
-      return `${item.title} ${item.body} ${item.targetLabel} ${item.sentByName ?? ''}`
-        .toLowerCase()
-        .includes(q);
-    });
-  }, [channelFilter, overview?.history, search]);
-
-  const handleDeleteLog = async () => {
-    if (!deleteTarget || deleting) return;
-    const token = await auth.currentUser?.getIdToken(true);
-    if (!token) return;
-    setDeleting(true);
-    try {
-      await adminNotificationsApi.deleteHistory(token, deleteTarget.id);
-      setDeleteTarget(null);
-      showToast('Notification history record removed', 'success');
-      void reload();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to delete record', 'error');
-    } finally {
-      setDeleting(false);
     }
   };
 
   const handleRetryLog = async (item: NotificationLogItem) => {
-    if (retryingId) return;
+    if (busyId) return;
     const token = await auth.currentUser?.getIdToken(true);
     if (!token) return;
-    setRetryingId(item.id);
+    setBusyId(item.id);
     try {
       const res = await adminNotificationsApi.retryHistory(token, item.id);
       showToast(
@@ -1210,15 +1050,32 @@ export function AdminNotificationHistoryPage() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to retry delivery', 'error');
     } finally {
-      setRetryingId(null);
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteLog = async () => {
+    if (!deleteLogTarget || busyId) return;
+    const token = await auth.currentUser?.getIdToken(true);
+    if (!token) return;
+    setBusyId(deleteLogTarget.id);
+    try {
+      await adminNotificationsApi.deleteHistory(token, deleteLogTarget.id);
+      setDeleteLogTarget(null);
+      showToast('Notification history record removed', 'success');
+      void reload();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to delete record', 'error');
+    } finally {
+      setBusyId(null);
     }
   };
 
   return (
     <AdminLayout
-      title="Notification Delivery History"
+      title="Notification History"
       breadcrumb="Notification History"
-      subtitle="Audit trail of manual, scheduled, and automated FCM dispatches without exposing device tokens."
+      subtitle="Manage scheduled dispatches and review sent, failed, and cancelled push notifications."
       actions={
         <div className="flex items-center gap-2">
           <button
@@ -1247,6 +1104,12 @@ export function AdminNotificationHistoryPage() {
           </div>
           <div className="p-3 rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant">
             <p className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Scheduled Pending
+            </p>
+            <p className="font-title text-title-lg tabular-nums">{overview.stats.scheduledCount}</p>
+          </div>
+          <div className="p-3 rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant">
+            <p className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Last 24 Hours
             </p>
             <p className="font-title text-title-lg tabular-nums">{overview.stats.sent24h}</p>
@@ -1259,12 +1122,6 @@ export function AdminNotificationHistoryPage() {
           </div>
           <div className="p-3 rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant">
             <p className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Targeted Dispatches
-            </p>
-            <p className="font-title text-title-lg tabular-nums">{overview.stats.targetedDispatches}</p>
-          </div>
-          <div className="p-3 rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant">
-            <p className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Active Devices
             </p>
             <p className="font-title text-title-lg tabular-nums">
@@ -1273,6 +1130,23 @@ export function AdminNotificationHistoryPage() {
           </div>
         </div>
       )}
+
+      <div className="flex flex-wrap gap-2 mb-gutter-sm">
+        {(['All', 'Scheduled', 'Sent', 'Failed', 'Cancelled'] as HistoryStatusFilter[]).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setStatusFilter(tab)}
+            className={`px-3 py-1 rounded-full font-label text-label-sm border ${
+              statusFilter === tab
+                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary'
+                : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
+            }`}
+          >
+            {tab}
+          </button>
+        ))}
+      </div>
 
       <div className="flex flex-col sm:flex-row gap-gutter-sm mb-gutter-md">
         <input
@@ -1301,76 +1175,121 @@ export function AdminNotificationHistoryPage() {
       )}
 
       <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-        {loading && history.length === 0 ? (
+        {loading && unifiedEntries.length === 0 ? (
           <div className="p-6 font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Loading notification delivery history...
+            Loading notifications...
           </div>
-        ) : history.length === 0 ? (
+        ) : unifiedEntries.length === 0 ? (
           <div className="p-8 text-center font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            No notification deliveries recorded yet.
+            No notifications match your selected filters.
           </div>
         ) : (
-          history.map((item) => (
+          unifiedEntries.map((entry) => (
             <div
-              key={item.id}
+              key={entry.id}
               className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3"
             >
               <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={`px-2 py-0.5 rounded-full font-label text-[10px] ${
-                      item.status === 'Sent'
+                      entry.status === 'Sent'
                         ? 'bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container'
-                        : item.status === 'Partial'
-                          ? 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container'
-                          : 'bg-light-error-container dark:bg-dark-error-container text-light-error dark:text-dark-error'
+                        : entry.status === 'Scheduled'
+                          ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
+                          : entry.status === 'Cancelled'
+                            ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                            : entry.status === 'Partial'
+                              ? 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container'
+                              : 'bg-light-error-container dark:bg-dark-error-container text-light-error dark:text-dark-error'
                     }`}
                   >
-                    {item.status}
+                    {entry.status}
                   </span>
                   <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high">
-                    {item.deliveryMode === 'topic' ? `Topic: ${item.targetLabel}` : item.targetLabel}
+                    {entry.targetLabel}
                   </span>
                   <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {formatIstPreview(item.sentAt)}
+                    {formatIstPreview(entry.sortTs)}
                   </span>
                 </div>
                 <h3 className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
-                  {item.title}
+                  {entry.title}
                 </h3>
                 <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {item.body}
+                  {entry.body}
                 </p>
-                <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Delivered: {item.successCount}/{item.targetedCount} · Channel: {item.channelId}
-                  {item.cleanedTokensCount > 0
-                    ? ` · Pruned ${item.cleanedTokensCount} dead token(s)`
-                    : ''}
-                  {item.sentByName ? ` · By ${item.sentByName}` : ''}
-                </p>
-                {item.errorSummary && (
+                {entry.kind === 'log' ? (
+                  <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Delivered: {entry.log.successCount}/{entry.log.targetedCount} · Channel:{' '}
+                    {entry.channelId}
+                    {entry.log.cleanedTokensCount > 0
+                      ? ` · Pruned ${entry.log.cleanedTokensCount} dead token(s)`
+                      : ''}
+                    {entry.log.sentByName ? ` · By ${entry.log.sentByName}` : ''}
+                  </p>
+                ) : (
+                  <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Channel: {entry.channelId}
+                    {entry.scheduled.createdByName
+                      ? ` · Scheduled by ${entry.scheduled.createdByName}`
+                      : ''}
+                  </p>
+                )}
+                {entry.kind === 'log' && entry.log.errorSummary && (
                   <p className="font-body text-[11px] text-light-error dark:text-dark-error">
-                    {item.errorSummary}
+                    {entry.log.errorSummary}
                   </p>
                 )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 self-start md:self-center shrink-0">
-                {(item.status === 'Failed' || item.status === 'Partial') &&
+                {entry.kind === 'scheduled' && entry.status === 'Scheduled' && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busyId === entry.scheduled.id || !(overview?.canSend ?? true)}
+                      onClick={() => void handleSendScheduledNow(entry.scheduled)}
+                      className="px-3 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm disabled:opacity-50"
+                    >
+                      Send Now
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === entry.scheduled.id}
+                      onClick={() => handleOpenEdit(entry.scheduled)}
+                      className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === entry.scheduled.id}
+                      onClick={() => setCancelTarget(entry.scheduled)}
+                      className="px-3 py-1.5 rounded border border-light-error/40 text-light-error dark:text-dark-error font-label text-label-sm"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                )}
+
+                {entry.kind === 'log' &&
+                  (entry.status === 'Failed' || entry.status === 'Partial') &&
                   (overview?.canSend ?? true) && (
                     <button
                       type="button"
-                      disabled={retryingId === item.id}
-                      onClick={() => void handleRetryLog(item)}
+                      disabled={busyId === entry.log.id}
+                      onClick={() => void handleRetryLog(entry.log)}
                       className="px-3 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm disabled:opacity-50"
                     >
-                      {retryingId === item.id ? 'Retrying...' : 'Retry Delivery'}
+                      {busyId === entry.log.id ? 'Retrying...' : 'Retry Delivery'}
                     </button>
                   )}
-                {isSuperAdminShell && (
+
+                {entry.kind === 'log' && isSuperAdminShell && (
                   <button
                     type="button"
-                    onClick={() => setDeleteTarget(item)}
+                    onClick={() => setDeleteLogTarget(entry.log)}
                     className="px-3 py-1.5 rounded border border-light-error/40 text-light-error dark:text-dark-error font-label text-label-sm"
                   >
                     Delete Log
@@ -1382,30 +1301,113 @@ export function AdminNotificationHistoryPage() {
         )}
       </div>
 
+      <Modal open={Boolean(editTarget)} onClose={() => setEditTarget(null)} title="Edit Scheduled Notification">
+        <form onSubmit={handleSaveEdit} className="space-y-gutter-md">
+          <div>
+            <label className="block font-label text-label-sm mb-1">Title</label>
+            <input
+              type="text"
+              required
+              maxLength={120}
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background px-3 py-2 font-body text-body-sm"
+            />
+          </div>
+          <div>
+            <label className="block font-label text-label-sm mb-1">Message</label>
+            <textarea
+              rows={3}
+              required
+              maxLength={600}
+              value={editBody}
+              onChange={(e) => setEditBody(e.target.value)}
+              className="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background px-3 py-2 font-body text-body-sm"
+            />
+          </div>
+          <div>
+            <label className="block font-label text-label-sm mb-1">Scheduled Time (IST)</label>
+            <input
+              type="datetime-local"
+              required
+              value={editScheduleIst}
+              onChange={(e) => setEditScheduleIst(e.target.value)}
+              className="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-background dark:bg-dark-background px-3 py-2 font-mono text-body-sm"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditTarget(null)}
+              className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={Boolean(busyId)}
+              className="px-4 py-2 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm"
+            >
+              Save Changes
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       <Modal
-        open={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
-        title="Delete Notification Log"
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        title="Cancel Scheduled Notification"
       >
         <div className="space-y-gutter-md">
           <p className="font-body text-body-md">
-            Permanently remove delivery log <strong>{deleteTarget?.title}</strong>?
+            Cancel scheduled notification <strong>{cancelTarget?.title}</strong>? It will appear under
+            the Cancelled filter and will not be sent.
           </p>
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => setDeleteTarget(null)}
+              onClick={() => setCancelTarget(null)}
+              className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm"
+            >
+              Keep Scheduled
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(busyId)}
+              onClick={() => void handleConfirmCancelScheduled()}
+              className="px-4 py-2 rounded bg-light-error text-white font-label text-label-sm"
+            >
+              Cancel Notification
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(deleteLogTarget)}
+        onClose={() => setDeleteLogTarget(null)}
+        title="Delete Notification Log"
+      >
+        <div className="space-y-gutter-md">
+          <p className="font-body text-body-md">
+            Permanently remove delivery log <strong>{deleteLogTarget?.title}</strong>?
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDeleteLogTarget(null)}
               className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm"
             >
               Cancel
             </button>
             <button
               type="button"
-              disabled={deleting}
+              disabled={Boolean(busyId)}
               onClick={() => void handleDeleteLog()}
               className="px-4 py-2 rounded bg-light-error text-white font-label text-label-sm"
             >
-              {deleting ? 'Deleting...' : 'Delete'}
+              {busyId === deleteLogTarget?.id ? 'Deleting...' : 'Delete'}
             </button>
           </div>
         </div>

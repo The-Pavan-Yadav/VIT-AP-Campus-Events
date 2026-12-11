@@ -452,6 +452,14 @@ export const adminNotificationsApi = {
       { action: 'send_now' },
     ),
 
+  cancelScheduled: (idToken: string, id: string) =>
+    callBackendEndpoint<{ ok: true; id: string }>(
+      `/api/admin/notifications/scheduled/${encodeURIComponent(id)}`,
+      'PATCH',
+      idToken,
+      { action: 'cancel' },
+    ),
+
   deleteScheduled: (idToken: string, id: string) =>
     callBackendEndpoint<{ ok: true; id: string }>(
       `/api/admin/notifications/scheduled/${encodeURIComponent(id)}`,

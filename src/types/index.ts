@@ -276,7 +276,7 @@ export interface ScheduledNotificationItem {
   targetUids?: string[];
   scheduledAtIst: string;
   scheduledAtIso: string;
-  status: 'Scheduled' | 'Sent' | 'Failed';
+  status: 'Scheduled' | 'Sent' | 'Failed' | 'Cancelled';
   createdByUid?: string;
   createdByName?: string;
   createdByRole?: string;

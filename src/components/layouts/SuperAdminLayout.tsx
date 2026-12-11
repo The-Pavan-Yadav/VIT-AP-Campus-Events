@@ -124,19 +124,9 @@ export function SuperAdminLayout({
           end: true,
         },
         {
-          to: '/super-admin/notifications/new',
-          icon: 'notification_add',
-          label: 'Create Notification',
-        },
-        {
           to: '/super-admin/notifications/send',
           icon: 'send',
           label: 'Send Notification',
-        },
-        {
-          to: '/super-admin/notifications/scheduled',
-          icon: 'schedule_send',
-          label: 'Scheduled Notifications',
         },
         {
           to: '/super-admin/notifications/history',
