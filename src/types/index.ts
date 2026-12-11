@@ -323,3 +323,50 @@ export interface NotificationOverviewStats {
   cleanedTokensCount: number;
   registeredDevicesCount: number;
 }
+
+export type AppReleaseUpdateType = 'Optional' | 'Mandatory';
+export type AppReleasePublishState = 'Draft' | 'Published';
+
+export interface AppRelease {
+  id: string;
+  versionName: string;
+  versionCode: number;
+  updateTitle: string;
+  releaseNotes: string;
+  downloadUrl: string;
+  fileSize: string;
+  sha256Checksum: string;
+  updateType: AppReleaseUpdateType;
+  reminderIntervalHours: number;
+  notifyAllUsers: boolean;
+  publishState: AppReleasePublishState;
+  publishedAt: string | null;
+  notificationSent?: boolean;
+  notificationLogId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdByUid?: string;
+  createdByName?: string;
+  updatedByUid?: string;
+}
+
+export interface PublicAppUpdateMetadata {
+  versionName: string;
+  versionCode: number;
+  title: string;
+  releaseNotes: string;
+  downloadUrl: string;
+  fileSize: string;
+  sha256Checksum: string;
+  updateType: AppReleaseUpdateType;
+  mandatory: boolean;
+  reminderIntervalHours: number;
+  publishedAt: string | null;
+}
+
+export interface PublicAppUpdateResponse {
+  updateAvailable: boolean;
+  latestRelease: PublicAppUpdateMetadata | null;
+  fetchedAt: string;
+}
+

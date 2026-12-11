@@ -72,6 +72,7 @@ const AdminPortalOutlet = lazyNamed(() => import('./components/layouts/AdminLayo
 const SuperAdminPortalOutlet = lazyNamed(() => import('./components/layouts/SuperAdminLayout'), 'SuperAdminPortalOutlet');
 const SuperAdminShellBreadcrumb = lazyNamed(() => import('./components/layouts/SuperAdminLayout'), 'SuperAdminShellBreadcrumb');
 const SuperAdminAllAdminsPage = lazyNamed(() => import('./pages/superadmin/SuperAdminAdminPages'), 'SuperAdminAllAdminsPage');
+const SuperAdminAppUpdatesPage = lazyNamed(() => import('./pages/superadmin/SuperAdminAppUpdatesPage'), 'SuperAdminAppUpdatesPage');
 const SuperAdminCreateAdminPage = lazyNamed(() => import('./pages/superadmin/SuperAdminAdminPages'), 'SuperAdminCreateAdminPage');
 const SuperAdminSuspendedAdminsPage = lazyNamed(() => import('./pages/superadmin/SuperAdminAdminPages'), 'SuperAdminSuspendedAdminsPage');
 const SuperAdminDashboardPage = lazyNamed(() => import('./pages/superadmin/SuperAdminDashboardPage'), 'SuperAdminDashboardPage');
@@ -311,6 +312,7 @@ export function App() {
                 }
               />
               <Route path="/super-admin/homepage" element={<SuperAdminHomepageSettingsPage />} />
+              <Route path="/super-admin/app-updates" element={<SuperAdminAppUpdatesPage />} />
               <Route path="/super-admin/settings" element={<SuperAdminGlobalSettingsPage />} />
               <Route path="/super-admin/notifications" element={<SuperAdminNotificationsPage />} />
               <Route

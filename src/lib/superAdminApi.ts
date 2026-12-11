@@ -1,6 +1,9 @@
 import {
   AdminAccount,
   AdminAuditLog,
+  AppRelease,
+  AppReleasePublishState,
+  AppReleaseUpdateType,
   CampusAnnouncement,
   EventCategory,
   FcmChannelId,
@@ -490,4 +493,69 @@ export const adminNotificationsApi = {
       idToken,
       {},
     ),
+};
+
+export interface AppReleaseUpsertPayload {
+  versionName: string;
+  versionCode: number;
+  updateTitle: string;
+  releaseNotes: string;
+  downloadUrl: string;
+  fileSize: string;
+  sha256Checksum: string;
+  updateType: AppReleaseUpdateType;
+  reminderIntervalHours: number;
+  notifyAllUsers: boolean;
+  publishState: AppReleasePublishState;
+  confirmedMandatory?: boolean;
+}
+
+export interface AppReleaseMutationResponse {
+  ok: true;
+  release?: AppRelease;
+  releases: AppRelease[];
+  latestPublished: AppRelease | null;
+  notificationResult?: {
+    attempted?: boolean;
+    status?: string;
+    skippedReason?: string;
+    error?: string;
+  };
+}
+
+export const appUpdatesApi = {
+  list: (idToken: string) =>
+    callBackendEndpoint<{ releases: AppRelease[]; latestPublished: AppRelease | null }>(
+      '/api/super-admin/app-updates',
+      'GET',
+      idToken,
+    ),
+
+  create: (idToken: string, payload: AppReleaseUpsertPayload) =>
+    callBackendEndpoint<AppReleaseMutationResponse>(
+      '/api/super-admin/app-updates',
+      'POST',
+      idToken,
+      payload,
+    ),
+
+  update: (
+    idToken: string,
+    id: string,
+    patch: Partial<AppReleaseUpsertPayload>,
+  ) =>
+    callBackendEndpoint<AppReleaseMutationResponse>(
+      `/api/super-admin/app-updates/${encodeURIComponent(id)}`,
+      'PATCH',
+      idToken,
+      patch,
+    ),
+
+  remove: (idToken: string, id: string) =>
+    callBackendEndpoint<{
+      ok: true;
+      id: string;
+      releases: AppRelease[];
+      latestPublished: AppRelease | null;
+    }>(`/api/super-admin/app-updates/${encodeURIComponent(id)}`, 'DELETE', idToken),
 };

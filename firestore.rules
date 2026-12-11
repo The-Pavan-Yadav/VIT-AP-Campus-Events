@@ -217,7 +217,8 @@ service cloud.firestore {
     //   - updatedAt / updatedBy: optional metadata
     //
     // Collection: public_config
-    // Document ID: docId (public announcement, legal summaries & carousel config; NO PII)
+    // Document ID: docId (public announcement, legal summaries, carousel config & app_update; NO PII)
+    //   Note: 'app_update' is written exclusively via Admin SDK backend endpoints (client create/update denied).
     // Fields:
     //   - Same non-PII public banner/legal/toggle subset as platform_settings
     //   - featuredEventOrder: list (optional, max 100 items)
@@ -246,6 +247,27 @@ service cloud.firestore {
     //
     // Collection: notification_logs (Sanitized push notification delivery logs without FCM tokens; Admin SDK only; all client access denied)
     // Document ID: logId
+    //
+    // Collection: app_releases (Android APK release records; strictly Super Admin read/write only)
+    // Document ID: releaseId
+    // Fields:
+    //   - id: string (optional, 1..128, == releaseId, immutable)
+    //   - versionName: string (required, semver 3..32)
+    //   - versionCode: int (required, 1..2147483647)
+    //   - updateTitle: string (required, trimmed 2..120)
+    //   - releaseNotes: string (required, trimmed 3..4000)
+    //   - downloadUrl: string (required, https:// URL <= 2048)
+    //   - fileSize: string (required, trimmed 2..40)
+    //   - sha256Checksum: string (required, 64 hex chars)
+    //   - updateType: string (required, 'Optional' | 'Mandatory')
+    //   - reminderIntervalHours: int (required, 1..720)
+    //   - notifyAllUsers: bool (required)
+    //   - publishState: string (required, 'Draft' | 'Published')
+    //   - publishedAt: null or timestamp/string (optional, 1..60)
+    //   - notificationSent: bool (optional)
+    //   - notificationLogId: null or string (optional, 1..128)
+    //   - createdAt / updatedAt: timestamp or string (optional, 1..60, createdAt immutable)
+    //   - createdByUid / createdByName / updatedByUid: string (optional, createdBy* immutable)
     //
     // ===============================================================
 
@@ -294,6 +316,13 @@ service cloud.firestore {
              (url == '' ||
               (url.size() <= 2048 &&
                url.lower().matches("^https?://.+")));
+    }
+
+    function isValidHttpsUrl(url) {
+      return url is string &&
+             url.size() >= 11 &&
+             url.size() <= 2048 &&
+             url.lower().matches("^https://[^\\s/]+\\.[^\\s]+$");
     }
 
     function isValidEmail(email) {
@@ -704,6 +733,52 @@ service cloud.firestore {
              (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt));
     }
 
+    function isValidAppRelease(d) {
+      let k = d.keys();
+      return k.hasAll([
+               'versionName', 'versionCode', 'updateTitle', 'releaseNotes',
+               'downloadUrl', 'fileSize', 'sha256Checksum', 'updateType',
+               'reminderIntervalHours', 'notifyAllUsers', 'publishState'
+             ]) &&
+             k.hasOnly([
+               'id', 'versionName', 'versionCode', 'updateTitle', 'releaseNotes',
+               'downloadUrl', 'fileSize', 'sha256Checksum', 'updateType',
+               'reminderIntervalHours', 'notifyAllUsers', 'publishState',
+               'publishedAt', 'notificationSent', 'notificationLogId',
+               'createdAt', 'updatedAt', 'createdByUid', 'createdByName',
+               'updatedByUid'
+             ]) &&
+             (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
+             (d.versionName is string &&
+              d.versionName.size() >= 3 &&
+              d.versionName.size() <= 32 &&
+              d.versionName.matches("^\\d+\\.\\d+\\.\\d+([-+][0-9A-Za-z.-]+)?$")) &&
+             (d.versionCode is int && d.versionCode >= 1 && d.versionCode <= 2147483647) &&
+             (d.updateTitle is string && d.updateTitle.trim().size() >= 2 && d.updateTitle.size() <= 120) &&
+             (d.releaseNotes is string && d.releaseNotes.trim().size() >= 3 && d.releaseNotes.size() <= 4000) &&
+             isValidHttpsUrl(d.downloadUrl) &&
+             (d.fileSize is string && d.fileSize.trim().size() >= 2 && d.fileSize.size() <= 40) &&
+             (d.sha256Checksum is string &&
+              d.sha256Checksum.size() == 64 &&
+              d.sha256Checksum.matches("^[a-fA-F0-9]{64}$")) &&
+             d.updateType in ['Optional', 'Mandatory'] &&
+             (d.reminderIntervalHours is int &&
+              d.reminderIntervalHours >= 1 &&
+              d.reminderIntervalHours <= 720) &&
+             d.notifyAllUsers is bool &&
+             d.publishState in ['Draft', 'Published'] &&
+             (!('publishedAt' in d) || d.publishedAt == null || isValidTsOrStr(d.publishedAt)) &&
+             (!('notificationSent' in d) || d.notificationSent is bool) &&
+             (!('notificationLogId' in d) ||
+              d.notificationLogId == null ||
+              (d.notificationLogId is string && d.notificationLogId != '' && d.notificationLogId.size() <= 128)) &&
+             (!('createdAt' in d) || isValidTsOrStr(d.createdAt)) &&
+             (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt)) &&
+             (!('createdByUid' in d) || (d.createdByUid is string && d.createdByUid != '' && d.createdByUid.size() <= 128)) &&
+             (!('createdByName' in d) || (d.createdByName is string && d.createdByName != '' && d.createdByName.size() <= 120)) &&
+             (!('updatedByUid' in d) || (d.updatedByUid is string && d.updatedByUid != '' && d.updatedByUid.size() <= 128));
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -859,10 +934,28 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Public non-PII configuration (announcements, legal summaries, public flags; admin write, super_admin delete)
+    // Public non-PII configuration (announcements, legal summaries, public flags; admin write except app_update, super_admin delete)
     match /public_config/{docId} {
       allow read: if true;
-      allow create, update: if isAdmin() && isValidPublicConfig(request.resource.data);
+      allow create, update: if isAdmin() &&
+                               docId != 'app_update' &&
+                               isValidPublicConfig(request.resource.data);
+      allow delete: if isSuperAdmin();
+    }
+
+    // Android APK release records (strictly Super Admin read/write only; Admin SDK backend also mirrors latest published release to public_config/app_update)
+    match /app_releases/{releaseId} {
+      allow read: if isSuperAdmin();
+      allow create: if isSuperAdmin() &&
+                       (!('id' in request.resource.data) || request.resource.data.id == releaseId) &&
+                       (!('createdByUid' in request.resource.data) || request.resource.data.createdByUid == request.auth.uid) &&
+                       (!('updatedByUid' in request.resource.data) || request.resource.data.updatedByUid == request.auth.uid) &&
+                       isValidAppRelease(request.resource.data);
+      allow update: if isSuperAdmin() &&
+                       (!('id' in request.resource.data) || request.resource.data.id == releaseId) &&
+                       (!('updatedByUid' in request.resource.data) || request.resource.data.updatedByUid == request.auth.uid) &&
+                       areImmutableFieldsUnchanged(['id', 'createdAt', 'createdByUid', 'createdByName']) &&
+                       isValidAppRelease(request.resource.data);
       allow delete: if isSuperAdmin();
     }
 

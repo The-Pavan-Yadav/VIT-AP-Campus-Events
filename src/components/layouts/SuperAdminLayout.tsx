@@ -213,6 +213,7 @@ export function SuperAdminLayout({
         },
         { to: '/super-admin/announcements', icon: 'campaign', label: 'Announcements' },
         { to: '/super-admin/homepage', icon: 'web', label: 'Homepage Settings' },
+        { to: '/super-admin/app-updates', icon: 'smartphone', label: 'App Updates' },
         { to: '/super-admin/settings', icon: 'tune', label: 'Global Settings' },
         { to: '/super-admin/legal', icon: 'gavel', label: 'Legal Pages' },
       ],

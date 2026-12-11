@@ -62,6 +62,12 @@ import {
   isValidRegNo,
   normalizeRegNo,
 } from './superAdminAuthGuard.mjs';
+import {
+  assertMonotonicUniqueVersionCode,
+  sanitizePublicAppUpdateMetadata,
+  selectLatestPublishedRelease,
+  validateAppReleasePayload,
+} from './appUpdatesService.mjs';
 
 loadServerEnvFile();
 
@@ -321,6 +327,174 @@ const publishedEventExistsCache = new Map();
 export function invalidatePublicBootstrapCache() {
   publicBootstrapCache = null;
   publishedEventExistsCache.clear();
+}
+
+const APP_UPDATE_CACHE_TTL_MS = 120_000;
+let publicAppUpdateCache = null;
+let publicAppUpdateInFlight = null;
+
+export function invalidatePublicAppUpdateCache() {
+  publicAppUpdateCache = null;
+}
+
+async function getCachedPublicAppUpdate(adminDb, forceRefresh = false) {
+  const nowMs = Date.now();
+  if (!forceRefresh && publicAppUpdateCache && nowMs < publicAppUpdateCache.expiresAt) {
+    return publicAppUpdateCache;
+  }
+  if (!forceRefresh && publicAppUpdateInFlight) {
+    return publicAppUpdateInFlight;
+  }
+
+  publicAppUpdateInFlight = (async () => {
+    const snap = await adminDb.collection('public_config').doc('app_update').get();
+    const raw = snap.exists ? serializePlainFirestoreValue(snap.data()) : null;
+    const latestRelease =
+      raw && raw.latestRelease && typeof raw.latestRelease === 'object'
+        ? {
+            versionName: String(raw.latestRelease.versionName ?? ''),
+            versionCode: Number(raw.latestRelease.versionCode ?? 0),
+            title: String(raw.latestRelease.title ?? ''),
+            releaseNotes: String(raw.latestRelease.releaseNotes ?? ''),
+            downloadUrl: String(raw.latestRelease.downloadUrl ?? ''),
+            fileSize: String(raw.latestRelease.fileSize ?? ''),
+            sha256Checksum: String(raw.latestRelease.sha256Checksum ?? ''),
+            updateType:
+              raw.latestRelease.updateType === 'Mandatory' ? 'Mandatory' : 'Optional',
+            mandatory: Boolean(raw.latestRelease.mandatory),
+            reminderIntervalHours: Number(raw.latestRelease.reminderIntervalHours) || 24,
+            publishedAt: raw.latestRelease.publishedAt ?? null,
+          }
+        : null;
+
+    const payload = {
+      updateAvailable: Boolean(latestRelease && latestRelease.versionCode > 0),
+      latestRelease: latestRelease && latestRelease.versionCode > 0 ? latestRelease : null,
+      fetchedAt: new Date().toISOString(),
+    };
+    const etag = `"${crypto
+      .createHash('sha1')
+      .update(JSON.stringify(payload.latestRelease ?? null))
+      .digest('hex')
+      .slice(0, 16)}"`;
+    const entry = {
+      payload,
+      etag,
+      expiresAt: Date.now() + APP_UPDATE_CACHE_TTL_MS,
+    };
+    publicAppUpdateCache = entry;
+    return entry;
+  })();
+
+  try {
+    return await publicAppUpdateInFlight;
+  } finally {
+    publicAppUpdateInFlight = null;
+  }
+}
+
+async function listAppReleasesDesc(adminDb) {
+  const snap = await adminDb.collection('app_releases').limit(200).get();
+  return snap.docs
+    .map((docSnap) => ({
+      id: docSnap.id,
+      ...(serializePlainFirestoreValue(docSnap.data()) || {}),
+    }))
+    .sort((a, b) => (Number(b.versionCode) || 0) - (Number(a.versionCode) || 0));
+}
+
+async function syncPublicAppUpdateDoc(adminDb) {
+  const releases = await listAppReleasesDesc(adminDb);
+  const latestPublished = selectLatestPublishedRelease(releases);
+  const latestMeta = sanitizePublicAppUpdateMetadata(latestPublished);
+  await adminDb
+    .collection('public_config')
+    .doc('app_update')
+    .set({
+      updateAvailable: Boolean(latestMeta),
+      latestRelease: latestMeta,
+      updatedAt: new Date().toISOString(),
+    });
+  invalidatePublicAppUpdateCache();
+  return { releases, latestPublished };
+}
+
+async function maybeNotifyAppRelease({ adminDb, messaging, release, superAdmin }) {
+  if (
+    !release ||
+    release.publishState !== 'Published' ||
+    release.notifyAllUsers !== true ||
+    release.notificationSent === true
+  ) {
+    return { attempted: false };
+  }
+
+  try {
+    const settings = await getNotificationSettings(adminDb);
+    if (settings.notificationsEnabled === false) {
+      return { attempted: false, skippedReason: 'notifications_disabled' };
+    }
+
+    const lockKey = `app_update_${release.id}_v${release.versionCode}`;
+    const claimed = await claimDispatchLock(adminDb, lockKey, {
+      actorUid: superAdmin.uid,
+      releaseId: release.id,
+      versionCode: release.versionCode,
+    });
+    if (!claimed) {
+      return { attempted: false, skippedReason: 'already_notified' };
+    }
+
+    const isMandatory = release.updateType === 'Mandatory';
+    const notifTitle = isMandatory
+      ? `Mandatory Update v${release.versionName}: ${release.updateTitle}`
+      : `App Update v${release.versionName}: ${release.updateTitle}`;
+    const bodyPreview = String(release.releaseNotes || '').replace(/\s+/g, ' ').trim().slice(0, 320);
+
+    const log = await dispatchNotification({
+      adminDb,
+      messaging,
+      input: {
+        title: notifTitle.slice(0, 120),
+        body:
+          bodyPreview ||
+          `VIT-AP Campus Events Android v${release.versionName} is now available for download.`,
+        channelId: 'campus_announcements',
+        targetAudience: 'topic_all',
+        targetType: 'announcement',
+        badgeText: isMandatory ? 'Mandatory Update' : 'App Update',
+        critical: isMandatory,
+        idempotencyKey: lockKey,
+      },
+      actor: {
+        uid: superAdmin.uid,
+        name: superAdmin.name || 'Super Admin',
+        role: 'Super Admin',
+        isSuper: true,
+      },
+    });
+
+    const notified = log.status !== 'Failed';
+    await adminDb
+      .collection('app_releases')
+      .doc(release.id)
+      .set(
+        {
+          notificationSent: notified,
+          notificationLogId: log.id ?? null,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true },
+      );
+
+    return { attempted: true, status: log.status, logId: log.id };
+  } catch (err) {
+    return {
+      attempted: true,
+      status: 'Failed',
+      error: err instanceof Error ? err.message : 'Notification dispatch failed',
+    };
+  }
 }
 
 function serializePlainFirestoreValue(val) {
@@ -813,6 +987,25 @@ export async function handleApiRequest(req, res, deps = {}) {
           },
           cacheHeaders,
         );
+        return;
+      }
+      send(200, entry.payload, cacheHeaders);
+      return;
+    }
+
+    // Lightweight CDN-cached public Android version-check endpoint (returns latest Published metadata only)
+    if (req.method === 'GET' && url.pathname === '/api/public/app-update') {
+      const entry = await getCachedPublicAppUpdate(adminDb, false);
+      const cacheHeaders = {
+        'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+        ETag: entry.etag,
+      };
+      if (req.headers['if-none-match'] === entry.etag) {
+        res.writeHead(304, {
+          ...buildCorsHeaders(req),
+          ...cacheHeaders,
+        });
+        res.end();
         return;
       }
       send(200, entry.payload, cacheHeaders);
@@ -2926,6 +3119,236 @@ export async function handleApiRequest(req, res, deps = {}) {
         targetIp: clientIp,
       });
       send(200, { ok: true, id: logId });
+      return;
+    }
+
+    // App Updates Management (Exclusive to authenticated Super Admin)
+    if (req.method === 'GET' && url.pathname === '/api/super-admin/app-updates') {
+      const releases = await listAppReleasesDesc(adminDb);
+      const latestPublished = selectLatestPublishedRelease(releases);
+      send(200, { releases, latestPublished });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/super-admin/app-updates') {
+      const body = await readJsonBody(req);
+      const input = validateAppReleasePayload(body, { requireFull: true });
+
+      if (
+        input.publishState === 'Published' &&
+        input.updateType === 'Mandatory' &&
+        body?.confirmedMandatory !== true
+      ) {
+        send(400, {
+          error: 'Confirmation is required before publishing a Mandatory Android update.',
+        });
+        return;
+      }
+
+      const existingReleases = await listAppReleasesDesc(adminDb);
+      assertMonotonicUniqueVersionCode({
+        nextVersionCode: input.versionCode,
+        existingReleases,
+        editingReleaseId: null,
+      });
+
+      const nowIso = new Date().toISOString();
+      const docRef = adminDb.collection('app_releases').doc();
+      let releaseDoc = {
+        id: docRef.id,
+        ...input,
+        publishedAt: input.publishState === 'Published' ? nowIso : null,
+        notificationSent: false,
+        notificationLogId: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        createdByUid: superAdmin.uid,
+        createdByName: superAdmin.name || 'Super Admin',
+        updatedByUid: superAdmin.uid,
+      };
+
+      await docRef.set(releaseDoc);
+      const notificationResult = await maybeNotifyAppRelease({
+        adminDb,
+        messaging: getMessagingClient(),
+        release: releaseDoc,
+        superAdmin,
+      });
+      if (notificationResult.attempted && notificationResult.logId) {
+        releaseDoc = {
+          ...releaseDoc,
+          notificationSent: notificationResult.status !== 'Failed',
+          notificationLogId: notificationResult.logId,
+        };
+      }
+
+      const { releases, latestPublished } = await syncPublicAppUpdateDoc(adminDb);
+      const savedRelease = releases.find((r) => r.id === releaseDoc.id) ?? releaseDoc;
+
+      await recordAuditLog(adminDb, {
+        adminId: 'SUPER-ADMIN',
+        adminName: superAdmin.name || 'Super Admin',
+        actorUid: superAdmin.uid,
+        event:
+          input.publishState === 'Published'
+            ? `Published Android App v${input.versionName} (code ${input.versionCode}, ${input.updateType})`
+            : `Saved Android App draft v${input.versionName} (code ${input.versionCode}, ${input.updateType})`,
+        targetRecord: releaseDoc.id,
+        targetIp: clientIp,
+      });
+
+      send(201, {
+        ok: true,
+        release: savedRelease,
+        releases,
+        latestPublished,
+        notificationResult,
+      });
+      return;
+    }
+
+    const appUpdateMatch = url.pathname.match(/^\/api\/super-admin\/app-updates\/([^/]+)$/);
+    if (appUpdateMatch && req.method === 'PATCH') {
+      const releaseId = decodeURIComponent(appUpdateMatch[1]);
+      const docRef = adminDb.collection('app_releases').doc(releaseId);
+      const existingSnap = await docRef.get();
+      if (!existingSnap.exists) {
+        send(404, { error: 'App release record not found.' });
+        return;
+      }
+
+      const existing = {
+        id: existingSnap.id,
+        ...(serializePlainFirestoreValue(existingSnap.data()) || {}),
+      };
+      const body = await readJsonBody(req);
+      const patch = validateAppReleasePayload(body, { requireFull: false });
+
+      const draftEditableFields = [
+        'versionName',
+        'versionCode',
+        'updateTitle',
+        'releaseNotes',
+        'downloadUrl',
+        'fileSize',
+        'sha256Checksum',
+        'reminderIntervalHours',
+      ];
+      const touchesDraftFields = draftEditableFields.some((key) => key in patch);
+      if (existing.publishState === 'Published' && touchesDraftFields) {
+        send(400, {
+          error:
+            'Published releases are locked for integrity. Unpublish this release first before editing metadata, or only toggle Mandatory/Published state.',
+        });
+        return;
+      }
+
+      const nextPublishState = patch.publishState ?? existing.publishState;
+      const nextUpdateType = patch.updateType ?? existing.updateType;
+      const nextVersionCode = patch.versionCode ?? Number(existing.versionCode);
+
+      const transitioningToPublishedMandatory =
+        nextPublishState === 'Published' &&
+        nextUpdateType === 'Mandatory' &&
+        !(existing.publishState === 'Published' && existing.updateType === 'Mandatory');
+
+      if (transitioningToPublishedMandatory && body?.confirmedMandatory !== true) {
+        send(400, {
+          error: 'Confirmation is required before activating a Mandatory Android update.',
+        });
+        return;
+      }
+
+      const existingReleases = await listAppReleasesDesc(adminDb);
+      if (nextVersionCode !== Number(existing.versionCode)) {
+        assertMonotonicUniqueVersionCode({
+          nextVersionCode,
+          existingReleases,
+          editingReleaseId: releaseId,
+        });
+      }
+
+      const nowIso = new Date().toISOString();
+      const mergedUpdate = {
+        ...patch,
+        updatedAt: nowIso,
+        updatedByUid: superAdmin.uid,
+        ...(patch.publishState === 'Published' && !existing.publishedAt
+          ? { publishedAt: nowIso }
+          : {}),
+      };
+
+      await docRef.set(mergedUpdate, { merge: true });
+      const updatedRelease = { ...existing, ...mergedUpdate };
+
+      const notificationResult = await maybeNotifyAppRelease({
+        adminDb,
+        messaging: getMessagingClient(),
+        release: updatedRelease,
+        superAdmin,
+      });
+
+      const { releases, latestPublished } = await syncPublicAppUpdateDoc(adminDb);
+      const refreshed = releases.find((r) => r.id === releaseId) ?? updatedRelease;
+
+      let auditSummary = `Updated Android App release v${refreshed.versionName} (code ${refreshed.versionCode})`;
+      if (patch.publishState && patch.publishState !== existing.publishState) {
+        auditSummary =
+          patch.publishState === 'Published'
+            ? `Published Android App v${refreshed.versionName} (code ${refreshed.versionCode}, ${refreshed.updateType})`
+            : `Unpublished Android App v${refreshed.versionName} (code ${refreshed.versionCode})`;
+      } else if (patch.updateType && patch.updateType !== existing.updateType) {
+        auditSummary = `Changed Android App v${refreshed.versionName} update type to ${patch.updateType}`;
+      }
+
+      await recordAuditLog(adminDb, {
+        adminId: 'SUPER-ADMIN',
+        adminName: superAdmin.name || 'Super Admin',
+        actorUid: superAdmin.uid,
+        event: auditSummary,
+        targetRecord: releaseId,
+        targetIp: clientIp,
+      });
+
+      send(200, {
+        ok: true,
+        release: refreshed,
+        releases,
+        latestPublished,
+        notificationResult,
+      });
+      return;
+    }
+
+    if (appUpdateMatch && req.method === 'DELETE') {
+      const releaseId = decodeURIComponent(appUpdateMatch[1]);
+      const docRef = adminDb.collection('app_releases').doc(releaseId);
+      const existingSnap = await docRef.get();
+      if (!existingSnap.exists) {
+        send(404, { error: 'App release record not found.' });
+        return;
+      }
+      const existing = existingSnap.data();
+      if (existing?.publishState === 'Published') {
+        send(400, {
+          error: 'Unpublish a live release before deleting it from history.',
+        });
+        return;
+      }
+
+      await docRef.delete();
+      const { releases, latestPublished } = await syncPublicAppUpdateDoc(adminDb);
+
+      await recordAuditLog(adminDb, {
+        adminId: 'SUPER-ADMIN',
+        adminName: superAdmin.name || 'Super Admin',
+        actorUid: superAdmin.uid,
+        event: `Deleted draft Android App release v${existing?.versionName ?? ''} (code ${existing?.versionCode ?? ''})`,
+        targetRecord: releaseId,
+        targetIp: clientIp,
+      });
+
+      send(200, { ok: true, id: releaseId, releases, latestPublished });
       return;
     }
 
