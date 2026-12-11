@@ -70,18 +70,20 @@ export function AdminOdPage() {
                 <tr key={ev.id}>
                   <td className="px-gutter-md py-gutter-sm">
                     <div className="font-title text-title-md">{ev.title}</div>
-                    <div className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {ev.organizer}
-                    </div>
+                    {ev.organizer && (
+                      <div className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {ev.organizer}
+                      </div>
+                    )}
                   </td>
                   <td className="px-gutter-md py-gutter-sm">
                     <OdBadge status={ev.odStatus} compact />
                   </td>
                   <td className="px-gutter-md py-gutter-sm font-body text-body-sm">
-                    {ev.odAuthority ?? '—'}
+                    {ev.odAuthority || '—'}
                   </td>
                   <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm tabular-nums">
-                    {ev.odTimeSlots ?? `${ev.dateLabel} · ${ev.timeLabel}`}
+                    {ev.odTimeSlots || [ev.dateLabel, ev.timeLabel].filter(Boolean).join(' · ') || '—'}
                   </td>
                   <td className="px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {ev.odConfirmationSource ?? 'Pending'}

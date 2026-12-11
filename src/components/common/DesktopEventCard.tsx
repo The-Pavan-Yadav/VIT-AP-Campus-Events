@@ -15,6 +15,7 @@ export function DesktopEventCard({ event, featuredAction = false }: DesktopEvent
   const isSaved = savedEventIds.includes(event.id);
   const shortDeadline = event.registrationDeadline.split('·')[0].trim();
   const shortPrizeOrFee = event.prizeOrFee.split('·')[0].trim();
+  const dateTimeText = [event.dateLabel, event.timeLabel].filter(Boolean).join(' · ');
 
   return (
     <article className="w-full max-w-[260px] h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline rounded-md overflow-hidden flex flex-col justify-between transition-colors duration-state-change ease-state-change">
@@ -32,9 +33,13 @@ export function DesktopEventCard({ event, featuredAction = false }: DesktopEvent
 
         <div className="p-2.5 flex flex-col gap-1.5 min-w-0">
           <div className="flex items-center justify-between gap-1.5 min-w-0">
-            <span className="font-label text-[11px] leading-4 text-light-primary dark:text-dark-primary truncate">
-              {event.category}
-            </span>
+            {event.category ? (
+              <span className="font-label text-[11px] leading-4 text-light-primary dark:text-dark-primary truncate">
+                {event.category}
+              </span>
+            ) : (
+              <span />
+            )}
             <LifecycleBadge status={event.lifecycleStatus} compact />
           </div>
 
@@ -50,35 +55,43 @@ export function DesktopEventCard({ event, featuredAction = false }: DesktopEvent
           </header>
 
           <div className="flex flex-col gap-1 pt-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0">
-            <div className="flex items-center gap-1 min-w-0">
-              <span className="material-symbols-outlined text-[13px] shrink-0" aria-hidden="true">
-                calendar_today
-              </span>
-              <span className="font-mono text-[11px] leading-4 tabular-nums truncate">
-                {event.dateLabel} · {event.timeLabel}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 min-w-0">
-              <span className="material-symbols-outlined text-[13px] shrink-0" aria-hidden="true">
-                location_on
-              </span>
-              <span className="font-body text-[11.5px] leading-4 truncate">{event.venue}</span>
-            </div>
+            {dateTimeText && (
+              <div className="flex items-center gap-1 min-w-0">
+                <span className="material-symbols-outlined text-[13px] shrink-0" aria-hidden="true">
+                  calendar_today
+                </span>
+                <span className="font-mono text-[11px] leading-4 tabular-nums truncate">
+                  {dateTimeText}
+                </span>
+              </div>
+            )}
+            {event.venue && (
+              <div className="flex items-center gap-1 min-w-0">
+                <span className="material-symbols-outlined text-[13px] shrink-0" aria-hidden="true">
+                  location_on
+                </span>
+                <span className="font-body text-[11.5px] leading-4 truncate">{event.venue}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-1 pt-1 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50">
               <OdBadge status={event.odStatus} compact />
-              <div className="flex items-center gap-1 font-mono text-[10.5px] leading-4 tabular-nums truncate">
-                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                  {shortDeadline}
-                </span>
-                {shortPrizeOrFee && (
-                  <>
+              {(shortDeadline || shortPrizeOrFee) && (
+                <div className="flex items-center gap-1 font-mono text-[10.5px] leading-4 tabular-nums truncate">
+                  {shortDeadline && (
+                    <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                      {shortDeadline}
+                    </span>
+                  )}
+                  {shortDeadline && shortPrizeOrFee && (
                     <span className="text-light-outline dark:text-dark-outline">·</span>
+                  )}
+                  {shortPrizeOrFee && (
                     <span className="text-light-on-surface dark:text-dark-on-surface truncate">
                       {shortPrizeOrFee}
                     </span>
-                  </>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

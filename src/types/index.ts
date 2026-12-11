@@ -28,7 +28,7 @@ export interface CampusEvent {
   title: string;
   organizer: string;
   organizerInitials: string;
-  category: EventCategory;
+  category: EventCategory | '';
   tags?: string[];
   shortDescription?: string;
   dateLabel: string;

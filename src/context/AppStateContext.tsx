@@ -1407,7 +1407,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       clicks: 0,
     };
     setRawEvents((prev) =>
-      [...prev, createdEvent].sort((a, b) => a.isoDate.localeCompare(b.isoDate)),
+      [...prev, createdEvent].sort((a, b) =>
+        (a.isoDate || '9999-99-99').localeCompare(b.isoDate || '9999-99-99'),
+      ),
     );
     invalidateCache('events:');
     if (isEligibleForFeaturedCarousel(createdEvent)) {
@@ -1449,16 +1451,23 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       cleanPatch.featured = false;
     }
 
-    await updateDoc(
-      doc(db, 'events', id),
-      stripUndefined({
-        ...cleanPatch,
-        updatedAt: serverTimestamp(),
-      }),
-    );
+    const firestorePatch: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    for (const [k, v] of Object.entries(cleanPatch)) {
+      firestorePatch[k] = v === undefined ? deleteField() : v;
+    }
+
+    await updateDoc(doc(db, 'events', id), firestorePatch);
     if (mergedNext) {
       const nextEv = { ...mergedNext, ...cleanPatch } as CampusEvent;
-      setRawEvents((prev) => prev.map((ev) => (ev.id === id ? nextEv : ev)));
+      setRawEvents((prev) =>
+        prev
+          .map((ev) => (ev.id === id ? nextEv : ev))
+          .sort((a, b) =>
+            (a.isoDate || '9999-99-99').localeCompare(b.isoDate || '9999-99-99'),
+          ),
+      );
     }
     invalidateCache('events:');
 
@@ -1477,7 +1486,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
     if (
       previous?.posterPublicId &&
-      cleanPatch.posterPublicId !== undefined &&
+      'posterPublicId' in cleanPatch &&
       cleanPatch.posterPublicId !== previous.posterPublicId
     ) {
       void cleanupUnusedMedia(previous.posterPublicId);
@@ -1690,16 +1699,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       await addEvent({
         title: target.title,
         organizer: target.organizer,
-        organizerInitials: initials || 'VA',
+        organizerInitials: initials || '',
         category: target.category,
         dateLabel: target.dateLabel,
-        isoDate: new Date().toISOString().slice(0, 10),
+        isoDate: '',
         timeLabel: target.timeLabel,
         venue: target.venue,
-        registrationDeadline: `${target.dateLabel} · 12:00 PM`,
-        prizeOrFee: 'Free Entry',
+        registrationDeadline: target.dateLabel ? `${target.dateLabel} · 12:00 PM` : '',
+        prizeOrFee: '',
         odStatus: target.odRequested,
-        odAuthority: 'Student Organizer Cell',
+        odAuthority: '',
         odConfirmationSource: 'Approved via Admin Submissions',
         lifecycleStatus: 'Upcoming',
         publishState: 'Published',
@@ -1707,9 +1716,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         posterUrl: target.posterUrl ?? '',
         posterPublicId: target.posterPublicId,
         description: target.description,
-        schedule: [{ time: target.timeLabel, title: 'Main Session', detail: target.venue }],
-        rules: ['Carry VIT-AP Student ID card.'],
-        registrationUrl: '#register',
+        schedule:
+          target.timeLabel || target.venue
+            ? [{ time: target.timeLabel, title: 'Main Session', detail: target.venue }]
+            : [],
+        rules: [],
+        registrationUrl: '',
       });
       await logAdminAction(
         `Approved submission: ${target.title}`,

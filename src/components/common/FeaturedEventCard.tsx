@@ -12,6 +12,7 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
   const { savedEventIds, toggleBookmark } = useAppState();
   const isSaved = savedEventIds.includes(event.id);
   const shortDeadline = event.registrationDeadline.split('·')[0].trim();
+  const dateTimeText = [event.dateLabel, event.timeLabel].filter(Boolean).join(' · ');
 
   return (
     <article className="w-full flex flex-row items-stretch gap-2.5 sm:gap-3 md:gap-4 p-2.5 sm:p-3 md:p-3.5 rounded-xl md:rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline transition-colors duration-state-change shadow-2xs">
@@ -32,9 +33,13 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
       <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
         <div className="flex flex-col gap-1 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
-            <span className="font-label text-[10.5px] md:text-[11px] leading-4 text-light-primary dark:text-dark-primary font-medium truncate">
-              {event.category}
-            </span>
+            {event.category ? (
+              <span className="font-label text-[10.5px] md:text-[11px] leading-4 text-light-primary dark:text-dark-primary font-medium truncate">
+                {event.category}
+              </span>
+            ) : (
+              <span />
+            )}
             <OdBadge status={event.odStatus} compact />
           </div>
 
@@ -47,32 +52,40 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
             </h3>
           </Link>
 
-          <div className="flex flex-col gap-0.5 pt-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0">
-            <div className="flex items-center gap-1 min-w-0">
-              <span className="material-symbols-outlined text-[12px] md:text-[13px] shrink-0" aria-hidden="true">
-                calendar_today
-              </span>
-              <span className="font-mono text-[10.5px] md:text-[11.5px] leading-4 tabular-nums truncate">
-                {event.dateLabel} · {event.timeLabel}
-              </span>
+          {(dateTimeText || event.venue || shortDeadline) && (
+            <div className="flex flex-col gap-0.5 pt-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0">
+              {dateTimeText && (
+                <div className="flex items-center gap-1 min-w-0">
+                  <span className="material-symbols-outlined text-[12px] md:text-[13px] shrink-0" aria-hidden="true">
+                    calendar_today
+                  </span>
+                  <span className="font-mono text-[10.5px] md:text-[11.5px] leading-4 tabular-nums truncate">
+                    {dateTimeText}
+                  </span>
+                </div>
+              )}
+              {event.venue && (
+                <div className="flex items-center gap-1 min-w-0">
+                  <span className="material-symbols-outlined text-[12px] md:text-[13px] shrink-0" aria-hidden="true">
+                    location_on
+                  </span>
+                  <span className="font-body text-[10.5px] md:text-[11.5px] leading-4 truncate">
+                    {event.venue}
+                  </span>
+                </div>
+              )}
+              {shortDeadline && (
+                <div className="flex items-center gap-1 min-w-0">
+                  <span className="material-symbols-outlined text-[12px] md:text-[13px] shrink-0" aria-hidden="true">
+                    schedule
+                  </span>
+                  <span className="font-mono text-[10.5px] md:text-[11px] leading-4 tabular-nums truncate">
+                    Closes {shortDeadline}
+                  </span>
+                </div>
+              )}
             </div>
-            <div className="flex items-center gap-1 min-w-0">
-              <span className="material-symbols-outlined text-[12px] md:text-[13px] shrink-0" aria-hidden="true">
-                location_on
-              </span>
-              <span className="font-body text-[10.5px] md:text-[11.5px] leading-4 truncate">
-                {event.venue}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 min-w-0">
-              <span className="material-symbols-outlined text-[12px] md:text-[13px] shrink-0" aria-hidden="true">
-                schedule
-              </span>
-              <span className="font-mono text-[10.5px] md:text-[11px] leading-4 tabular-nums truncate">
-                Closes {shortDeadline}
-              </span>
-            </div>
-          </div>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">

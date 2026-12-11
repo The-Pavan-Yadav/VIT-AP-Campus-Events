@@ -412,15 +412,17 @@ export function AdminDashboardPage() {
                 >
                   <div className="flex items-center gap-gutter-sm min-w-0">
                     <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant w-16 shrink-0">
-                      {ev.dateLabel.replace(' 2026', '')}
+                      {ev.dateLabel ? ev.dateLabel.replace(' 2026', '') : '—'}
                     </span>
                     <div className="min-w-0">
                       <p className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface truncate">
                         {ev.title}
                       </p>
-                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                        {ev.venue} · {ev.organizer}
-                      </p>
+                      {(ev.venue || ev.organizer) && (
+                        <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                          {[ev.venue, ev.organizer].filter(Boolean).join(' · ')}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <OdBadge status={ev.odStatus} compact />

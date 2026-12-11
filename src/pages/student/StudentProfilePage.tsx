@@ -161,9 +161,13 @@ export function StudentProfilePage() {
                 >
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary">
-                        {ev.dateLabel}
-                      </span>
+                      {ev.dateLabel ? (
+                        <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary">
+                          {ev.dateLabel}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
                       <OdBadge status={ev.odStatus} compact />
                     </div>
                     <Link
@@ -172,9 +176,11 @@ export function StudentProfilePage() {
                     >
                       {ev.title}
                     </Link>
-                    <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {ev.venue}
-                    </span>
+                    {ev.venue && (
+                      <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {ev.venue}
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center justify-between pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <button

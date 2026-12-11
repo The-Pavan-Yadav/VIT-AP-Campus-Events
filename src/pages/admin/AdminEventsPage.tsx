@@ -157,15 +157,19 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
                   >
                     <td className="px-gutter-md py-gutter-sm">
                       <div className="font-title text-title-md">{ev.title}</div>
-                      <div className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        {ev.organizer} · {ev.category}
-                      </div>
+                      {(ev.organizer || ev.category) && (
+                        <div className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          {[ev.organizer, ev.category].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
                     </td>
                     <td className="px-gutter-md py-gutter-sm">
-                      <div className="font-mono text-mono-sm tabular-nums">{ev.dateLabel}</div>
-                      <div className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        {ev.venue}
-                      </div>
+                      <div className="font-mono text-mono-sm tabular-nums">{ev.dateLabel || '—'}</div>
+                      {ev.venue && (
+                        <div className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          {ev.venue}
+                        </div>
+                      )}
                     </td>
                     <td className="px-gutter-md py-gutter-sm">
                       <OdBadge status={ev.odStatus} compact />

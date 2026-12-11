@@ -12,7 +12,6 @@ import {
   calculateEventLifecycleStatus,
   formatIstDateTimeDisplay,
   formatIstDisplayDate,
-  getNowIst,
 } from '../../lib/eventLifecycle';
 import { auth } from '../../lib/firebase';
 import { mediaApi } from '../../lib/superAdminApi';
@@ -46,17 +45,14 @@ export function CreateEventPage() {
 
   const existing = id ? [...events, ...pastEvents].find((e) => e.id === id) : undefined;
   const isEdit = Boolean(existing);
-  const { todayIso } = getNowIst();
 
   const formRef = useRef<HTMLFormElement>(null);
 
   // 1. Basic Event Information
   const [title, setTitle] = useState(existing?.title ?? '');
-  const [category, setCategory] = useState<EventCategory>(existing?.category ?? 'Hackathons');
+  const [category, setCategory] = useState<EventCategory | ''>(existing?.category ?? '');
   const [tagsInput, setTagsInput] = useState(existing?.tags?.join(', ') ?? '');
-  const [shortDescription, setShortDescription] = useState(
-    existing?.shortDescription ?? existing?.description.slice(0, 140) ?? '',
-  );
+  const [shortDescription, setShortDescription] = useState(existing?.shortDescription ?? '');
   const [description, setDescription] = useState(existing?.description ?? '');
 
   // 2. Poster Upload & Preview (Cloudinary)
@@ -65,13 +61,13 @@ export function CreateEventPage() {
 
   // 3. Schedule & Venue
   const [startDateTime, setStartDateTime] = useState(
-    existing?.startDateTime ?? `${existing?.isoDate ?? todayIso}T09:00`,
+    existing?.startDateTime ?? (existing?.isoDate ? `${existing.isoDate}T09:00` : ''),
   );
   const [endDateTime, setEndDateTime] = useState(
-    existing?.endDateTime ?? `${existing?.isoDate ?? todayIso}T17:00`,
+    existing?.endDateTime ?? (existing?.isoDate ? `${existing.isoDate}T17:00` : ''),
   );
-  const [mode, setMode] = useState<'Offline (On Campus)' | 'Online' | 'Hybrid'>(
-    existing?.mode ?? 'Offline (On Campus)',
+  const [mode, setMode] = useState<'Offline (On Campus)' | 'Online' | 'Hybrid' | ''>(
+    existing?.mode ?? '',
   );
   const [venue, setVenue] = useState(existing?.venue ?? '');
 
@@ -82,25 +78,23 @@ export function CreateEventPage() {
       : '',
   );
   const [registrationDeadlineIso, setRegistrationDeadlineIso] = useState(
-    existing?.registrationDeadlineIso ?? `${todayIso}T23:59`,
+    existing?.registrationDeadlineIso ?? '',
   );
   const [registrationFee, setRegistrationFee] = useState(
-    existing?.registrationFee ?? 'Free',
+    existing?.registrationFee ?? '',
   );
   const [capacity, setCapacity] = useState<string>(
-    existing?.capacity ? String(existing.capacity) : '120',
+    existing?.capacity ? String(existing.capacity) : '',
   );
 
   // 5. Eligibility, Team Size & Prizes
-  const [eligibility, setEligibility] = useState(
-    existing?.eligibility ?? 'All VIT-AP B.Tech / M.Tech students',
-  );
+  const [eligibility, setEligibility] = useState(existing?.eligibility ?? '');
   const [prizePool, setPrizePool] = useState(existing?.prizePool ?? '');
   const [minTeamSize, setMinTeamSize] = useState<string>(
-    existing?.minTeamSize ? String(existing.minTeamSize) : '1',
+    existing?.minTeamSize ? String(existing.minTeamSize) : '',
   );
   const [maxTeamSize, setMaxTeamSize] = useState<string>(
-    existing?.maxTeamSize ? String(existing.maxTeamSize) : '4',
+    existing?.maxTeamSize ? String(existing.maxTeamSize) : '',
   );
 
   // 6. On Duty (OD) Information (defaults to Not Confirmed on create)
@@ -179,11 +173,17 @@ export function CreateEventPage() {
     if (prizePool.trim() && registrationFee.trim()) {
       return `${prizePool.trim()} · ${registrationFee.trim()}`;
     }
-    return prizePool.trim() || registrationFee.trim() || 'Free Entry';
+    return prizePool.trim() || registrationFee.trim() || '';
   }, [prizePool, registrationFee]);
 
   const submitWithState = async (publishState: PublishState, overrideScheduleTime?: string) => {
-    if (publishState === 'Published' && formRef.current && !formRef.current.reportValidity()) {
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) {
+      showToast('Event name is required.', 'error');
+      formRef.current?.reportValidity();
+      return;
+    }
+    if (formRef.current && !formRef.current.reportValidity()) {
       return;
     }
 
@@ -192,41 +192,76 @@ export function CreateEventPage() {
       .map((t) => t.trim())
       .filter(Boolean);
 
-    const orgLabel = organizer.trim() || 'VIT-AP Student Chapter';
+    const orgLabel = organizer.trim();
     const initials = orgLabel
-      .split(' ')
-      .map((w) => w[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase();
+      ? orgLabel
+          .split(' ')
+          .filter(Boolean)
+          .map((w) => w[0])
+          .join('')
+          .slice(0, 2)
+          .toUpperCase()
+      : '';
 
     const showOdFields = odStatus === 'available' || odStatus === 'pending';
 
     const persistedPosterUrl =
       posterUrl && posterUrl.startsWith('http') ? posterUrl : '';
 
+    const parsedMinTeam = minTeamSize.trim() ? Number(minTeamSize) : undefined;
+    const parsedMaxTeam = maxTeamSize.trim() ? Number(maxTeamSize) : undefined;
+    const parsedCapacity = capacity.trim() ? Number(capacity) : undefined;
+
+    const generatedSchedule: CampusEvent['schedule'] = [];
+    if (formattedSchedule.startFmt.timeLabel) {
+      generatedSchedule.push({
+        time: formattedSchedule.startFmt.timeLabel,
+        title: 'Event Begins',
+        detail: venue.trim() || mode || '',
+      });
+    }
+    if (formattedSchedule.endFmt.timeLabel) {
+      generatedSchedule.push({
+        time: formattedSchedule.endFmt.timeLabel,
+        title: 'Scheduled Wrap-Up',
+        detail: formattedSchedule.endFmt.dateLabel || '',
+      });
+    }
+
+    const generatedRules: string[] = [];
+    if (eligibility.trim()) {
+      generatedRules.push(`Eligibility: ${eligibility.trim()}`);
+    }
+    if (parsedMinTeam !== undefined || parsedMaxTeam !== undefined) {
+      const teamLabel =
+        parsedMinTeam !== undefined && parsedMaxTeam !== undefined
+          ? `${parsedMinTeam}–${parsedMaxTeam}`
+          : `${parsedMinTeam ?? parsedMaxTeam}`;
+      generatedRules.push(`Team size: ${teamLabel} member(s).`);
+    }
+
     const payload: Omit<CampusEvent, 'id' | 'views' | 'clicks'> = {
-      title: title.trim() || 'Untitled Campus Event',
+      title: trimmedTitle,
       organizer: orgLabel,
-      organizerInitials: initials || 'VA',
+      organizerInitials: initials,
       category,
       tags,
-      shortDescription: shortDescription.trim(),
+      shortDescription: shortDescription.trim() || undefined,
       dateLabel: formattedSchedule.startFmt.dateLabel,
       isoDate: formattedSchedule.startFmt.isoDate,
       timeLabel: formattedSchedule.startFmt.timeLabel,
-      startDateTime,
-      endDateTime,
-      mode,
-      venue: venue.trim() || (mode === 'Online' ? 'Online Session' : 'VIT-AP Campus'),
+      startDateTime: startDateTime || undefined,
+      endDateTime: endDateTime || undefined,
+      mode: mode || undefined,
+      venue: venue.trim(),
       registrationDeadline: formattedSchedule.deadlineFmt,
-      registrationDeadlineIso,
-      registrationFee: registrationFee.trim() || 'Free',
+      registrationDeadlineIso: registrationDeadlineIso || undefined,
+      registrationFee: registrationFee.trim() || undefined,
       prizePool: prizePool.trim() || undefined,
-      capacity: capacity ? Number(capacity) : undefined,
+      capacity: Number.isFinite(parsedCapacity) ? parsedCapacity : undefined,
       eligibility: eligibility.trim() || undefined,
-      minTeamSize: minTeamSize ? Number(minTeamSize) : 1,
-      maxTeamSize: maxTeamSize ? Number(maxTeamSize) : 4,
+      minTeamSize: Number.isFinite(parsedMinTeam) ? parsedMinTeam : undefined,
+      maxTeamSize: Number.isFinite(parsedMaxTeam) ? parsedMaxTeam : undefined,
       prizeOrFee: prizeOrFeeSummary,
       odStatus,
       odAuthority: showOdFields ? odAuthority.trim() || undefined : undefined,
@@ -240,9 +275,7 @@ export function CreateEventPage() {
         : undefined,
       odConfirmationSource: showOdFields
         ? odConfirmationSource.trim() || undefined
-        : odStatus === 'none'
-        ? 'No OD issued'
-        : 'Pending official confirmation',
+        : undefined,
       odNotes: showOdFields ? odNotes.trim() || undefined : undefined,
       organizerContactName: organizerContactName.trim() || undefined,
       organizerPhone: organizerPhone.trim() || undefined,
@@ -256,25 +289,13 @@ export function CreateEventPage() {
       posterUrl: persistedPosterUrl,
       posterPublicId: posterPublicId || undefined,
       description: description.trim() || shortDescription.trim(),
-      schedule: existing?.schedule ?? [
-        {
-          time: formattedSchedule.startFmt.timeLabel,
-          title: 'Event Begins',
-          detail: venue.trim() || mode,
-        },
-        {
-          time: formattedSchedule.endFmt.timeLabel,
-          title: 'Scheduled Wrap-Up',
-          detail: formattedSchedule.endFmt.dateLabel,
-        },
-      ],
+      schedule:
+        existing?.schedule && existing.schedule.length > 0
+          ? existing.schedule
+          : generatedSchedule,
       rules:
-        existing?.rules ??
-        [
-          eligibility.trim() ? `Eligibility: ${eligibility.trim()}` : 'Open to VIT-AP students.',
-          `Team size: ${minTeamSize || 1}–${maxTeamSize || 4} member(s).`,
-        ],
-      registrationUrl: registrationUrl.trim() || '#register',
+        existing?.rules && existing.rules.length > 0 ? existing.rules : generatedRules,
+      registrationUrl: registrationUrl.trim(),
     };
 
     try {
@@ -400,7 +421,7 @@ export function CreateEventPage() {
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
               <label className="md:col-span-2 flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">Event title *</span>
+                <span className="font-label text-label-md">Event name *</span>
                 <input
                   type="text"
                   required
@@ -412,12 +433,13 @@ export function CreateEventPage() {
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">Event category *</span>
+                <span className="font-label text-label-md">Event category</span>
                 <select
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as EventCategory)}
+                  onChange={(e) => setCategory(e.target.value as EventCategory | '')}
                   className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
                 >
+                  <option value="">Select category</option>
                   {CATEGORY_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
@@ -438,10 +460,9 @@ export function CreateEventPage() {
               </label>
 
               <label className="md:col-span-2 flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">Short description *</span>
+                <span className="font-label text-label-md">Short description</span>
                 <input
                   type="text"
-                  required
                   value={shortDescription}
                   onChange={(e) => setShortDescription(e.target.value)}
                   placeholder="One-sentence summary shown on event cards"
@@ -450,10 +471,9 @@ export function CreateEventPage() {
               </label>
 
               <label className="md:col-span-2 flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">Detailed description *</span>
+                <span className="font-label text-label-md">Detailed description</span>
                 <textarea
                   rows={4}
-                  required
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Tracks, agenda, judging criteria, and prerequisites..."
@@ -491,18 +511,21 @@ export function CreateEventPage() {
                 3. Schedule &amp; Venue
               </h2>
               <div className="flex items-center gap-2">
-                <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {formattedSchedule.startFmt.dateLabel} · {formattedSchedule.startFmt.timeLabel}
-                </span>
+                {(formattedSchedule.startFmt.dateLabel || formattedSchedule.startFmt.timeLabel) && (
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {[formattedSchedule.startFmt.dateLabel, formattedSchedule.startFmt.timeLabel]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                )}
                 <LifecycleBadge status={formattedSchedule.lifecycle} />
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">Start date &amp; time *</span>
+                <span className="font-label text-label-md">Start date &amp; time</span>
                 <input
                   type="datetime-local"
-                  required
                   value={startDateTime}
                   onChange={(e) => setStartDateTime(e.target.value)}
                   className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
@@ -510,10 +533,9 @@ export function CreateEventPage() {
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">End date &amp; time *</span>
+                <span className="font-label text-label-md">End date &amp; time</span>
                 <input
                   type="datetime-local"
-                  required
                   value={endDateTime}
                   onChange={(e) => setEndDateTime(e.target.value)}
                   className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
@@ -525,23 +547,25 @@ export function CreateEventPage() {
                 <select
                   value={mode}
                   onChange={(e) =>
-                    setMode(e.target.value as 'Offline (On Campus)' | 'Online' | 'Hybrid')
+                    setMode(
+                      e.target.value as 'Offline (On Campus)' | 'Online' | 'Hybrid' | '',
+                    )
                   }
                   className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
                 >
-                  <option>Offline (On Campus)</option>
-                  <option>Online</option>
-                  <option>Hybrid</option>
+                  <option value="">Select mode</option>
+                  <option value="Offline (On Campus)">Offline (On Campus)</option>
+                  <option value="Online">Online</option>
+                  <option value="Hybrid">Hybrid</option>
                 </select>
               </label>
 
               <label className="md:col-span-3 flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md">
-                  Campus venue or meeting link *
+                  Campus venue or meeting link
                 </span>
                 <input
                   type="text"
-                  required
                   value={venue}
                   onChange={(e) => setVenue(e.target.value)}
                   placeholder="e.g. AB-1 Auditorium, VIT-AP"
@@ -558,10 +582,9 @@ export function CreateEventPage() {
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
               <label className="md:col-span-2 flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">Registration form URL *</span>
+                <span className="font-label text-label-md">Registration form URL</span>
                 <input
                   type="url"
-                  required
                   value={registrationUrl}
                   onChange={(e) => setRegistrationUrl(e.target.value)}
                   placeholder="https://forms.vitap.ac.in/vtapp-2026"
@@ -570,10 +593,9 @@ export function CreateEventPage() {
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">Registration deadline *</span>
+                <span className="font-label text-label-md">Registration deadline</span>
                 <input
                   type="datetime-local"
-                  required
                   value={registrationDeadlineIso}
                   onChange={(e) => setRegistrationDeadlineIso(e.target.value)}
                   className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md font-mono"
@@ -623,7 +645,7 @@ export function CreateEventPage() {
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">Prize pool (optional)</span>
+                <span className="font-label text-label-md">Prize pool</span>
                 <input
                   type="text"
                   value={prizePool}
@@ -677,7 +699,7 @@ export function CreateEventPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">OD status *</span>
+                <span className="font-label text-label-md">OD status</span>
                 <select
                   value={odStatus}
                   onChange={(e) => setOdStatus(e.target.value as OdStatus)}
@@ -792,11 +814,10 @@ export function CreateEventPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md">
-                  Organizing club or department *
+                  Organizing club or department
                 </span>
                 <input
                   type="text"
-                  required
                   value={organizer}
                   onChange={(e) => setOrganizer(e.target.value)}
                   placeholder="e.g. SCOPE & Microsoft Student Chapter"
@@ -805,10 +826,9 @@ export function CreateEventPage() {
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">Organizer name *</span>
+                <span className="font-label text-label-md">Organizer name</span>
                 <input
                   type="text"
-                  required
                   value={organizerContactName}
                   onChange={(e) => setOrganizerContactName(e.target.value)}
                   placeholder="e.g. Ananya Rao"
@@ -817,10 +837,9 @@ export function CreateEventPage() {
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">Contact number *</span>
+                <span className="font-label text-label-md">Contact number</span>
                 <input
                   type="tel"
-                  required
                   value={organizerPhone}
                   onChange={(e) => setOrganizerPhone(e.target.value)}
                   placeholder="+91 98490 21450"
@@ -829,10 +848,9 @@ export function CreateEventPage() {
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">Email address *</span>
+                <span className="font-label text-label-md">Email address</span>
                 <input
                   type="email"
-                  required
                   value={organizerEmail}
                   onChange={(e) => setOrganizerEmail(e.target.value)}
                   placeholder="vtapp.hack@vitap.ac.in"
@@ -897,7 +915,7 @@ export function CreateEventPage() {
 
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md">
-                  Scheduled publish time (optional)
+                  Scheduled publish time
                 </span>
                 <input
                   type="datetime-local"
@@ -941,31 +959,52 @@ export function CreateEventPage() {
               <div className="md:col-span-7 p-gutter-md flex flex-col justify-between gap-2">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-label text-label-sm text-light-primary dark:text-dark-primary">
-                      {category}
-                    </span>
+                    {category && (
+                      <span className="font-label text-label-sm text-light-primary dark:text-dark-primary">
+                        {category}
+                      </span>
+                    )}
                     <LifecycleBadge status={formattedSchedule.lifecycle} />
-                    <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {mode}
-                    </span>
+                    {mode && (
+                      <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {mode}
+                      </span>
+                    )}
                   </div>
                   <h3 className="font-title text-title-lg">
                     {title || 'Untitled Campus Event'}
                   </h3>
-                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {shortDescription || 'Short summary will appear on event discovery cards.'}
-                  </p>
+                  {shortDescription.trim() && (
+                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {shortDescription}
+                    </p>
+                  )}
                 </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
-                  <span>
-                    {formattedSchedule.startFmt.dateLabel} · {formattedSchedule.startFmt.timeLabel}
-                  </span>
-                  <span>{venue || 'Venue TBD'}</span>
-                  <span>{prizeOrFeeSummary}</span>
-                  <span>
-                    Team {minTeamSize || 1}–{maxTeamSize || 4}
-                  </span>
-                </div>
+                {(formattedSchedule.startFmt.dateLabel ||
+                  formattedSchedule.startFmt.timeLabel ||
+                  venue.trim() ||
+                  prizeOrFeeSummary ||
+                  minTeamSize.trim() ||
+                  maxTeamSize.trim()) && (
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+                    {(formattedSchedule.startFmt.dateLabel || formattedSchedule.startFmt.timeLabel) && (
+                      <span>
+                        {[formattedSchedule.startFmt.dateLabel, formattedSchedule.startFmt.timeLabel]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
+                    {venue.trim() && <span>{venue.trim()}</span>}
+                    {prizeOrFeeSummary && <span>{prizeOrFeeSummary}</span>}
+                    {(minTeamSize.trim() || maxTeamSize.trim()) && (
+                      <span>
+                        Team {minTeamSize.trim() && maxTeamSize.trim()
+                          ? `${minTeamSize.trim()}–${maxTeamSize.trim()}`
+                          : minTeamSize.trim() || maxTeamSize.trim()}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </section>
@@ -977,7 +1016,7 @@ export function CreateEventPage() {
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
         title="Card Preview"
-        subtitle={`${category} · ${formattedSchedule.lifecycle}`}
+        subtitle={[category, formattedSchedule.lifecycle].filter(Boolean).join(' · ')}
         maxWidthClass="max-w-md"
       >
         <div className="border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
@@ -992,23 +1031,33 @@ export function CreateEventPage() {
             </div>
           </div>
           <div className="p-gutter-md space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-label text-[11px] text-light-primary dark:text-dark-primary">
-                {category}
-              </span>
-              <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                {mode}
-              </span>
-            </div>
+            {(category || mode) && (
+              <div className="flex items-center justify-between gap-2">
+                {category && (
+                  <span className="font-label text-[11px] text-light-primary dark:text-dark-primary">
+                    {category}
+                  </span>
+                )}
+                {mode && (
+                  <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {mode}
+                  </span>
+                )}
+              </div>
+            )}
             <h3 className="font-title text-title-md">
-              {title || 'VTAPP National Hackathon 2026'}
+              {title || 'Untitled Campus Event'}
             </h3>
-            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {formattedSchedule.startFmt.dateLabel} · {venue || 'AB-1 Auditorium'}
-            </p>
-            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {organizer || 'Organizer'} · {prizeOrFeeSummary}
-            </p>
+            {(formattedSchedule.startFmt.dateLabel || venue.trim()) && (
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {[formattedSchedule.startFmt.dateLabel, venue.trim()].filter(Boolean).join(' · ')}
+              </p>
+            )}
+            {(organizer.trim() || prizeOrFeeSummary) && (
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {[organizer.trim(), prizeOrFeeSummary].filter(Boolean).join(' · ')}
+              </p>
+            )}
           </div>
         </div>
       </Modal>

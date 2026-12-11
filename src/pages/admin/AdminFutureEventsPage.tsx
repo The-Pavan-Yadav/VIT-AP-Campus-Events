@@ -47,15 +47,21 @@ export function AdminFutureEventsPage() {
                 >
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary">
-                        {ev.dateLabel} · {ev.timeLabel}
-                      </span>
+                      {(ev.dateLabel || ev.timeLabel) ? (
+                        <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary">
+                          {[ev.dateLabel, ev.timeLabel].filter(Boolean).join(' · ')}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
                       <OdBadge status={ev.odStatus} compact />
                     </div>
                     <h3 className="font-title text-title-md">{ev.title}</h3>
-                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {ev.organizer} · {ev.venue}
-                    </p>
+                    {(ev.organizer || ev.venue) && (
+                      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        {[ev.organizer, ev.venue].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center justify-between pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <span className="font-mono text-mono-sm">{ev.publishState}</span>

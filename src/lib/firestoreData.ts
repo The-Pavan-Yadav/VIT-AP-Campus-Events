@@ -1,5 +1,5 @@
 import { Timestamp } from 'firebase/firestore';
-import {
+import type {
   AdminCategoryConfig,
   CampusClub,
   CampusEvent,
@@ -10,7 +10,7 @@ import {
   PlatformSettings,
   ReportedIssue,
 } from '../types';
-import { isValidOrganizerValue, withComputedIstLifecycle } from './eventLifecycle';
+import { isValidOrganizerValue, withComputedIstLifecycle } from './eventLifecycle.ts';
 export { isValidOrganizerValue };
 
 export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
@@ -88,23 +88,26 @@ export function mapDocToCampusEvent(id: string, data: Record<string, unknown>): 
   const raw: CampusEvent = {
     id,
     title: String(data.title ?? ''),
-    organizer: String(data.organizer ?? ''),
-    organizerInitials: String(data.organizerInitials ?? 'VA'),
-    category: (data.category as EventCategory) ?? 'Workshops',
+    organizer: typeof data.organizer === 'string' ? data.organizer : '',
+    organizerInitials:
+      typeof data.organizerInitials === 'string' ? data.organizerInitials : '',
+    category:
+      typeof data.category === 'string' ? (data.category as EventCategory | '') : '',
     tags: Array.isArray(data.tags) ? data.tags.map(String) : undefined,
     shortDescription:
       typeof data.shortDescription === 'string' ? data.shortDescription : undefined,
-    dateLabel: String(data.dateLabel ?? 'TBD'),
-    isoDate: String(data.isoDate ?? ''),
-    timeLabel: String(data.timeLabel ?? 'TBD'),
+    dateLabel: typeof data.dateLabel === 'string' ? data.dateLabel : '',
+    isoDate: typeof data.isoDate === 'string' ? data.isoDate : '',
+    timeLabel: typeof data.timeLabel === 'string' ? data.timeLabel : '',
     startDateTime: typeof data.startDateTime === 'string' ? data.startDateTime : undefined,
     endDateTime: typeof data.endDateTime === 'string' ? data.endDateTime : undefined,
     mode:
       data.mode === 'Online' || data.mode === 'Hybrid' || data.mode === 'Offline (On Campus)'
         ? data.mode
         : undefined,
-    venue: String(data.venue ?? ''),
-    registrationDeadline: String(data.registrationDeadline ?? 'TBD'),
+    venue: typeof data.venue === 'string' ? data.venue : '',
+    registrationDeadline:
+      typeof data.registrationDeadline === 'string' ? data.registrationDeadline : '',
     registrationDeadlineIso:
       typeof data.registrationDeadlineIso === 'string'
         ? data.registrationDeadlineIso
@@ -116,7 +119,7 @@ export function mapDocToCampusEvent(id: string, data: Record<string, unknown>): 
     eligibility: typeof data.eligibility === 'string' ? data.eligibility : undefined,
     minTeamSize: typeof data.minTeamSize === 'number' ? data.minTeamSize : undefined,
     maxTeamSize: typeof data.maxTeamSize === 'number' ? data.maxTeamSize : undefined,
-    prizeOrFee: String(data.prizeOrFee ?? 'Free Entry'),
+    prizeOrFee: typeof data.prizeOrFee === 'string' ? data.prizeOrFee : '',
     odStatus:
       data.odStatus === 'available' ||
       data.odStatus === 'pending' ||
@@ -178,7 +181,7 @@ export function mapDocToCampusEvent(id: string, data: Record<string, unknown>): 
       ? (data.schedule as CampusEvent['schedule'])
       : [],
     rules: Array.isArray(data.rules) ? data.rules.map(String) : [],
-    registrationUrl: String(data.registrationUrl ?? '#register'),
+    registrationUrl: typeof data.registrationUrl === 'string' ? data.registrationUrl : '',
     views: typeof data.views === 'number' ? data.views : 0,
     clicks: typeof data.clicks === 'number' ? data.clicks : 0,
   };

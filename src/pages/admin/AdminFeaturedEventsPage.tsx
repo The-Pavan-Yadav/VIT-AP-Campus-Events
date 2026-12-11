@@ -313,9 +313,11 @@ export function AdminFeaturedEventsPage() {
                             Featured
                           </span>
                         </div>
-                        <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                          {ev.organizer} · {ev.dateLabel} · {ev.venue}
-                        </p>
+                        {(ev.organizer || ev.dateLabel || ev.venue) && (
+                          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                            {[ev.organizer, ev.dateLabel, ev.venue].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -413,9 +415,11 @@ export function AdminFeaturedEventsPage() {
                           <LifecycleBadge status={ev.lifecycleStatus} compact />
                           <OdBadge status={ev.odStatus} compact />
                         </div>
-                        <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                          {ev.category} · {ev.organizer} · {ev.dateLabel}
-                        </p>
+                        {(ev.category || ev.organizer || ev.dateLabel) && (
+                          <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                            {[ev.category, ev.organizer, ev.dateLabel].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
                       </div>
                     </div>
 

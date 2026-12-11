@@ -352,9 +352,11 @@ export function CalendarPage() {
                   >
                     <div className="flex flex-col gap-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">
-                          {ev.dateLabel} · {ev.timeLabel}
-                        </span>
+                        {(ev.dateLabel || ev.timeLabel) && (
+                          <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">
+                            {[ev.dateLabel, ev.timeLabel].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
                         <OdBadge status={ev.odStatus} compact />
                       </div>
                       <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">

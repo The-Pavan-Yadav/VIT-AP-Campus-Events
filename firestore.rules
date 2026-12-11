@@ -23,20 +23,20 @@ service cloud.firestore {
     // Document ID: eventId
     // Fields:
     //   - id: string (optional, 1..128, immutable if set)
-    //   - title: string (required, 1..200)
-    //   - organizer: string (required, 1..150)
-    //   - organizerInitials: string (required, 1..10)
-    //   - category: string (required, 1..60)
-    //   - tags: list (optional, max 20 items)
+    //   - title: string (required, trimmed 1..200)
+    //   - organizer: string (optional, 0..150)
+    //   - organizerInitials: string (optional, 0..10)
+    //   - category: string (optional, '' or valid EventCategory <= 60)
+    //   - tags: list (optional, max 20 strings, item <= 100)
     //   - shortDescription: string (optional, 0..500)
-    //   - dateLabel: string (required, 1..40)
-    //   - isoDate: string (required, YYYY-MM-DD)
-    //   - timeLabel: string (required, 1..40)
+    //   - dateLabel: string (optional, 0..40)
+    //   - isoDate: string (optional, '' or YYYY-MM-DD)
+    //   - timeLabel: string (optional, 0..40)
     //   - startDateTime: string (optional, 0..40)
     //   - endDateTime: string (optional, 0..40)
-    //   - mode: string (optional, 'Offline (On Campus)' | 'Online' | 'Hybrid')
-    //   - venue: string (required, 1..200)
-    //   - registrationDeadline: string (required, 1..80)
+    //   - mode: string (optional, '' | 'Offline (On Campus)' | 'Online' | 'Hybrid')
+    //   - venue: string (optional, 0..200)
+    //   - registrationDeadline: string (optional, 0..80)
     //   - registrationDeadlineIso: string (optional, 0..40)
     //   - registrationFee: string (optional, 0..100)
     //   - prizePool: string (optional, 0..100)
@@ -44,7 +44,7 @@ service cloud.firestore {
     //   - eligibility: string (optional, 0..500)
     //   - minTeamSize: int (optional, 1..100)
     //   - maxTeamSize: int (optional, 1..100)
-    //   - prizeOrFee: string (required, 1..120)
+    //   - prizeOrFee: string (optional, 0..120)
     //   - odStatus: string (required, 'available' | 'pending' | 'not-confirmed' | 'none')
     //   - odAuthority: string (optional, 0..200)
     //   - odTimeSlots: string (optional, 0..200)
@@ -57,21 +57,21 @@ service cloud.firestore {
     //   - organizerPhone: string (optional, 0..30)
     //   - organizerEmail: string (optional, empty or valid email <= 150)
     //   - officialAnnouncementUrl: string (optional, empty or http(s) URL <= 2048)
-    //   - visibility: string (optional, enum)
+    //   - visibility: string (optional, '' or enum)
     //   - scheduledPublishTime: string (optional, 0..40)
     //   - lifecycleStatus: string (required, 'Happening Today' | 'Closing Soon' | 'Upcoming' | 'Registration Closed' | 'Completed' | 'Cancelled')
     //   - publishState: string (required, 'Published' | 'Draft' | 'Scheduled')
     //   - featured: bool (required)
-    //   - posterUrl: string (required, empty or http(s) URL <= 2048)
-    //   - posterPublicId: string (optional, Cloudinary public ID)
-    //   - description: string (required, 1..10000)
-    //   - schedule: list (required, max 50 items)
-    //   - rules: list (required, max 50 items)
-    //   - registrationUrl: string (required, '#register' or valid route/http(s) URL)
+    //   - posterUrl: string (optional, empty or http(s) URL <= 2048)
+    //   - posterPublicId: string (optional, 0..300)
+    //   - description: string (optional, 0..10000)
+    //   - schedule: list (optional, max 50 items)
+    //   - rules: list (optional, max 50 items)
+    //   - registrationUrl: string (optional, '' or '#register' or valid route/http(s) URL <= 2048)
     //   - views: int (required, 0..100000000)
     //   - clicks: int (required, 0..100000000)
     //   - createdAt / updatedAt: timestamp or string (optional, 1..60)
-    //   - createdBy: string (optional, 1..128)
+    //   - createdBy: string (optional, 0..128)
     //
     // Collection: event_submissions
     // Document ID: submissionId
@@ -317,6 +317,22 @@ service cloud.firestore {
       return val in ['available', 'pending', 'not-confirmed', 'none'];
     }
 
+    function isValidEventCategory(val) {
+      return val in [
+               'Hackathons',
+               'Workshops',
+               'Technical Events',
+               'Cultural',
+               'Cultural Events',
+               'Club Activities',
+               'Competitions',
+               'Clubs',
+               'Seminars',
+               'Career Opportunities',
+               'Sports'
+             ];
+    }
+
     function isValidEventCategoryList(listData) {
       return listData is list &&
              listData.size() <= 11 &&
@@ -342,10 +358,8 @@ service cloud.firestore {
     function isValidEvent(d) {
       let k = d.keys();
       return k.hasAll([
-               'title', 'organizer', 'organizerInitials', 'category', 'dateLabel',
-               'isoDate', 'timeLabel', 'venue', 'registrationDeadline', 'prizeOrFee',
-               'odStatus', 'lifecycleStatus', 'publishState', 'featured', 'posterUrl',
-               'description', 'schedule', 'rules', 'registrationUrl', 'views', 'clicks'
+               'title', 'odStatus', 'lifecycleStatus', 'publishState',
+               'featured', 'views', 'clicks'
              ]) &&
              k.hasOnly([
                'id', 'title', 'organizer', 'organizerInitials', 'category', 'tags',
@@ -362,46 +376,58 @@ service cloud.firestore {
                'clicks', 'createdAt', 'updatedAt', 'createdBy'
              ]) &&
              (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
-             (d.title is string && d.title != '' && d.title.size() <= 200) &&
-             (d.organizer is string && d.organizer != '' && d.organizer.size() <= 150) &&
-             (d.organizerInitials is string && d.organizerInitials != '' && d.organizerInitials.size() <= 10) &&
-             (d.category is string && d.category != '' && d.category.size() <= 60) &&
-             (!('tags' in d) || (d.tags is list && d.tags.size() <= 20)) &&
-             d.get('shortDescription', '') is string &&
-             (d.dateLabel is string && d.dateLabel != '' && d.dateLabel.size() <= 40) &&
-             (d.isoDate is string && d.isoDate.matches("^\\d{4}-\\d{2}-\\d{2}$")) &&
-             (d.timeLabel is string && d.timeLabel != '' && d.timeLabel.size() <= 40) &&
-             d.get('startDateTime', '') is string &&
-             d.get('endDateTime', '') is string &&
-             d.get('mode', 'Online') in ['Offline (On Campus)', 'Online', 'Hybrid'] &&
-             (d.venue is string && d.venue != '' && d.venue.size() <= 200) &&
-             (d.registrationDeadline is string && d.registrationDeadline != '' && d.registrationDeadline.size() <= 80) &&
-             d.get('registrationDeadlineIso', '') is string &&
-             d.get('registrationFee', '') is string &&
-             d.get('prizePool', '') is string &&
+             (d.title is string && d.title.trim().size() >= 1 && d.title.size() <= 200) &&
+             isValidOptStr(d, 'organizer', 150) &&
+             isValidOptStr(d, 'organizerInitials', 10) &&
+             (!('category' in d) ||
+              (d.category is string &&
+               d.category.size() <= 60 &&
+               (d.category == '' || isValidEventCategory(d.category)))) &&
+             (!('tags' in d) ||
+              (d.tags is list &&
+               d.tags.size() <= 20 &&
+               (d.tags.size() == 0 || (d.tags[0] is string && d.tags[0].size() <= 100)))) &&
+             isValidOptStr(d, 'shortDescription', 500) &&
+             isValidOptStr(d, 'dateLabel', 40) &&
+             (!('isoDate' in d) ||
+              (d.isoDate is string &&
+               (d.isoDate == '' || d.isoDate.matches("^\\d{4}-\\d{2}-\\d{2}$")))) &&
+             isValidOptStr(d, 'timeLabel', 40) &&
+             isValidOptStr(d, 'startDateTime', 40) &&
+             isValidOptStr(d, 'endDateTime', 40) &&
+             (!('mode' in d) ||
+              d.mode == '' ||
+              d.mode in ['Offline (On Campus)', 'Online', 'Hybrid']) &&
+             isValidOptStr(d, 'venue', 200) &&
+             isValidOptStr(d, 'registrationDeadline', 80) &&
+             isValidOptStr(d, 'registrationDeadlineIso', 40) &&
+             isValidOptStr(d, 'registrationFee', 100) &&
+             isValidOptStr(d, 'prizePool', 100) &&
              (!('capacity' in d) || (d.capacity is int && d.capacity >= 0 && d.capacity <= 100000)) &&
-             d.get('eligibility', '') is string &&
+             isValidOptStr(d, 'eligibility', 500) &&
              (!('minTeamSize' in d) || (d.minTeamSize is int && d.minTeamSize >= 1 && d.minTeamSize <= 100)) &&
              (!('maxTeamSize' in d) || (d.maxTeamSize is int && d.maxTeamSize >= 1 && d.maxTeamSize <= 100)) &&
-             (d.prizeOrFee is string && d.prizeOrFee != '' && d.prizeOrFee.size() <= 120) &&
+             isValidOptStr(d, 'prizeOrFee', 120) &&
              isValidOdStatus(d.odStatus) &&
-             d.get('odAuthority', '') is string &&
-             d.get('odTimeSlots', '') is string &&
-             d.get('odEligibilityConditions', '') is string &&
+             isValidOptStr(d, 'odAuthority', 200) &&
+             isValidOptStr(d, 'odTimeSlots', 200) &&
+             isValidOptStr(d, 'odEligibilityConditions', 500) &&
              isValidOptUrl(d.get('odApplicationUrl', '')) &&
-             d.get('odApplicationDeadline', '') is string &&
-             d.get('odConfirmationSource', '') is string &&
-             d.get('odNotes', '') is string &&
-             d.get('organizerContactName', '') is string &&
-             d.get('organizerPhone', '') is string &&
+             isValidOptStr(d, 'odApplicationDeadline', 80) &&
+             isValidOptStr(d, 'odConfirmationSource', 300) &&
+             isValidOptStr(d, 'odNotes', 1000) &&
+             isValidOptStr(d, 'organizerContactName', 100) &&
+             isValidOptStr(d, 'organizerPhone', 30) &&
              isValidOptEmail(d.get('organizerEmail', '')) &&
              isValidOptUrl(d.get('officialAnnouncementUrl', '')) &&
-             d.get('visibility', 'Unlisted (Direct Link Only)') in [
-               'Public (All Visitors & Students)',
-               'VIT-AP Logged-in Students Only',
-               'Unlisted (Direct Link Only)'
-             ] &&
-             d.get('scheduledPublishTime', '') is string &&
+             (!('visibility' in d) ||
+              d.visibility == '' ||
+              d.visibility in [
+                'Public (All Visitors & Students)',
+                'VIT-AP Logged-in Students Only',
+                'Unlisted (Direct Link Only)'
+              ]) &&
+             isValidOptStr(d, 'scheduledPublishTime', 40) &&
              d.lifecycleStatus in [
                'Happening Today',
                'Closing Soon',
@@ -412,17 +438,28 @@ service cloud.firestore {
              ] &&
              d.publishState in ['Published', 'Draft', 'Scheduled'] &&
              d.featured is bool &&
-             isValidOptUrl(d.posterUrl) &&
-             d.get('posterPublicId', '') is string &&
-             (d.description is string && d.description != '' && d.description.size() <= 10000) &&
-             (d.schedule is list && d.schedule.size() <= 50) &&
-             (d.rules is list && d.rules.size() <= 50) &&
-             (d.registrationUrl != '' && isValidAppRouteOrUrl(d.registrationUrl)) &&
+             isValidOptUrl(d.get('posterUrl', '')) &&
+             isValidOptStr(d, 'posterPublicId', 300) &&
+             isValidOptStr(d, 'description', 10000) &&
+             (!('schedule' in d) ||
+              (d.schedule is list &&
+               d.schedule.size() <= 50 &&
+               (d.schedule.size() == 0 ||
+                (d.schedule[0] is map &&
+                 d.schedule[0].keys().hasOnly(['time', 'title', 'detail']) &&
+                 isValidOptStr(d.schedule[0], 'time', 80) &&
+                 isValidOptStr(d.schedule[0], 'title', 200) &&
+                 isValidOptStr(d.schedule[0], 'detail', 500))))) &&
+             (!('rules' in d) ||
+              (d.rules is list &&
+               d.rules.size() <= 50 &&
+               (d.rules.size() == 0 || (d.rules[0] is string && d.rules[0].size() <= 1000)))) &&
+             isValidAppRouteOrUrl(d.get('registrationUrl', '')) &&
              (d.views is int && d.views >= 0 && d.views <= 100000000) &&
              (d.clicks is int && d.clicks >= 0 && d.clicks <= 100000000) &&
              (!('createdAt' in d) || isValidTsOrStr(d.createdAt)) &&
              (!('updatedAt' in d) || isValidTsOrStr(d.updatedAt)) &&
-             d.get('createdBy', '') is string;
+             isValidOptStr(d, 'createdBy', 128);
     }
 
     function isValidEventSubmission(d) {

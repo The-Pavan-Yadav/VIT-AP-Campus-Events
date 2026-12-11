@@ -271,9 +271,11 @@ export function ClubDetailsPage() {
                         <p className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface truncate">
                           {ev.title}
                         </p>
-                        <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          {ev.dateLabel} · {ev.venue}
-                        </p>
+                        {(ev.dateLabel || ev.venue) && (
+                          <p className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            {[ev.dateLabel, ev.venue].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
                       </div>
                       <span className="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline shrink-0">
                         chevron_right

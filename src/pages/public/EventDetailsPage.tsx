@@ -92,17 +92,32 @@ export function EventDetailsPage() {
     event.organizerPhone,
   ].filter(isValidOrganizerValue);
 
+  const dateTimeDisplay = [event.dateLabel, event.timeLabel].filter(Boolean).join(' · ');
+  const odTimeSlotsDisplay = event.odTimeSlots?.trim() || dateTimeDisplay;
+  const hasAboutContent = Boolean(
+    event.shortDescription?.trim() ||
+      event.description?.trim() ||
+      event.eligibility?.trim() ||
+      event.minTeamSize ||
+      event.maxTeamSize ||
+      event.capacity,
+  );
+  const hasSidebarDetails = Boolean(
+    dateTimeDisplay || event.venue || event.registrationDeadline || event.prizeOrFee,
+  );
+
   const handleDownloadIcs = () => {
-    const ics = [
+    const icsLines = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
       'BEGIN:VEVENT',
       `SUMMARY:${event.title}`,
-      `LOCATION:${event.venue}`,
+      ...(event.venue ? [`LOCATION:${event.venue}`] : []),
       `DESCRIPTION:${hasValidOrganizer ? `${event.organizer} - ` : ''}${event.odStatus}`,
       'END:VEVENT',
       'END:VCALENDAR',
-    ].join('\n');
+    ];
+    const ics = icsLines.join('\n');
     const blob = new Blob([ics], { type: 'text/calendar' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -124,8 +139,12 @@ export function EventDetailsPage() {
             </span>
             Discover
           </Link>
-          <span className="shrink-0">/</span>
-          <span className="text-light-primary dark:text-dark-primary shrink-0">{event.category}</span>
+          {event.category && (
+            <>
+              <span className="shrink-0">/</span>
+              <span className="text-light-primary dark:text-dark-primary shrink-0">{event.category}</span>
+            </>
+          )}
           <span className="shrink-0">/</span>
           <span className="text-light-on-surface dark:text-dark-on-surface truncate">{event.title}</span>
         </nav>
@@ -160,9 +179,11 @@ export function EventDetailsPage() {
 
             <div className="flex flex-col gap-gutter-sm">
               <div className="flex flex-wrap items-center gap-gutter-sm">
-                <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
-                  {event.category}
-                </span>
+                {event.category && (
+                  <span className="font-label text-label-md text-light-primary dark:text-dark-primary">
+                    {event.category}
+                  </span>
+                )}
                 <LifecycleBadge status={event.lifecycleStatus} />
                 <OdBadge status={event.odStatus} />
                 {event.mode && (
@@ -231,88 +252,105 @@ export function EventDetailsPage() {
             </div>
 
             {/* About the Event */}
-            <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-3.5 md:p-gutter-lg flex flex-col gap-2.5 md:gap-gutter-sm">
-              <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
-                About the Event
-              </h2>
-              {event.shortDescription && (
-                <p className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">
-                  {event.shortDescription}
-                </p>
-              )}
-              <p className="font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed">
-                {event.description}
-              </p>
+            {hasAboutContent && (
+              <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-3.5 md:p-gutter-lg flex flex-col gap-2.5 md:gap-gutter-sm">
+                <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                  About the Event
+                </h2>
+                {event.shortDescription && (
+                  <p className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">
+                    {event.shortDescription}
+                  </p>
+                )}
+                {event.description && event.description !== event.shortDescription && (
+                  <p className="font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed">
+                    {event.description}
+                  </p>
+                )}
 
-              {(event.eligibility || event.minTeamSize || event.capacity) && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm pt-gutter-sm mt-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant">
-                  {event.eligibility && (
-                    <div>
-                      <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        Eligibility
-                      </span>
-                      <span className="font-body text-body-sm">{event.eligibility}</span>
-                    </div>
-                  )}
-                  {(event.minTeamSize || event.maxTeamSize) && (
-                    <div>
-                      <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        Team Size
-                      </span>
-                      <span className="font-mono text-mono-sm">
-                        {event.minTeamSize ?? 1}–{event.maxTeamSize ?? 4} members
-                      </span>
-                    </div>
-                  )}
-                  {event.capacity && (
-                    <div>
-                      <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        Capacity
-                      </span>
-                      <span className="font-mono text-mono-sm">{event.capacity} seats/teams</span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
+                {(event.eligibility || event.minTeamSize || event.maxTeamSize || event.capacity) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm pt-gutter-sm mt-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant">
+                    {event.eligibility && (
+                      <div>
+                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Eligibility
+                        </span>
+                        <span className="font-body text-body-sm">{event.eligibility}</span>
+                      </div>
+                    )}
+                    {(event.minTeamSize || event.maxTeamSize) && (
+                      <div>
+                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Team Size
+                        </span>
+                        <span className="font-mono text-mono-sm">
+                          {event.minTeamSize && event.maxTeamSize
+                            ? `${event.minTeamSize}–${event.maxTeamSize}`
+                            : `${event.minTeamSize ?? event.maxTeamSize}`}{' '}
+                          members
+                        </span>
+                      </div>
+                    )}
+                    {event.capacity && (
+                      <div>
+                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Capacity
+                        </span>
+                        <span className="font-mono text-mono-sm">{event.capacity} seats/teams</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* Schedule & Rules */}
-            <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
-              <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
-                Schedule &amp; Rules
-              </h2>
-              <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant border border-light-outline-variant dark:border-dark-outline-variant rounded">
-                {event.schedule.map((slot) => (
-                  <div
-                    key={slot.time + slot.title}
-                    className="p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-xs"
-                  >
-                    <div className="flex items-center gap-gutter-md">
-                      <span className="font-mono text-mono-md text-light-primary dark:text-dark-primary tabular-nums shrink-0">
-                        {slot.time}
-                      </span>
-                      <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
-                        {slot.title}
-                      </span>
-                    </div>
-                    <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {slot.detail}
-                    </span>
+            {(event.schedule.length > 0 || event.rules.length > 0) && (
+              <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+                <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                  Schedule &amp; Rules
+                </h2>
+                {event.schedule.length > 0 && (
+                  <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant border border-light-outline-variant dark:border-dark-outline-variant rounded">
+                    {event.schedule.map((slot) => (
+                      <div
+                        key={slot.time + slot.title}
+                        className="p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-xs"
+                      >
+                        <div className="flex items-center gap-gutter-md">
+                          {slot.time && (
+                            <span className="font-mono text-mono-md text-light-primary dark:text-dark-primary tabular-nums shrink-0">
+                              {slot.time}
+                            </span>
+                          )}
+                          <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+                            {slot.title}
+                          </span>
+                        </div>
+                        {slot.detail && (
+                          <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            {slot.detail}
+                          </span>
+                        )}
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                )}
 
-              <ul className="flex flex-col gap-gutter-xs pt-gutter-xs list-disc pl-5">
-                {event.rules.map((rule) => (
-                  <li
-                    key={rule}
-                    className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                  >
-                    {rule}
-                  </li>
-                ))}
-              </ul>
-            </section>
+                {event.rules.length > 0 && (
+                  <ul className="flex flex-col gap-gutter-xs pt-gutter-xs list-disc pl-5">
+                    {event.rules.map((rule) => (
+                      <li
+                        key={rule}
+                        className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                      >
+                        {rule}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
 
             {/* On Duty (OD) Information */}
             <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
@@ -323,34 +361,46 @@ export function EventDetailsPage() {
                 <OdBadge status={event.odStatus} />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-                <div className="p-gutter-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
-                  <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Approval Authority
-                  </span>
-                  <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-                    {event.odAuthority ?? 'Organizer / Faculty Advisor'}
-                  </span>
+              {(event.odAuthority || odTimeSlotsDisplay) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+                  {event.odAuthority && (
+                    <div className="p-gutter-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
+                      <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Approval Authority
+                      </span>
+                      <span className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                        {event.odAuthority}
+                      </span>
+                    </div>
+                  )}
+                  {odTimeSlotsDisplay && (
+                    <div className="p-gutter-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
+                      <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Covered Time Slots
+                      </span>
+                      <span className="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                        {odTimeSlotsDisplay}
+                      </span>
+                    </div>
+                  )}
                 </div>
-                <div className="p-gutter-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant">
-                  <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Covered Time Slots
-                  </span>
-                  <span className="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
-                    {event.odTimeSlots ?? `${event.dateLabel} · ${event.timeLabel}`}
-                  </span>
-                </div>
-              </div>
+              )}
 
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                <strong>Confirmation Source:</strong> {event.odConfirmationSource ?? 'Pending official verification'}.{' '}
-                {event.odEligibilityConditions && (
-                  <>
-                    <strong>Eligibility:</strong> {event.odEligibilityConditions}.{' '}
-                  </>
-                )}
-                {event.odNotes}
-              </p>
+              {(event.odConfirmationSource || event.odEligibilityConditions || event.odNotes) && (
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {event.odConfirmationSource && (
+                    <>
+                      <strong>Confirmation Source:</strong> {event.odConfirmationSource}.{' '}
+                    </>
+                  )}
+                  {event.odEligibilityConditions && (
+                    <>
+                      <strong>Eligibility:</strong> {event.odEligibilityConditions}.{' '}
+                    </>
+                  )}
+                  {event.odNotes}
+                </p>
+              )}
 
               {(event.odApplicationUrl || event.odApplicationDeadline) && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
@@ -403,61 +453,77 @@ export function EventDetailsPage() {
           {/* Right Sidebar: Registration & Quick Actions */}
           <aside className="lg:col-span-4 lg:sticky lg:top-24 flex flex-col gap-gutter-md">
             <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
-              <div className="flex flex-col gap-gutter-sm">
-                <div className="flex items-center gap-gutter-sm text-light-on-surface dark:text-dark-on-surface">
-                  <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary">
-                    calendar_today
-                  </span>
-                  <div>
-                    <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Date &amp; Time
-                    </span>
-                    <span className="font-mono text-mono-md tabular-nums">
-                      {event.dateLabel} · {event.timeLabel}
-                    </span>
-                  </div>
-                </div>
+              {hasSidebarDetails && (
+                <div className="flex flex-col gap-gutter-sm">
+                  {dateTimeDisplay && (
+                    <div className="flex items-center gap-gutter-sm text-light-on-surface dark:text-dark-on-surface">
+                      <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary">
+                        calendar_today
+                      </span>
+                      <div>
+                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Date &amp; Time
+                        </span>
+                        <span className="font-mono text-mono-md tabular-nums">
+                          {dateTimeDisplay}
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
-                <div className="flex items-center gap-gutter-sm text-light-on-surface dark:text-dark-on-surface">
-                  <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary">
-                    location_on
-                  </span>
-                  <div>
-                    <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Venue
-                    </span>
-                    <span className="font-body text-body-md">{event.venue}</span>
-                  </div>
-                </div>
+                  {event.venue && (
+                    <div className="flex items-center gap-gutter-sm text-light-on-surface dark:text-dark-on-surface">
+                      <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary">
+                        location_on
+                      </span>
+                      <div>
+                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Venue
+                        </span>
+                        <span className="font-body text-body-md">{event.venue}</span>
+                      </div>
+                    </div>
+                  )}
 
-                <div className="flex items-center gap-gutter-sm text-light-on-surface dark:text-dark-on-surface">
-                  <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary">
-                    schedule
-                  </span>
-                  <div>
-                    <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Registration Deadline
-                    </span>
-                    <span className="font-mono text-mono-md tabular-nums">
-                      {event.registrationDeadline}
-                    </span>
-                  </div>
-                </div>
+                  {event.registrationDeadline && (
+                    <div className="flex items-center gap-gutter-sm text-light-on-surface dark:text-dark-on-surface">
+                      <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary">
+                        schedule
+                      </span>
+                      <div>
+                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Registration Deadline
+                        </span>
+                        <span className="font-mono text-mono-md tabular-nums">
+                          {event.registrationDeadline}
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
-                <div className="flex items-center gap-gutter-sm text-light-on-surface dark:text-dark-on-surface">
-                  <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary">
-                    verified
-                  </span>
-                  <div>
-                    <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      Prize Pool / Entry Fee
-                    </span>
-                    <span className="font-mono text-mono-md tabular-nums">{event.prizeOrFee}</span>
-                  </div>
+                  {event.prizeOrFee && (
+                    <div className="flex items-center gap-gutter-sm text-light-on-surface dark:text-dark-on-surface">
+                      <span className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary">
+                        verified
+                      </span>
+                      <div>
+                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Prize Pool / Entry Fee
+                        </span>
+                        <span className="font-mono text-mono-md tabular-nums">{event.prizeOrFee}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
-              </div>
+              )}
 
-              <div className="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant">
+              <div
+                className={`flex flex-col gap-gutter-sm ${
+                  hasSidebarDetails
+                    ? 'pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant'
+                    : ''
+                }`}
+              >
                 <button
                   type="button"
                   onClick={() => setRegisterModalOpen(true)}
@@ -529,7 +595,7 @@ export function EventDetailsPage() {
         open={registerModalOpen}
         onClose={() => setRegisterModalOpen(false)}
         title={`Official Registration · ${event.title}`}
-        subtitle={`${hasValidOrganizer ? `${event.organizer} · ` : ''}${event.dateLabel}`}
+        subtitle={[hasValidOrganizer ? event.organizer : '', event.dateLabel].filter(Boolean).join(' · ')}
       >
         <div className="flex flex-col gap-gutter-md">
           <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">

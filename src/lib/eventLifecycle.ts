@@ -61,8 +61,7 @@ export function formatIstDisplayDate(dtLocal: string): {
   isoDate: string;
 } {
   if (!dtLocal) {
-    const { todayIso } = getNowIst();
-    return { dateLabel: 'TBD', timeLabel: 'TBD', isoDate: todayIso };
+    return { dateLabel: '', timeLabel: '', isoDate: '' };
   }
   const [datePart, timePart = '09:00'] = dtLocal.split('T');
   const [yStr, mStr, dStr] = datePart.split('-');
@@ -79,9 +78,10 @@ export function formatIstDisplayDate(dtLocal: string): {
 }
 
 export function formatIstDateTimeDisplay(dtLocal: string): string {
-  if (!dtLocal) return 'TBD';
+  if (!dtLocal) return '';
   const { dateLabel, timeLabel } = formatIstDisplayDate(dtLocal);
-  return `${dateLabel} · ${timeLabel}`;
+  if (!dateLabel && !timeLabel) return '';
+  return [dateLabel, timeLabel].filter(Boolean).join(' · ');
 }
 
 export function formatIstShortBannerDate(now: Date = new Date()): string {

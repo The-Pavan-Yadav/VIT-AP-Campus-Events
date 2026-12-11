@@ -34,12 +34,18 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
 
         <div className="p-2 flex-1 flex flex-col justify-between gap-1.5 min-w-0">
           <div className="flex flex-col gap-1 min-w-0">
-            <div className="flex items-center justify-between gap-1 font-mono text-[10px] leading-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <span className="text-light-primary dark:text-dark-primary font-medium truncate">
-                {event.category}
-              </span>
-              <span className="shrink-0 tabular-nums">{shortDate}</span>
-            </div>
+            {(event.category || shortDate) && (
+              <div className="flex items-center justify-between gap-1 font-mono text-[10px] leading-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {event.category ? (
+                  <span className="text-light-primary dark:text-dark-primary font-medium truncate">
+                    {event.category}
+                  </span>
+                ) : (
+                  <span />
+                )}
+                {shortDate && <span className="shrink-0 tabular-nums">{shortDate}</span>}
+              </div>
+            )}
 
             <h3 className="font-title text-[12px] sm:text-[13px] leading-[16px] font-semibold text-light-on-surface dark:text-dark-on-surface line-clamp-2">
               {event.title}
