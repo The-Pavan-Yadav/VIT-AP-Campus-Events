@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAdminAuth } from '../../context/AdminAuthContext';
@@ -13,10 +13,16 @@ import {
 
 export function ClubDetailsPage() {
   const { id } = useParams<{ id: string }>();
-  const { clubs, clubsLoading, clubsError, events } = useAppState();
+  const { clubs, clubsLoading, clubsError, events, ensureCollectionLoaded } = useAppState();
   const { isAdmin } = useAdminAuth();
   const { isSuperAdmin } = useSuperAdminAuth();
   const isPrivileged = isAdmin || isSuperAdmin;
+
+  useEffect(() => {
+    if (isPrivileged) {
+      void ensureCollectionLoaded('clubs');
+    }
+  }, [ensureCollectionLoaded, isPrivileged]);
 
   const club = useMemo(
     () =>

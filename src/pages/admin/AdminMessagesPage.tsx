@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 
@@ -9,9 +9,14 @@ export function AdminMessagesPage() {
     hasMoreMessages,
     loadingMoreMessages,
     loadMoreMessages,
+    ensureCollectionLoaded,
     updateMessageStatus,
     showToast,
   } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('messages');
+  }, [ensureCollectionLoaded]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [replyText, setReplyText] = useState('');
   const [updating, setUpdating] = useState(false);

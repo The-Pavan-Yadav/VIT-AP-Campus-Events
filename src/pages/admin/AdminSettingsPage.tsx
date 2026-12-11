@@ -1,8 +1,13 @@
+import { useEffect } from 'react';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 
 export function AdminSettingsPage() {
-  const { platformSettings, updatePlatformSettings } = useAppState();
+  const { platformSettings, updatePlatformSettings, ensureCollectionLoaded } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('settings');
+  }, [ensureCollectionLoaded]);
 
   return (
     <AdminLayout

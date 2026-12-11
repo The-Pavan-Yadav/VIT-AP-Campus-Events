@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { OdBadge } from '../../components/common/OdBadge';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
@@ -14,7 +14,17 @@ export function AdminDashboardPage() {
     issues,
     messages,
     studentsDirectory,
+    ensureCollectionLoaded,
   } = useAppState();
+
+  useEffect(() => {
+    void Promise.all([
+      ensureCollectionLoaded('submissions'),
+      ensureCollectionLoaded('issues'),
+      ensureCollectionLoaded('messages'),
+      ensureCollectionLoaded('students'),
+    ]);
+  }, [ensureCollectionLoaded]);
 
   const metrics = useMemo(() => {
     const activeCatalog = events.filter((e) => e.publishState !== 'Draft');

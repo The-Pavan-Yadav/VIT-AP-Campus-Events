@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  invalidatePublicBootstrapCache,
+  handleApiRequest,
+} from '../server/superAdminServer.mjs';
+import {
   cachedFetch,
   claimScheduledSyncWindow,
   claimSessionEventView,
@@ -127,4 +131,275 @@ test('claimScheduledSyncWindow debounces scheduled publish scans across route tr
 
   // After 5 minutes cooldown expires, next scan is permitted once
   assert.equal(claimScheduledSyncWindow(5 * 60_000, t0 + 5 * 60_000 + 1), true);
+});
+
+function createInstrumentedFirestore() {
+  const store = new Map<string, Record<string, unknown>>([
+    ['events/ev-pub-1', { title: 'VITopia Hackathon', publishState: 'Published', views: 5, clicks: 1 }],
+    ['events/ev-draft-1', { title: 'Internal Draft', publishState: 'Draft', views: 0, clicks: 0 }],
+    ['clubs/club-1', { name: 'ACM VIT-AP', publishState: 'Published' }],
+    ['categories/cat-1', { name: 'Hackathons', enabled: true }],
+    ['public_config/global', { bannerEnabled: true, bannerText: 'Registrations Open', maintenanceMode: false }],
+    ['public_config/featured', { featuredEventOrder: ['ev-pub-1'], featuredAutoplayIntervalSec: 5 }],
+  ]);
+
+  const counts = { reads: 0, writes: 0, deletes: 0, dailyWrites: 0 };
+
+  const applyPatch = (prev: Record<string, unknown>, patch: Record<string, unknown>) => {
+    const next = { ...prev };
+    for (const [k, v] of Object.entries(patch)) {
+      if (v && typeof v === 'object' && 'operand' in v && typeof (v as { operand?: unknown }).operand === 'number') {
+        next[k] = (typeof next[k] === 'number' ? Number(next[k]) : 0) + Number((v as { operand: number }).operand);
+      } else {
+        next[k] = v;
+      }
+    }
+    return next;
+  };
+
+  const makeDocRef = (col: string, id: string) => {
+    const key = `${col}/${id}`;
+    return {
+      id,
+      async get() {
+        counts.reads += 1;
+        const data = store.get(key);
+        return { id, exists: Boolean(data), ref: makeDocRef(col, id), data: () => (data ? { ...data } : undefined) };
+      },
+      async set(data: Record<string, unknown>, opts?: { merge?: boolean }) {
+        counts.writes += 1;
+        if (col === 'platform_analytics_daily') counts.dailyWrites += 1;
+        const prev = opts?.merge ? store.get(key) ?? {} : {};
+        store.set(key, applyPatch(prev, data));
+      },
+      async update(data: Record<string, unknown>) {
+        counts.writes += 1;
+        if (col === 'platform_analytics_daily') counts.dailyWrites += 1;
+        const prev = store.get(key) ?? {};
+        store.set(key, applyPatch(prev, data));
+      },
+      async create(data: Record<string, unknown>) {
+        if (store.has(key)) {
+          const err = new Error('6 ALREADY_EXISTS');
+          (err as Error & { code?: number }).code = 6;
+          throw err;
+        }
+        counts.writes += 1;
+        store.set(key, { ...data });
+      },
+      async delete() {
+        counts.deletes += 1;
+        store.delete(key);
+      },
+    };
+  };
+
+  const db = {
+    _store: store,
+    _counts: counts,
+    collection(col: string) {
+      const makeQuery = (filters: Array<{ field: string; val: unknown }> = [], maxDocs = 100) => ({
+        where(field: string, _op: string, val: unknown) {
+          return makeQuery([...filters, { field, val }], maxDocs);
+        },
+        orderBy() {
+          return makeQuery(filters, maxDocs);
+        },
+        limit(n: number) {
+          return makeQuery(filters, n);
+        },
+        doc(id?: string) {
+          return makeDocRef(col, id ?? `auto-${store.size + 1}`);
+        },
+        async get() {
+          const matched: Array<{ id: string; ref: ReturnType<typeof makeDocRef>; data: () => Record<string, unknown> }> = [];
+          for (const [k, v] of store.entries()) {
+            if (!k.startsWith(`${col}/`)) continue;
+            const ok = filters.every((f) => v[f.field] === f.val);
+            if (!ok) continue;
+            const id = k.slice(col.length + 1);
+            matched.push({ id, ref: makeDocRef(col, id), data: () => ({ ...v }) });
+            if (matched.length >= maxDocs) break;
+          }
+          counts.reads += Math.max(1, matched.length);
+          return { docs: matched, empty: matched.length === 0, size: matched.length };
+        },
+      });
+      return makeQuery();
+    },
+    batch() {
+      const ops: Array<() => Promise<void>> = [];
+      return {
+        set(ref: ReturnType<typeof makeDocRef>, data: Record<string, unknown>, opts?: { merge?: boolean }) {
+          ops.push(() => ref.set(data, opts));
+        },
+        update(ref: ReturnType<typeof makeDocRef>, data: Record<string, unknown>) {
+          ops.push(() => ref.update(data));
+        },
+        delete(ref: ReturnType<typeof makeDocRef>) {
+          ops.push(() => ref.delete());
+        },
+        async commit() {
+          for (const fn of ops) await fn();
+        },
+      };
+    },
+  };
+  return db;
+}
+
+async function invokeServer(
+  db: ReturnType<typeof createInstrumentedFirestore>,
+  method: string,
+  path: string,
+  headers: Record<string, string> = {},
+  body?: unknown,
+) {
+  const rawBody = body === undefined ? '' : JSON.stringify(body);
+  const req = new (await import('node:stream')).Readable({
+    read() {
+      if (rawBody) this.push(rawBody);
+      this.push(null);
+    },
+  }) as unknown as import('node:http').IncomingMessage;
+  req.method = method;
+  req.url = path;
+  req.headers = { 'user-agent': 'Mozilla/5.0 TestBrowser', ...headers };
+  req.socket = { remoteAddress: '203.0.113.10' } as unknown as import('node:net').Socket;
+
+  let statusCode = 200;
+  let resHeaders: Record<string, string> = {};
+  let responseBody = '';
+  const res = {
+    writeHead(status: number, hdrs: Record<string, string>) {
+      statusCode = status;
+      resHeaders = hdrs;
+    },
+    end(chunk?: string) {
+      if (chunk) responseBody += chunk;
+    },
+  } as unknown as import('node:http').ServerResponse;
+
+  const authStub = {
+    async verifyIdToken(token: string) {
+      if (token === 'student-token') {
+        return { uid: 'stu-1', role: 'student', email: 'test@vitapstudent.ac.in', email_verified: true };
+      }
+      return { uid: 'admin-uid-1', role: 'admin', admin: true, email: 'mod@vitap.ac.in' };
+    },
+  };
+  db._store.set('admins/admin-uid-1', { id: 'ADM-001', status: 'Active', name: 'Moderator' });
+
+  await handleApiRequest(req, res, {
+    adminDb: db as unknown as import('firebase-admin/firestore').Firestore,
+    adminAuth: authStub as unknown as import('firebase-admin/auth').Auth,
+    env: { ALLOWED_ORIGIN: 'https://vitap-campus-events.vercel.app' },
+  });
+
+  return {
+    statusCode,
+    headers: resHeaders,
+    json: responseBody ? JSON.parse(responseBody) : null,
+  };
+}
+
+test('Shared public bootstrap server cache & ETag coalesces 50 public loads into 1 Firestore batch (>95% read reduction)', async () => {
+  invalidatePublicBootstrapCache();
+  const db = createInstrumentedFirestore();
+
+  // Cold concurrent wave of 25 public visitors
+  const wave1 = await Promise.all(
+    Array.from({ length: 25 }, () => invokeServer(db, 'GET', '/api/public/bootstrap')),
+  );
+  // Warm sequential wave of 25 public visitors
+  const wave2 = await Promise.all(
+    Array.from({ length: 25 }, () => invokeServer(db, 'GET', '/api/public/bootstrap')),
+  );
+
+  assert.equal(wave1[0].statusCode, 200);
+  assert.match(wave1[0].headers['Cache-Control'] ?? '', /s-maxage=120/);
+  assert.ok(wave1[0].headers.ETag);
+  assert.equal(wave1[0].json.events.length, 1);
+  assert.equal(wave1[0].json.events[0].id, 'ev-pub-1');
+  assert.equal(wave1[0].json.clubs.length, 1);
+
+  const etag = wave1[0].headers.ETag;
+  const notModified = await invokeServer(db, 'GET', '/api/public/bootstrap', {
+    'if-none-match': etag,
+  });
+  assert.equal(notModified.statusCode, 304);
+
+  // Without shared bootstrap caching: 50 visitors * 5 reads = 250 reads. With server cache: strictly 5 reads.
+  assert.equal(db._counts.reads, 5);
+  assert.equal(wave2[24].json.events[0].id, 'ev-pub-1');
+
+  // Student cannot invalidate server cache; only verified Admin / Super Admin can
+  const deniedInv = await invokeServer(
+    db,
+    'POST',
+    '/api/admin/cache/invalidate',
+    { authorization: 'Bearer student-token' },
+    {},
+  );
+  assert.equal(deniedInv.statusCode, 403);
+
+  // Verify admin cache invalidation forces fresh read on next bootstrap call
+  db._store.set('events/ev-pub-2', { title: 'Cloud Workshop', publishState: 'Published', views: 0, clicks: 0 });
+  const invRes = await invokeServer(
+    db,
+    'POST',
+    '/api/admin/cache/invalidate',
+    { authorization: 'Bearer valid-admin-token' },
+    {},
+  );
+  assert.equal(invRes.statusCode, 200);
+
+  const refreshed = await invokeServer(db, 'GET', '/api/public/bootstrap');
+  assert.equal(refreshed.statusCode, 200);
+  assert.equal(refreshed.json.events.length, 2);
+});
+
+test('Public event tracking & analytics collector skip redundant reads and platform_analytics_daily writes', async () => {
+  invalidatePublicBootstrapCache();
+  const db = createInstrumentedFirestore();
+
+  // Warm bootstrap cache so publishedEventExistsCache knows ev-pub-1 exists
+  await invokeServer(db, 'GET', '/api/public/bootstrap');
+  const readsAfterBootstrap = db._counts.reads;
+  db._counts.writes = 0;
+
+  // Track 1 event view + 1 registration click -> 0 Firestore reads (cached existence) and strictly 1 write each
+  const viewRes = await invokeServer(
+    db,
+    'POST',
+    '/api/public/events/ev-pub-1/track',
+    {},
+    { type: 'view', idempotencyKey: 'sess-view-1' },
+  );
+  const clickRes = await invokeServer(
+    db,
+    'POST',
+    '/api/public/events/ev-pub-1/track',
+    {},
+    { type: 'click', idempotencyKey: 'sess-click-1' },
+  );
+  assert.equal(viewRes.statusCode, 200);
+  assert.equal(clickRes.statusCode, 200);
+  assert.equal(db._counts.reads, readsAfterBootstrap, 'Track should perform 0 Firestore reads when bootstrap cache is warm');
+  assert.equal(db._counts.writes, 2, 'Should write only to events/{id}, never platform_analytics_daily');
+  assert.equal(db._counts.dailyWrites, 0);
+
+  // Page-view collector should also avoid writing unused platform_analytics_daily documents
+  const collectRes = await invokeServer(
+    db,
+    'POST',
+    '/api/public/analytics/collect',
+    {},
+    {
+      visitorId: 'visitor-opt-1',
+      pageViews: [{ path: '/events/ev-pub-1', key: 'pv-opt-1', ts: Date.now() }],
+    },
+  );
+  assert.equal(collectRes.statusCode, 200);
+  assert.equal(db._counts.dailyWrites, 0);
 });

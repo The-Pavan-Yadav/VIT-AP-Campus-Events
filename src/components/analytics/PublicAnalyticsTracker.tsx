@@ -9,7 +9,7 @@ import {
 } from '../../lib/analyticsTracker';
 import { publicMetricsApi } from '../../lib/superAdminApi';
 
-const FLUSH_DELAY_MS = 4_000;
+const FLUSH_DELAY_MS = 8_000;
 
 export function PublicAnalyticsTracker() {
   const location = useLocation();

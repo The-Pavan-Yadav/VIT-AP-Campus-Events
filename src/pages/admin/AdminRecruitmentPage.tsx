@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Modal } from '../../components/common/Modal';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
@@ -13,8 +13,12 @@ import {
 import { CampusClub, ClubRecruitmentStatus } from '../../types';
 
 export function AdminRecruitmentPage() {
-  const { clubs, clubsLoading, updateClub, showToast } = useAppState();
+  const { clubs, clubsLoading, updateClub, ensureCollectionLoaded, showToast } = useAppState();
   const { routeBase } = usePortalShell();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('clubs');
+  }, [ensureCollectionLoaded]);
 
   const [statusFilter, setStatusFilter] = useState<'All' | ClubRecruitmentStatus>('All');
   const [search, setSearch] = useState('');

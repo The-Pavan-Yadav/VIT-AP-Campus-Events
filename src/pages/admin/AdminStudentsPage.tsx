@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { auth } from '../../lib/firebase';
@@ -12,9 +12,14 @@ export function AdminStudentsPage() {
     hasMoreStudents,
     loadingMoreStudents,
     loadMoreStudents,
+    ensureCollectionLoaded,
     showToast,
     refreshData,
   } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('students');
+  }, [ensureCollectionLoaded]);
   const [search, setSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Suspended'>('All');

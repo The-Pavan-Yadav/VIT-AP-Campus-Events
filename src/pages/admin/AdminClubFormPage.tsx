@@ -14,7 +14,11 @@ import { ClubRecruitmentStatus } from '../../types';
 export function AdminClubFormPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { clubs, addClub, updateClub, showToast } = useAppState();
+  const { clubs, addClub, updateClub, ensureCollectionLoaded, showToast } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('clubs');
+  }, [ensureCollectionLoaded]);
   const { routeBase } = usePortalShell();
 
   const existing = id ? clubs.find((c) => c.id === id) : undefined;

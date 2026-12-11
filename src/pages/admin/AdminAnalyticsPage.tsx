@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { Modal } from '../../components/common/Modal';
 import { useAppState } from '../../context/AppStateContext';
@@ -7,8 +7,13 @@ import { detectCorruptedHistoricalViews } from '../../lib/analyticsTracker';
 import { superAdminApi } from '../../lib/superAdminApi';
 
 export function AdminAnalyticsPage() {
-  const { events, pastEvents, platformAnalytics, refreshData, showToast } = useAppState();
+  const { events, pastEvents, platformAnalytics, ensureCollectionLoaded, refreshData, showToast } =
+    useAppState();
   const { isSuperAdmin, getVerifiedIdToken } = useSuperAdminAuth();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('analytics');
+  }, [ensureCollectionLoaded]);
 
   const [range, setRange] = useState<'All Live Events' | 'Active & Upcoming' | 'Completed Events'>(
     'All Live Events',

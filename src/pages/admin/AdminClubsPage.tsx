@@ -22,9 +22,14 @@ export function AdminClubsPage() {
     hasMoreClubs,
     loadingMoreClubs,
     loadMoreClubs,
+    ensureCollectionLoaded,
     updateClub,
     deleteClub,
   } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('clubs');
+  }, [ensureCollectionLoaded]);
   const { routeBase } = usePortalShell();
 
   const [search, setSearch] = useState('');

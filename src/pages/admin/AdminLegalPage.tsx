@@ -6,7 +6,12 @@ import { useAppState } from '../../context/AppStateContext';
 type LegalTab = 'Privacy Policy' | 'Terms & Conditions' | 'Cookie Policy' | 'About Us';
 
 export function AdminLegalPage() {
-  const { platformSettings, updatePlatformSettings, showToast } = useAppState();
+  const { platformSettings, updatePlatformSettings, ensureCollectionLoaded, showToast } =
+    useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('settings');
+  }, [ensureCollectionLoaded]);
   const [activeDoc, setActiveDoc] = useState<LegalTab>('Privacy Policy');
   const [privacySummary, setPrivacySummary] = useState(platformSettings.privacySummary);
   const [termsSummary, setTermsSummary] = useState(platformSettings.termsSummary);

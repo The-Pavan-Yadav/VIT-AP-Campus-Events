@@ -14,9 +14,14 @@ export function AdminIssuesPage() {
     hasMoreIssues,
     loadingMoreIssues,
     loadMoreIssues,
+    ensureCollectionLoaded,
     updateIssueStatus,
     showToast,
   } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('issues');
+  }, [ensureCollectionLoaded]);
   const [filter, setFilter] = useState<'All' | ReportedIssue['status']>('All');
   const [selected, setSelected] = useState<ReportedIssue | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);

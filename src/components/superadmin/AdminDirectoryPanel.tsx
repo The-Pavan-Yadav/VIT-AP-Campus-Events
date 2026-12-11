@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAppState } from '../../context/AppStateContext';
 import { useSuperAdminAuth } from '../../context/SuperAdminAuthContext';
@@ -156,10 +156,15 @@ export function AdminDirectoryPanel({
     hasMoreAdmins,
     loadingMoreAdmins,
     loadMoreAdmins,
+    ensureCollectionLoaded,
     showToast,
     refreshData,
   } = useAppState();
   const { getVerifiedIdToken } = useSuperAdminAuth();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('admins');
+  }, [ensureCollectionLoaded]);
 
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'All' | AdminAccount['role']>('All');

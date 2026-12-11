@@ -12,11 +12,16 @@ export function SuperAdminHomepageSettingsPage() {
     featuredConfig,
     orderedFeaturedEvents,
     events,
+    ensureCollectionLoaded,
     updatePlatformSettings,
     updateFeaturedAutoplayInterval,
     showToast,
   } = useAppState();
   const { getVerifiedIdToken } = useSuperAdminAuth();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('settings');
+  }, [ensureCollectionLoaded]);
 
   const [bannerEnabled, setBannerEnabled] = useState(platformSettings.bannerEnabled);
   const [bannerText, setBannerText] = useState(platformSettings.bannerText);
@@ -199,12 +204,17 @@ export function SuperAdminGlobalSettingsPage() {
   const {
     platformSettings,
     categories,
+    ensureCollectionLoaded,
     updatePlatformSettings,
     toggleCategory,
     addCategory,
     showToast,
   } = useAppState();
   const { getVerifiedIdToken } = useSuperAdminAuth();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('settings');
+  }, [ensureCollectionLoaded]);
 
   const [catName, setCatName] = useState('');
   const [catDesc, setCatDesc] = useState('');

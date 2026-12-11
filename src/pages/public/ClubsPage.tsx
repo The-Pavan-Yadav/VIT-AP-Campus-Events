@@ -97,8 +97,19 @@ function PublicClubCard({ club }: { club: CampusClub }) {
 }
 
 export function ClubsPage() {
-  const { clubs, clubsLoading, clubsError, hasMoreClubs, loadingMoreClubs, loadMoreClubs } =
-    useAppState();
+  const {
+    clubs,
+    clubsLoading,
+    clubsError,
+    hasMoreClubs,
+    loadingMoreClubs,
+    loadMoreClubs,
+    ensureCollectionLoaded,
+  } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('clubs');
+  }, [ensureCollectionLoaded]);
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');

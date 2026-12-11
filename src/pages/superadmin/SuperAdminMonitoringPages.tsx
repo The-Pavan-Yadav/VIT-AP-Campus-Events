@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SuperAdminLayout } from '../../components/layouts/SuperAdminLayout';
 import { useAppState } from '../../context/AppStateContext';
@@ -17,9 +17,17 @@ function useEnrichedAuditLogs() {
     hasMoreAuditLogs,
     loadingMoreAuditLogs,
     loadMoreAuditLogs,
+    ensureCollectionLoaded,
     showToast,
   } = useAppState();
   const { getVerifiedIdToken } = useSuperAdminAuth();
+
+  useEffect(() => {
+    void Promise.all([
+      ensureCollectionLoaded('admins'),
+      ensureCollectionLoaded('logs'),
+    ]);
+  }, [ensureCollectionLoaded]);
   const [apiLogs, setApiLogs] = useState<AdminAuditLog[] | null>(null);
   const [apiHasMore, setApiHasMore] = useState<boolean>(false);
   const [apiCursor, setApiCursor] = useState<string | null>(null);
@@ -464,9 +472,16 @@ export function SuperAdminLoginHistoryPage() {
 }
 
 export function SuperAdminSecurityCentrePage() {
-  const { admins, studentsDirectory, showToast } = useAppState();
+  const { admins, studentsDirectory, ensureCollectionLoaded, showToast } = useAppState();
   const { getVerifiedIdToken } = useSuperAdminAuth();
   const [busyUid, setBusyUid] = useState<string | null>(null);
+
+  useEffect(() => {
+    void Promise.all([
+      ensureCollectionLoaded('admins'),
+      ensureCollectionLoaded('students'),
+    ]);
+  }, [ensureCollectionLoaded]);
 
   const activeAdmins = admins.filter((a) => a.status === 'Active');
   const suspendedAdmins = admins.filter((a) => a.status === 'Suspended');
@@ -592,8 +607,16 @@ export function SuperAdminSecurityCentrePage() {
 }
 
 export function SuperAdminPlatformHealthPage() {
-  const { events, studentsDirectory, submissions, issues } = useAppState();
+  const { events, studentsDirectory, submissions, issues, ensureCollectionLoaded } = useAppState();
   const [checking, setChecking] = useState(false);
+
+  useEffect(() => {
+    void Promise.all([
+      ensureCollectionLoaded('students'),
+      ensureCollectionLoaded('submissions'),
+      ensureCollectionLoaded('issues'),
+    ]);
+  }, [ensureCollectionLoaded]);
   const [fbReport, setFbReport] = useState<FirebaseConnectivityReport | null>(null);
   const [apiHealth, setApiHealth] = useState<{
     ok: boolean;

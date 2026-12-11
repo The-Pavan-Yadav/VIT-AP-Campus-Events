@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { OdBadge } from '../../components/common/OdBadge';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
@@ -10,9 +10,14 @@ export function AdminSubmissionsPage() {
     hasMoreSubmissions,
     loadingMoreSubmissions,
     loadMoreSubmissions,
+    ensureCollectionLoaded,
     reviewSubmission,
     showToast,
   } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('submissions');
+  }, [ensureCollectionLoaded]);
   const [filter, setFilter] = useState<'All' | 'Pending Review' | 'Approved' | 'Rejected'>(
     'All',
   );

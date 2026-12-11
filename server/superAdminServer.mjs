@@ -216,13 +216,13 @@ async function verifySuperAdminRequest(req, adminAuth = getAuth()) {
   return assertSuperAdminClaims(decoded);
 }
 
-async function verifyAdminRequest(req) {
-  const decoded = await verifyBearerToken(req);
+async function verifyAdminRequest(req, adminAuth = getAuth()) {
+  const decoded = await verifyBearerToken(req, adminAuth);
   return assertAdminClaims(decoded);
 }
 
-async function verifyStudentRequest(req) {
-  const decoded = await verifyBearerToken(req);
+async function verifyStudentRequest(req, adminAuth = getAuth()) {
+  const decoded = await verifyBearerToken(req, adminAuth);
   return assertStudentClaims(decoded);
 }
 
@@ -230,6 +230,122 @@ const mediaUploadLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequ
 const mediaDeleteLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 40 });
 const analyticsState = createAnalyticsCollectorState();
 let lastPublicScheduleSyncMs = 0;
+
+const PUBLIC_BOOTSTRAP_TTL_MS = 120_000;
+const PUBLISHED_EVENT_EXISTENCE_TTL_MS = 120_000;
+let publicBootstrapCache = null;
+let publicBootstrapInFlight = null;
+const publishedEventExistsCache = new Map();
+
+export function invalidatePublicBootstrapCache() {
+  publicBootstrapCache = null;
+  publishedEventExistsCache.clear();
+}
+
+function serializePlainFirestoreValue(val) {
+  if (val === null || val === undefined) return val;
+  if (typeof val?.toDate === 'function') {
+    return val.toDate().toISOString();
+  }
+  if (Array.isArray(val)) {
+    return val.map(serializePlainFirestoreValue);
+  }
+  if (typeof val === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(val)) {
+      out[k] = serializePlainFirestoreValue(v);
+    }
+    return out;
+  }
+  return val;
+}
+
+function sanitizePublicEventDoc(id, raw) {
+  const data = serializePlainFirestoreValue(raw) || {};
+  delete data.createdBy;
+  delete data.posterPublicId;
+  return { id, ...data };
+}
+
+function sanitizePublicClubDoc(id, raw) {
+  const data = serializePlainFirestoreValue(raw) || {};
+  delete data.createdBy;
+  delete data.updatedBy;
+  return { id, ...data };
+}
+
+async function getCachedPublicBootstrap(adminDb, forceRefresh = false) {
+  const nowMs = Date.now();
+  if (!forceRefresh && publicBootstrapCache && nowMs < publicBootstrapCache.expiresAt) {
+    return publicBootstrapCache;
+  }
+  if (!forceRefresh && publicBootstrapInFlight) {
+    return publicBootstrapInFlight;
+  }
+
+  publicBootstrapInFlight = (async () => {
+    const [eventsSnap, clubsSnap, categoriesSnap, globalSnap, featuredSnap] = await Promise.all([
+      adminDb.collection('events').where('publishState', '==', 'Published').limit(100).get(),
+      adminDb.collection('clubs').where('publishState', '==', 'Published').limit(100).get(),
+      adminDb.collection('categories').limit(50).get(),
+      adminDb.collection('public_config').doc('global').get(),
+      adminDb.collection('public_config').doc('featured').get(),
+    ]);
+
+    const events = eventsSnap.docs.map((d) => sanitizePublicEventDoc(d.id, d.data()));
+    const clubs = clubsSnap.docs.map((d) => sanitizePublicClubDoc(d.id, d.data()));
+    const categories = categoriesSnap.docs.map((d) => ({
+      id: d.id,
+      ...(serializePlainFirestoreValue(d.data()) || {}),
+    }));
+    const globalConfig = globalSnap.exists
+      ? serializePlainFirestoreValue(globalSnap.data())
+      : null;
+    const featuredRaw = featuredSnap.exists
+      ? serializePlainFirestoreValue(featuredSnap.data())
+      : null;
+    const featuredConfig = featuredRaw
+      ? {
+          featuredEventOrder: Array.isArray(featuredRaw.featuredEventOrder)
+            ? featuredRaw.featuredEventOrder.filter((item) => typeof item === 'string')
+            : [],
+          featuredAutoplayIntervalSec:
+            typeof featuredRaw.featuredAutoplayIntervalSec === 'number'
+              ? Math.max(2, Math.min(30, Math.round(featuredRaw.featuredAutoplayIntervalSec)))
+              : 5,
+        }
+      : null;
+
+    const exp = Date.now() + PUBLISHED_EVENT_EXISTENCE_TTL_MS;
+    for (const ev of events) {
+      publishedEventExistsCache.set(ev.id, { exists: true, expiresAt: exp });
+    }
+
+    const payload = {
+      events,
+      clubs,
+      categories,
+      globalConfig,
+      featuredConfig,
+      fetchedAt: new Date().toISOString(),
+    };
+    const jsonString = JSON.stringify(payload);
+    const etag = `"${crypto.createHash('sha1').update(jsonString).digest('hex').slice(0, 16)}"`;
+    const entry = {
+      payload,
+      etag,
+      expiresAt: Date.now() + PUBLIC_BOOTSTRAP_TTL_MS,
+    };
+    publicBootstrapCache = entry;
+    return entry;
+  })();
+
+  try {
+    return await publicBootstrapInFlight;
+  } finally {
+    publicBootstrapInFlight = null;
+  }
+}
 
 function mediaAssetDocId(publicId) {
   return crypto.createHash('sha256').update(String(publicId)).digest('hex').slice(0, 40);
@@ -378,12 +494,13 @@ function buildCorsHeaders(req) {
   return headers;
 }
 
-function sendJson(res, req, statusCode, payload) {
+function sendJson(res, req, statusCode, payload, extraHeaders = {}) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json',
     ...buildCorsHeaders(req),
+    ...extraHeaders,
   });
-  res.end(JSON.stringify(payload));
+  res.end(payload === null ? '' : JSON.stringify(payload));
 }
 
 function getClientIp(req) {
@@ -519,7 +636,8 @@ export function resolveRequestUrl(req) {
 }
 
 export async function handleApiRequest(req, res, deps = {}) {
-  const send = (statusCode, payload) => sendJson(res, req, statusCode, payload);
+  const send = (statusCode, payload, extraHeaders) =>
+    sendJson(res, req, statusCode, payload, extraHeaders);
 
   if (req.method === 'OPTIONS') {
     send(204, {});
@@ -563,24 +681,86 @@ export async function handleApiRequest(req, res, deps = {}) {
       const validCron = Boolean(cronSecret && bearer && bearer === cronSecret);
 
       if (!validCron) {
-        await verifyAdminRequest(req);
+        await verifyAdminRequest(req, adminAuth);
       }
 
       const result = await promoteDueScheduledEvents(adminDb);
+      if (result.promotedCount > 0) {
+        invalidatePublicBootstrapCache();
+      }
       send(200, { ok: true, ...result });
+      return;
+    }
+
+    // Shared Server & CDN Cached Public Endpoints (serves both Web & Android without direct per-visitor Firestore reads)
+    if (
+      req.method === 'GET' &&
+      (url.pathname === '/api/public/bootstrap' ||
+        url.pathname === '/api/public/events' ||
+        url.pathname === '/api/public/clubs')
+    ) {
+      const entry = await getCachedPublicBootstrap(adminDb, false);
+      const cacheHeaders = {
+        'Cache-Control': 'public, max-age=30, s-maxage=120, stale-while-revalidate=300',
+        ETag: entry.etag,
+      };
+      if (req.headers['if-none-match'] === entry.etag) {
+        res.writeHead(304, {
+          ...buildCorsHeaders(req),
+          ...cacheHeaders,
+        });
+        res.end();
+        return;
+      }
+      if (url.pathname === '/api/public/events') {
+        send(
+          200,
+          {
+            events: entry.payload.events,
+            categories: entry.payload.categories,
+            featuredConfig: entry.payload.featuredConfig,
+            fetchedAt: entry.payload.fetchedAt,
+          },
+          cacheHeaders,
+        );
+        return;
+      }
+      if (url.pathname === '/api/public/clubs') {
+        send(
+          200,
+          {
+            clubs: entry.payload.clubs,
+            fetchedAt: entry.payload.fetchedAt,
+          },
+          cacheHeaders,
+        );
+        return;
+      }
+      send(200, entry.payload, cacheHeaders);
+      return;
+    }
+
+    // Explicit Admin/Super Admin Public Cache Purge
+    if (req.method === 'POST' && url.pathname === '/api/admin/cache/invalidate') {
+      await verifyAdminRequest(req, adminAuth);
+      invalidatePublicBootstrapCache();
+      send(200, { ok: true, invalidated: true });
       return;
     }
 
     // Debounced Public Scheduled-Event Sync (runs safely when visitors load the site even with no admin open)
     if (req.method === 'POST' && url.pathname === '/api/public/sync-scheduled') {
       const nowMs = Date.now();
-      if (nowMs - lastPublicScheduleSyncMs < 5 * 60_000) {
+      if (nowMs - lastPublicScheduleSyncMs < 15 * 60_000) {
         send(200, { ok: true, skipped: true, promotedCount: 0, promotedIds: [] });
         return;
       }
       lastPublicScheduleSyncMs = nowMs;
       try {
         const result = await promoteDueScheduledEvents(adminDb);
+        if (result.promotedCount > 0) {
+          invalidatePublicBootstrapCache();
+        }
         send(200, { ok: true, ...result });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err ?? '');
@@ -653,23 +833,11 @@ export async function handleApiRequest(req, res, deps = {}) {
 
       const batch = adminDb.batch();
       const summaryRef = adminDb.collection('platform_analytics').doc('summary');
-      const dailyRef = adminDb.collection('platform_analytics_daily').doc(todayKey);
 
       batch.set(
         summaryRef,
         {
           totalPageViews: FieldValue.increment(accepted.length),
-          uniqueVisitors: FieldValue.increment(isNewUniqueVisitor ? 1 : 0),
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true },
-      );
-
-      batch.set(
-        dailyRef,
-        {
-          day: todayKey,
-          pageViews: FieldValue.increment(accepted.length),
           uniqueVisitors: FieldValue.increment(isNewUniqueVisitor ? 1 : 0),
           updatedAt: FieldValue.serverTimestamp(),
         },
@@ -718,27 +886,28 @@ export async function handleApiRequest(req, res, deps = {}) {
       }
 
       const eventRef = adminDb.collection('events').doc(eventId);
-      const eventSnap = await eventRef.get();
-      if (!eventSnap.exists || eventSnap.data().publishState !== 'Published') {
+      const cachedExists = publishedEventExistsCache.get(eventId);
+      const nowMs = Date.now();
+      if (!cachedExists || nowMs >= cachedExists.expiresAt) {
+        const eventSnap = await eventRef.get();
+        const isPublished = Boolean(eventSnap.exists && eventSnap.data().publishState === 'Published');
+        publishedEventExistsCache.set(eventId, {
+          exists: isPublished,
+          expiresAt: nowMs + PUBLISHED_EVENT_EXISTENCE_TTL_MS,
+        });
+        if (!isPublished) {
+          send(404, { error: 'Published event not found.' });
+          return;
+        }
+      } else if (!cachedExists.exists) {
         send(404, { error: 'Published event not found.' });
         return;
       }
 
-      const todayKey = getIstDateKey(new Date());
-      const dailyField = metric === 'views' ? 'eventViews' : 'registrationClicks';
       const batch = adminDb.batch();
       batch.update(eventRef, {
         [metric]: FieldValue.increment(1),
       });
-      batch.set(
-        adminDb.collection('platform_analytics_daily').doc(todayKey),
-        {
-          day: todayKey,
-          [dailyField]: FieldValue.increment(1),
-          updatedAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true },
-      );
       await batch.commit();
       send(200, { ok: true, metric });
       return;
@@ -1015,13 +1184,16 @@ export async function handleApiRequest(req, res, deps = {}) {
         targetRecord: targetRecord || undefined,
         targetIp: clientIp,
       });
+      if (/Event|Club|Category|Featured|Setting|Announcement|Submission|Auto-published/i.test(eventText)) {
+        invalidatePublicBootstrapCache();
+      }
       send(201, { ok: true });
       return;
     }
 
     // Admin CMS Announcements CRUD + Live Public Banner Sync (Active Admin / Super Admin)
     const requireActiveAdminContext = async () => {
-      const { decodedToken, isSuper } = await verifyAdminRequest(req);
+      const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
       if (isSuper) {
         return { decodedToken, isSuper: true, adminCode: 'SUPER-ADMIN' };
       }
@@ -1056,6 +1228,7 @@ export async function handleApiRequest(req, res, deps = {}) {
           { merge: true },
         ),
       ]);
+      invalidatePublicBootstrapCache();
     };
 
     const unpublishOtherAnnouncements = async (keepId, actorUid) => {
@@ -2052,6 +2225,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       if (typeof activeAnalyticsState.clearKeys === 'function') {
         activeAnalyticsState.clearKeys();
       }
+      invalidatePublicBootstrapCache();
 
       await recordAuditLog(adminDb, {
         adminId: 'SUPER-ADMIN',
@@ -2092,10 +2266,14 @@ if (isMainEntry) {
     void handleApiRequest(req, res);
   });
 
-  // Background IST scheduled-publish sweeper when running as a persistent Node service
+  // Background IST scheduled-publish sweeper when running as a persistent Node service (15m interval)
   const schedulerInterval = setInterval(() => {
-    promoteDueScheduledEvents(getFirestore()).catch(() => undefined);
-  }, 60_000);
+    promoteDueScheduledEvents(getFirestore())
+      .then((res) => {
+        if (res.promotedCount > 0) invalidatePublicBootstrapCache();
+      })
+      .catch(() => undefined);
+  }, 15 * 60_000);
   schedulerInterval.unref?.();
 
   server.listen(PORT, () => {

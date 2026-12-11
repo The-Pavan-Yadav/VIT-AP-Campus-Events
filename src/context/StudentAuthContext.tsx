@@ -14,7 +14,7 @@ import {
   updateProfile,
   User,
 } from 'firebase/auth';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   isAuthorizedAdmin,
@@ -22,6 +22,7 @@ import {
   isVitapStudentEmail,
 } from '../lib/authRoles';
 import { auth, db } from '../lib/firebase';
+import { cachedFetch, invalidateCache } from '../lib/firestoreCache';
 import {
   studentApi,
   StudentOnboardingPayload,
@@ -54,6 +55,7 @@ interface StudentAuthContextValue {
   sendStudentPasswordReset: (email: string) => Promise<boolean>;
   completeStudentOnboarding: (payload: StudentOnboardingPayload) => Promise<boolean>;
   updateStudentProfile: (patch: StudentProfilePatchPayload) => Promise<boolean>;
+  updateLocalSavedEventIds: (savedIds: string[]) => void;
   deleteStudentAccount: () => Promise<boolean>;
   signOutStudent: () => Promise<void>;
 }
@@ -117,16 +119,12 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
 
   useEffect(() => {
     let active = true;
-    let unsubProfile: (() => void) | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (unsubProfile) {
-        unsubProfile();
-        unsubProfile = null;
-      }
       if (!active) return;
 
       if (!firebaseUser) {
+        invalidateCache('auth:student_profile:');
         setUser(null);
         setIsStudent(false);
         setEmailVerified(false);
@@ -203,64 +201,73 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
 
         setVerificationPendingEmail(null);
 
-        // Real-time Firestore listener syncs student profile across tabs & devices.
-        unsubProfile = onSnapshot(
-          doc(db, 'students', firebaseUser.uid),
-          async (snap) => {
-            if (!active) return;
-            if (!snap.exists()) {
-              setUser(firebaseUser);
-              setIsStudent(true);
-              setEmailVerified(true);
-              setNeedsOnboarding(true);
-              setStudentProfile(null);
-              setLoading(false);
-              return;
-            }
-
-            const data = snap.data() as Partial<StudentProfileData>;
-            if (data.status === 'Suspended') {
-              setAuthError(
-                'Your student account has been suspended. Contact Student Welfare or an administrator.',
-              );
-              setUser(null);
-              setIsStudent(false);
-              setEmailVerified(false);
-              setNeedsOnboarding(false);
-              setStudentProfile(null);
-              setLoading(false);
-              await signOut(auth).catch(() => undefined);
-              return;
-            }
-
-            const name = data.name || firebaseUser.displayName || 'VIT-AP Student';
-            setUser(firebaseUser);
-            setIsStudent(true);
-            setEmailVerified(true);
-            setNeedsOnboarding(false);
-            setStudentProfile({
-              id: data.id || snap.id,
-              name,
-              initials: data.initials || computeInitials(name),
-              email: data.email || firebaseUser.email || '',
-              regNo: data.regNo || '',
-              branch: data.branch || '',
-              year: data.year || '',
-              interests: Array.isArray(data.interests)
-                ? (data.interests as EventCategory[])
-                : [],
-              emailNotifications: data.emailNotifications ?? true,
-              odAlerts: data.odAlerts ?? true,
-              status: 'Active',
-              savedCount: typeof data.savedCount === 'number' ? data.savedCount : 0,
-            });
-            setLoading(false);
+        // Fetch student profile via deduplicated 5-minute TTL cache (0 permanent onSnapshot listeners)
+        const result = await cachedFetch(
+          `auth:student_profile:${firebaseUser.uid}`,
+          5 * 60_000,
+          async () => {
+            const snap = await getDoc(doc(db, 'students', firebaseUser.uid));
+            return {
+              exists: snap.exists(),
+              id: snap.id,
+              data: snap.exists() ? (snap.data() as Partial<StudentProfileData>) : undefined,
+            };
           },
-          () => {
-            if (!active) return;
-            setLoading(false);
-          },
+          { persistSession: true },
         );
+        if (!active) return;
+
+        if (!result.exists || !result.data) {
+          setUser(firebaseUser);
+          setIsStudent(true);
+          setEmailVerified(true);
+          setNeedsOnboarding(true);
+          setStudentProfile(null);
+          setLoading(false);
+          return;
+        }
+
+        const data = result.data;
+        if (data.status === 'Suspended') {
+          invalidateCache('auth:student_profile:');
+          setAuthError(
+            'Your student account has been suspended. Contact Student Welfare or an administrator.',
+          );
+          setUser(null);
+          setIsStudent(false);
+          setEmailVerified(false);
+          setNeedsOnboarding(false);
+          setStudentProfile(null);
+          setLoading(false);
+          await signOut(auth).catch(() => undefined);
+          return;
+        }
+
+        const name = data.name || firebaseUser.displayName || 'VIT-AP Student';
+        setUser(firebaseUser);
+        setIsStudent(true);
+        setEmailVerified(true);
+        setNeedsOnboarding(false);
+        setStudentProfile({
+          id: data.id || result.id,
+          name,
+          initials: data.initials || computeInitials(name),
+          email: data.email || firebaseUser.email || '',
+          regNo: data.regNo || '',
+          branch: data.branch || '',
+          year: data.year || '',
+          interests: Array.isArray(data.interests)
+            ? (data.interests as EventCategory[])
+            : [],
+          emailNotifications: data.emailNotifications ?? true,
+          odAlerts: data.odAlerts ?? true,
+          status: 'Active',
+          savedCount: typeof data.savedCount === 'number' ? data.savedCount : 0,
+          savedEventIds: Array.isArray(data.savedEventIds)
+            ? data.savedEventIds.map(String)
+            : [],
+        });
+        setLoading(false);
       } catch {
         if (!active) return;
         setUser(null);
@@ -274,7 +281,6 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
 
     return () => {
       active = false;
-      if (unsubProfile) unsubProfile();
       unsubAuth();
     };
   }, []);
@@ -520,6 +526,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       const { profile } = await studentApi.completeOnboarding(idToken, payload);
       await current.getIdToken(true);
       setStudentProfile(profile);
+      invalidateCache('auth:student_profile:');
       setNeedsOnboarding(false);
       return true;
     } catch (err) {
@@ -541,6 +548,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       const idToken = await current.getIdToken(true);
       const { profile } = await studentApi.updateProfile(idToken, patch);
       setStudentProfile(profile);
+      invalidateCache('auth:student_profile:');
       return true;
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Profile update failed.');
@@ -558,6 +566,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     try {
       const idToken = await current.getIdToken(true);
       await studentApi.deleteAccount(idToken);
+      invalidateCache('auth:student_profile:');
       await signOut(auth).catch(() => undefined);
       setUser(null);
       setIsStudent(false);
@@ -571,9 +580,19 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     }
   };
 
+  const updateLocalSavedEventIds = (savedIds: string[]) => {
+    setStudentProfile((prev) =>
+      prev
+        ? { ...prev, savedEventIds: savedIds, savedCount: savedIds.length }
+        : prev,
+    );
+    invalidateCache('auth:student_profile:');
+  };
+
   const signOutStudent = async () => {
     setAuthError(null);
     setVerificationPendingEmail(null);
+    invalidateCache('auth:student_profile:');
     await signOut(auth);
     setUser(null);
     setIsStudent(false);
@@ -602,6 +621,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         sendStudentPasswordReset,
         completeStudentOnboarding,
         updateStudentProfile,
+        updateLocalSavedEventIds,
         deleteStudentAccount,
         signOutStudent,
       }}

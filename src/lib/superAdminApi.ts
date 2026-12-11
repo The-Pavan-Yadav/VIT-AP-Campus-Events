@@ -267,7 +267,41 @@ export const adminStudentsApi = {
     ),
 };
 
+export interface PublicBootstrapResponse {
+  events: Array<Record<string, unknown>>;
+  clubs: Array<Record<string, unknown>>;
+  categories: Array<Record<string, unknown>>;
+  globalConfig: Record<string, unknown> | null;
+  featuredConfig: {
+    featuredEventOrder: string[];
+    featuredAutoplayIntervalSec: number;
+  } | null;
+  fetchedAt: string;
+}
+
 export const publicMetricsApi = {
+  fetchPublicBootstrap: async (): Promise<PublicBootstrapResponse> => {
+    const res = await fetch(`${API_BASE}/api/public/bootstrap`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      throw new Error(`Public bootstrap request failed (HTTP ${res.status})`);
+    }
+    return (await res.json()) as PublicBootstrapResponse;
+  },
+
+  invalidatePublicCache: async (idToken: string): Promise<void> => {
+    if (!idToken) return;
+    await fetch(`${API_BASE}/api/admin/cache/invalidate`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+      },
+      keepalive: true,
+    }).catch(() => undefined);
+  },
+
   trackEventEngagement: async (
     eventId: string,
     type: 'view' | 'click',
@@ -293,7 +327,7 @@ export const publicMetricsApi = {
   },
 
   syncDueScheduledEvents: async (): Promise<void> => {
-    if (!claimScheduledSyncWindow(5 * 60_000)) {
+    if (!claimScheduledSyncWindow(15 * 60_000)) {
       return;
     }
     await fetch(`${API_BASE}/api/public/sync-scheduled`, {

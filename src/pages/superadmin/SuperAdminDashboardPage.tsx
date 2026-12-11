@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { SuperAdminLayout } from '../../components/layouts/SuperAdminLayout';
 import { useAppState } from '../../context/AppStateContext';
@@ -17,9 +17,22 @@ export function SuperAdminDashboardPage() {
     messages,
     platformSettings,
     updatePlatformSettings,
+    ensureCollectionLoaded,
     showToast,
   } = useAppState();
   const { getVerifiedIdToken } = useSuperAdminAuth();
+
+  useEffect(() => {
+    void Promise.all([
+      ensureCollectionLoaded('admins'),
+      ensureCollectionLoaded('logs'),
+      ensureCollectionLoaded('students'),
+      ensureCollectionLoaded('submissions'),
+      ensureCollectionLoaded('issues'),
+      ensureCollectionLoaded('messages'),
+      ensureCollectionLoaded('settings'),
+    ]);
+  }, [ensureCollectionLoaded]);
 
   const metrics = useMemo(() => {
     const activeAdmins = admins.filter((a) => a.status === 'Active').length;
