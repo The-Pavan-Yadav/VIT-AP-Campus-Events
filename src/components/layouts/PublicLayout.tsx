@@ -104,12 +104,22 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
             </nav>
           </div>
 
-          <div className="flex items-center gap-1.5 md:gap-gutter-sm shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 md:gap-gutter-sm shrink-0">
             <Link
               to="/download"
-              className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 md:h-9 md:px-3 rounded-lg md:rounded border border-light-primary/30 dark:border-dark-primary/30 bg-light-primary-container/60 dark:bg-dark-primary-container/40 text-light-primary dark:text-dark-primary hover:bg-light-primary hover:text-light-on-primary dark:hover:bg-dark-primary dark:hover:text-dark-on-primary transition-colors duration-state-change whitespace-nowrap font-label text-[12px] md:text-label-md"
+              className="md:hidden inline-flex items-center gap-1 h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-burgundy-soft dark:hover:opacity-95 transition-colors duration-state-change whitespace-nowrap font-label text-[11px] sm:text-[12px]"
             >
-              <span className="material-symbols-outlined text-[15px] md:text-[16px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                download
+              </span>
+              <span>Get App</span>
+            </Link>
+
+            <Link
+              to="/download"
+              className="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded border border-light-primary/30 dark:border-dark-primary/30 bg-light-primary-container/60 dark:bg-dark-primary-container/40 text-light-primary dark:text-dark-primary hover:bg-light-primary hover:text-light-on-primary dark:hover:bg-dark-primary dark:hover:text-dark-on-primary transition-colors duration-state-change whitespace-nowrap font-label text-label-md"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 smartphone
               </span>
               <span>Get the App</span>
@@ -119,9 +129,9 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="inline-flex items-center justify-center w-8 h-8 md:w-9 md:h-9 rounded-lg md:rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+              className="hidden md:inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
             >
-              <span className="material-symbols-outlined text-[17px] md:text-[18px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 {theme === 'dark' ? 'light_mode' : 'dark_mode'}
               </span>
             </button>
@@ -187,6 +197,25 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                 {item.label}
               </NavLink>
             ))}
+
+            <div className="mt-1 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                className="w-full px-3 py-2 rounded flex items-center justify-between font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change"
+              >
+                <span className="flex items-center gap-2.5">
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    {theme === 'dark' ? 'light_mode' : 'dark_mode'}
+                  </span>
+                  <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+                </span>
+                <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">
+                  {theme}
+                </span>
+              </button>
+            </div>
           </div>
         )}
       </header>
