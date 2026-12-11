@@ -315,7 +315,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         if (!isAuthorizedSuperAdmin(current.uid, fresh.claims as Record<string, unknown>)) {
-          await verifyAdminProfileOnce(current, true);
+          await verifyAdminProfileOnce(current, false);
         }
       } catch (err) {
         if (isPermanentAuthError(err)) {

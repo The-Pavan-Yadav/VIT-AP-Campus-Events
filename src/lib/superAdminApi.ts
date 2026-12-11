@@ -290,6 +290,8 @@ export interface PublicBootstrapResponse {
 
 let cachedBootstrapEtag: string | null = null;
 let cachedBootstrapPayload: PublicBootstrapResponse | null = null;
+let inFlightCacheInvalidation: Promise<void> | null = null;
+let lastCacheInvalidationMs = 0;
 
 export const publicMetricsApi = {
   fetchPublicBootstrap: async (forceRefresh = false): Promise<PublicBootstrapResponse> => {
@@ -319,13 +321,28 @@ export const publicMetricsApi = {
 
   invalidatePublicCache: async (idToken: string): Promise<void> => {
     if (!idToken) return;
-    await fetch(`${API_BASE}/api/admin/cache/invalidate`, {
+    const now = Date.now();
+    if (inFlightCacheInvalidation) {
+      return inFlightCacheInvalidation;
+    }
+    if (now - lastCacheInvalidationMs < 1500) {
+      return;
+    }
+    inFlightCacheInvalidation = fetch(`${API_BASE}/api/admin/cache/invalidate`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${idToken}`,
       },
       keepalive: true,
-    }).catch(() => undefined);
+    })
+      .then(() => {
+        lastCacheInvalidationMs = Date.now();
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        inFlightCacheInvalidation = null;
+      });
+    return inFlightCacheInvalidation;
   },
 
   trackEventEngagement: async (
@@ -353,7 +370,7 @@ export const publicMetricsApi = {
   },
 
   syncDueScheduledEvents: async (): Promise<void> => {
-    if (!claimScheduledSyncWindow(15 * 60_000)) {
+    if (!claimScheduledSyncWindow(30 * 60_000)) {
       return;
     }
     await fetch(`${API_BASE}/api/public/sync-scheduled`, {

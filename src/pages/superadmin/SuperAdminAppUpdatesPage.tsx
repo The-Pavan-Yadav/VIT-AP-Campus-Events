@@ -3,6 +3,7 @@ import { Modal } from '../../components/common/Modal';
 import { SuperAdminLayout } from '../../components/layouts/SuperAdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { useSuperAdminAuth } from '../../context/SuperAdminAuthContext';
+import { cachedFetch, setCacheEntry } from '../../lib/firestoreCache';
 import {
   appUpdatesApi,
   AppReleasePublishPayload,
@@ -118,12 +119,17 @@ export function SuperAdminAppUpdatesPage() {
   const [notifyAllUsers, setNotifyAllUsers] = useState(true);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmation | null>(null);
 
-  const loadReleases = useCallback(async () => {
+  const loadReleases = useCallback(async (forceRefresh = false) => {
     setLoading(true);
     setErrorMsg(null);
     try {
       const idToken = await getVerifiedIdToken(false);
-      const data = await appUpdatesApi.list(idToken);
+      const data = await cachedFetch(
+        'super_admin:app_updates',
+        60_000,
+        () => appUpdatesApi.list(idToken),
+        { forceRefresh },
+      );
       setReleases(data.releases ?? []);
       setLatestPublished(data.latestPublished ?? null);
     } catch (err) {
@@ -134,17 +140,20 @@ export function SuperAdminAppUpdatesPage() {
   }, [getVerifiedIdToken]);
 
   useEffect(() => {
-    void loadReleases();
+    void loadReleases(false);
   }, [loadReleases]);
 
   const executePublish = async (payload: AppReleasePublishPayload) => {
     setPublishing(true);
     setErrorMsg(null);
     try {
-      const idToken = await getVerifiedIdToken(true);
+      const idToken = await getVerifiedIdToken(false);
       const res = await appUpdatesApi.create(idToken, payload);
-      setReleases(res.releases ?? []);
-      setLatestPublished(res.latestPublished ?? null);
+      const nextReleases = res.releases ?? [];
+      const nextLatest = res.latestPublished ?? null;
+      setReleases(nextReleases);
+      setLatestPublished(nextLatest);
+      setCacheEntry('super_admin:app_updates', { releases: nextReleases, latestPublished: nextLatest });
       setVersionName('');
       setReleaseNotes('');
       setDownloadUrl('');
@@ -209,10 +218,13 @@ export function SuperAdminAppUpdatesPage() {
     setBusyRowId(release.id);
     setErrorMsg(null);
     try {
-      const idToken = await getVerifiedIdToken(true);
+      const idToken = await getVerifiedIdToken(false);
       const res = await appUpdatesApi.update(idToken, release.id, patch);
-      setReleases(res.releases ?? []);
-      setLatestPublished(res.latestPublished ?? null);
+      const nextReleases = res.releases ?? [];
+      const nextLatest = res.latestPublished ?? null;
+      setReleases(nextReleases);
+      setLatestPublished(nextLatest);
+      setCacheEntry('super_admin:app_updates', { releases: nextReleases, latestPublished: nextLatest });
       showToast(successMsg, 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to update release.';
@@ -227,10 +239,13 @@ export function SuperAdminAppUpdatesPage() {
     setBusyRowId(release.id);
     setErrorMsg(null);
     try {
-      const idToken = await getVerifiedIdToken(true);
+      const idToken = await getVerifiedIdToken(false);
       const res = await appUpdatesApi.remove(idToken, release.id);
-      setReleases(res.releases ?? []);
-      setLatestPublished(res.latestPublished ?? null);
+      const nextReleases = res.releases ?? [];
+      const nextLatest = res.latestPublished ?? null;
+      setReleases(nextReleases);
+      setLatestPublished(nextLatest);
+      setCacheEntry('super_admin:app_updates', { releases: nextReleases, latestPublished: nextLatest });
       showToast(`Removed v${release.versionName}`, 'default');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to remove release.';

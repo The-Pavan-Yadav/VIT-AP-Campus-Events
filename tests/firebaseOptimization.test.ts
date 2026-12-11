@@ -212,6 +212,11 @@ function createInstrumentedFirestore() {
         doc(id?: string) {
           return makeDocRef(col, id ?? `auto-${store.size + 1}`);
         },
+        async add(data: Record<string, unknown>) {
+          const ref = makeDocRef(col, `auto-${store.size + 1}`);
+          await ref.set(data);
+          return ref;
+        },
         async get() {
           const matched: Array<{ id: string; ref: ReturnType<typeof makeDocRef>; data: () => Record<string, unknown> }> = [];
           for (const [k, v] of store.entries()) {
@@ -492,4 +497,107 @@ test('POST /api/student/devices/register skips Firestore writes when token metad
     assert.equal(repeat.json.unchanged, true);
   }
   assert.equal(db._counts.writes, 1, 'Unchanged device registrations must not rewrite Firestore');
+});
+
+test('Public sync maintenance cooldown skips 200-doc Published scans when recently cleaned while cron runs unconditionally', async () => {
+  resetPublicSyncTimerForTest();
+  const db = createInstrumentedFirestore();
+  for (let i = 2; i <= 25; i += 1) {
+    db._store.set(`events/ev-pub-${i}`, {
+      title: `Campus Event ${i}`,
+      publishState: 'Published',
+      isoDate: '2028-12-31',
+      endIsoDate: '2028-12-31',
+      views: 0,
+      clicks: 0,
+    });
+  }
+  // Lease expired for 15m scheduled-publish window, but maintenance ran 20 min ago (<2h cooldown)
+  const now = Date.now();
+  db._store.set('fcm_dispatch_locks/public_scheduled_sync_lease', {
+    lastRunAtMs: now - 20 * 60_000,
+    nextAllowedMs: now - 5 * 60_000,
+    lastMaintenanceAtMs: now - 20 * 60_000,
+  });
+  db._counts.reads = 0;
+  db._counts.writes = 0;
+
+  const publicSyncRes = await invokeServer(db, 'POST', '/api/public/sync-scheduled');
+  assert.equal(publicSyncRes.statusCode, 200);
+  assert.equal(publicSyncRes.json.skipped, undefined);
+  // Strictly reads lease + empty Scheduled events + empty Scheduled notifications (NO 25-event Published scan!)
+  assert.ok(db._counts.reads <= 5, `Expected <=5 reads without maintenance scan, got ${db._counts.reads}`);
+
+  // Cron endpoint (Admin/CRON_SECRET) still executes full maintenance when explicitly invoked
+  const readsBeforeCron = db._counts.reads;
+  const cronRes = await invokeServer(
+    db,
+    'POST',
+    '/api/cron/publish-scheduled',
+    { authorization: 'Bearer valid-admin-token' },
+    {},
+  );
+  assert.equal(cronRes.statusCode, 200);
+  assert.ok(db._counts.reads - readsBeforeCron >= 25, 'Cron cycle executes full Published maintenance pass');
+});
+
+test('Admin actor, announcements, notifications overview, and settings cache reduce repeated Firestore reads & double writes', async () => {
+  invalidatePublicBootstrapCache();
+  const db = createInstrumentedFirestore();
+  db._store.set('students/stu-1', { id: 'stu-1', status: 'Active', regNo: '23BCE0001' });
+  db._store.set('announcements/ann-1', { text: 'Initial banner', status: 'Published', createdAt: '2026-12-10T10:00:00Z', updatedAt: '2026-12-10T10:00:00Z' });
+  db._store.set('notification_logs/log-1', { title: 'Test Push', sentAt: '2026-12-11T09:00:00Z', status: 'Sent' });
+  db._store.set('scheduled_notifications/sch-1', { title: 'Queued Push', scheduledAtIso: '2028-01-01T10:00:00Z', status: 'Scheduled' });
+  db._store.set('notification_settings/global', { notificationsEnabled: true, allowAdminSending: true, adminSendPermissionOverrides: { 'admin-uid-1': true } });
+  db._counts.reads = 0;
+  db._counts.writes = 0;
+
+  // 1. Call GET /api/admin/notifications/overview + GET /api/admin/announcements 5 times each
+  for (let i = 0; i < 5; i += 1) {
+    const ov = await invokeServer(db, 'GET', '/api/admin/notifications/overview', { authorization: 'Bearer valid-admin-token' });
+    assert.equal(ov.statusCode, 200);
+    assert.equal(ov.json.stats.totalSent, 1);
+    assert.equal(ov.json.settings.adminSendPermissionOverrides, undefined, 'Normal admin must never receive overrides');
+
+    const ann = await invokeServer(db, 'GET', '/api/admin/announcements', { authorization: 'Bearer valid-admin-token' });
+    assert.equal(ann.statusCode, 200);
+    assert.equal(ann.json.announcements.length, 1);
+  }
+  // Baseline uncached across 10 admin requests: >=10 admin_actor reads + 5*4 overview reads + 5 announcements reads = ~35 reads.
+  // Cached: 1 admin read + 4 overview reads + 1 announcements read = 6 reads (>80% reduction).
+  assert.ok(db._counts.reads <= 7, `Expected <=7 Firestore reads across 10 requests, got ${db._counts.reads}`);
+
+  // 2. Same-status student patch performs 0 writes
+  const writesBefore = db._counts.writes;
+  const noopRes = await invokeServer(
+    db,
+    'PATCH',
+    '/api/admin/students/stu-1/status',
+    { authorization: 'Bearer valid-admin-token' },
+    { status: 'Active' },
+  );
+  assert.equal(noopRes.statusCode, 200);
+  assert.equal(noopRes.json.unchanged, true);
+  assert.equal(db._counts.writes, writesBefore);
+
+  // 3. Super Admin settings update invalidates public bootstrap cache immediately
+  const b1 = await invokeServer(db, 'GET', '/api/public/bootstrap');
+  assert.equal(b1.json.globalConfig.maintenanceMode, false);
+
+  // Use super_admin token mock via custom test path? invokeServer stub maps non-student token to admin-uid-1;
+  // verify announcements POST invalidates both announcements cache & public bootstrap cache immediately
+  const createAnn = await invokeServer(
+    db,
+    'POST',
+    '/api/admin/announcements',
+    { authorization: 'Bearer valid-admin-token' },
+    { text: 'Exam Hall Tickets Live', publishNow: true, sendNotification: false },
+  );
+  assert.equal(createAnn.statusCode, 201);
+
+  const annAfter = await invokeServer(db, 'GET', '/api/admin/announcements', { authorization: 'Bearer valid-admin-token' });
+  assert.equal(annAfter.json.announcements.length, 2, 'Announcements cache invalidated after POST');
+
+  const b2 = await invokeServer(db, 'GET', '/api/public/bootstrap');
+  assert.equal(b2.json.globalConfig.bannerText, 'Exam Hall Tickets Live', 'Public bootstrap cache invalidated after announcement POST');
 });

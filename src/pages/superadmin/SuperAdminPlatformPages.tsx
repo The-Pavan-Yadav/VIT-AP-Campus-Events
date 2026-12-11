@@ -57,9 +57,9 @@ export function SuperAdminHomepageSettingsPage() {
         bannerLinkText: bannerLinkText.trim(),
         bannerLinkHref: bannerLinkHref.trim() || '/',
       };
-      const idToken = await getVerifiedIdToken(true);
+      const idToken = await getVerifiedIdToken(false);
       await superAdminApi.updatePlatformSettings(idToken, patch);
-      await updatePlatformSettings(patch);
+      await updatePlatformSettings(patch, { syncRemote: false });
       await updateFeaturedAutoplayInterval(clampAutoplaySeconds(autoplaySec));
       showToast('Homepage configuration saved & synced', 'success');
     } catch (err) {
@@ -224,9 +224,9 @@ export function SuperAdminGlobalSettingsPage() {
     if (savingFlag) return;
     setSavingFlag(true);
     try {
-      const idToken = await getVerifiedIdToken(true);
+      const idToken = await getVerifiedIdToken(false);
       await superAdminApi.updatePlatformSettings(idToken, patch);
-      await updatePlatformSettings(patch);
+      await updatePlatformSettings(patch, { syncRemote: false });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to update setting', 'error');
     } finally {

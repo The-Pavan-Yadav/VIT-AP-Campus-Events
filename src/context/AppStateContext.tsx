@@ -195,7 +195,10 @@ interface AppStateContextValue {
   addClub: (club: Omit<CampusClub, 'id' | 'createdAt' | 'updatedAt'>) => Promise<CampusClub>;
   updateClub: (id: string, patch: Partial<CampusClub>) => Promise<void>;
   deleteClub: (id: string) => Promise<void>;
-  updatePlatformSettings: (patch: Partial<PlatformSettings>) => Promise<void>;
+  updatePlatformSettings: (
+    patch: Partial<PlatformSettings>,
+    options?: { syncRemote?: boolean },
+  ) => Promise<void>;
   ensureCollectionLoaded: (scope: LazyCollectionScope) => Promise<void>;
   refreshData: (
     scope?: 'all' | 'events' | 'clubs' | 'admins' | 'students' | 'logs' | 'public' | 'analytics',
@@ -572,8 +575,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [hasPrivilegedSession, logAdminAction],
   );
 
-  // Run rate-limited scheduled-event sync at most once per 15 minutes per browser session.
+  // Run rate-limited scheduled-event sync at most once per 30 minutes per browser session,
+  // skipping automated browsers & local dev traffic.
   useEffect(() => {
+    const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+    const isAutomated = typeof navigator !== 'undefined' && navigator.webdriver;
+    if (isAutomated || isLocalOrDevEnvironment(hostname, import.meta.env.DEV)) {
+      return;
+    }
     void publicMetricsApi.syncDueScheduledEvents();
   }, []);
 
@@ -1876,6 +1885,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const cancelEvent = async (id: string) => {
     const target = rawEvents.find((e) => e.id === id);
+    if (target?.lifecycleStatus === 'Cancelled') {
+      return;
+    }
     await withPrivilegedTokenRetry(auth.currentUser, () =>
       updateDoc(doc(db, 'events', id), {
         lifecycleStatus: 'Cancelled',
@@ -1938,6 +1950,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const toggleEventFeatured = async (id: string, featured: boolean) => {
     const target = rawEvents.find((e) => e.id === id);
+    if (target && target.featured === featured) {
+      return;
+    }
     if (
       featured &&
       target &&
@@ -2164,6 +2179,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateIssueStatus = async (id: string, status: ReportedIssue['status']) => {
+    const currentIssue = issues.find((i) => i.id === id);
+    if (currentIssue?.status === status) {
+      return;
+    }
     await updateDoc(doc(db, 'reported_issues', id), { status });
     setIssues((prev) => prev.map((i) => (i.id === id ? { ...i, status } : i)));
     invalidateCache('admin:issues');
@@ -2190,6 +2209,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateMessageStatus = async (id: string, status: ContactMessage['status']) => {
+    const currentMessage = messages.find((m) => m.id === id);
+    if (currentMessage?.status === status) {
+      return;
+    }
     await updateDoc(doc(db, 'contact_messages', id), { status });
     setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, status } : m)));
     invalidateCache('admin:messages');
@@ -2317,7 +2340,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     showToast('Club deleted');
   };
 
-  const updatePlatformSettings = async (patch: Partial<PlatformSettings>) => {
+  const updatePlatformSettings = async (
+    patch: Partial<PlatformSettings>,
+    options?: { syncRemote?: boolean },
+  ) => {
     const changedKeys = (Object.keys(patch) as Array<keyof PlatformSettings>).filter(
       (k) => patch[k] !== undefined && patch[k] !== platformSettings[k],
     );
@@ -2330,34 +2356,40 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       ...patch,
     };
 
-    const touchesPublicConfig = changedKeys.some((k) => PUBLIC_CONFIG_KEYS.has(k));
-    if (touchesPublicConfig) {
-      const publicPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
-      for (const key of PUBLIC_CONFIG_KEYS) {
-        if (merged[key] !== undefined) {
-          publicPatch[key] = merged[key];
+    const syncRemote = options?.syncRemote !== false;
+    if (syncRemote) {
+      const touchesPublicConfig = changedKeys.some((k) => PUBLIC_CONFIG_KEYS.has(k));
+      if (touchesPublicConfig) {
+        const publicPatch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+        for (const key of PUBLIC_CONFIG_KEYS) {
+          if (merged[key] !== undefined) {
+            publicPatch[key] = merged[key];
+          }
         }
+        await setDoc(doc(db, 'public_config', 'global'), publicPatch, { merge: true });
       }
-      await setDoc(doc(db, 'public_config', 'global'), publicPatch, { merge: true });
-      invalidateCache('public_config:');
+
+      await setDoc(
+        doc(db, 'platform_settings', 'global'),
+        stripUndefined({
+          ...merged,
+          updatedAt: serverTimestamp(),
+          updatedBy: auth.currentUser?.uid,
+        }),
+        { merge: true },
+      );
+
+      await logAdminAction(
+        `Updated platform settings (${changedKeys.join(', ')})`,
+        `Settings: ${changedKeys.join(', ')}`,
+      );
+    } else if (changedKeys.some((k) => PUBLIC_CONFIG_KEYS.has(k))) {
+      invalidateCache('public:bootstrap');
     }
 
-    await setDoc(
-      doc(db, 'platform_settings', 'global'),
-      stripUndefined({
-        ...merged,
-        updatedAt: serverTimestamp(),
-        updatedBy: auth.currentUser?.uid,
-      }),
-      { merge: true },
-    );
-
     setPlatformSettings(merged);
+    invalidateCache('public_config:');
     invalidateCache('admin:platform_settings');
-    await logAdminAction(
-      `Updated platform settings (${changedKeys.join(', ')})`,
-      `Settings: ${changedKeys.join(', ')}`,
-    );
     showToast('Platform settings saved', 'success');
   };
 

@@ -5,6 +5,7 @@ import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { usePortalShell } from '../../context/PortalShellContext';
 import { auth } from '../../lib/firebase';
+import { cachedFetch, invalidateCache } from '../../lib/firestoreCache';
 import {
   adminNotificationsApi,
   NotificationOverviewResponse,
@@ -158,7 +159,7 @@ export function useNotificationOverview() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadOverview = useCallback(async () => {
+  const loadOverview = useCallback(async (forceRefresh = false) => {
     const token = await auth.currentUser?.getIdToken().catch(() => '');
     if (!token) {
       setError('Verified administrator session required.');
@@ -168,7 +169,12 @@ export function useNotificationOverview() {
     setLoading(true);
     setError(null);
     try {
-      const data = await adminNotificationsApi.getOverview(token);
+      const data = await cachedFetch(
+        'admin:notifications_overview',
+        30_000,
+        () => adminNotificationsApi.getOverview(token),
+        { forceRefresh },
+      );
       setOverview(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load notifications overview');
@@ -178,10 +184,15 @@ export function useNotificationOverview() {
   }, []);
 
   useEffect(() => {
-    void loadOverview();
+    void loadOverview(false);
   }, [loadOverview]);
 
-  return { overview, loading, error, reload: loadOverview };
+  const reload = useCallback(() => {
+    invalidateCache('admin:notifications_overview');
+    return loadOverview(true);
+  }, [loadOverview]);
+
+  return { overview, loading, error, reload };
 }
 
 export function AdminSendNotificationPage() {

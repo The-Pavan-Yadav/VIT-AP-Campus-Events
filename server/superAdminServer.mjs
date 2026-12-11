@@ -258,7 +258,74 @@ const deviceRegistrationLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, 
 const notificationDispatchLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 25 });
 const analyticsState = createAnalyticsCollectorState();
 const PUBLIC_SYNC_COOLDOWN_MS = 15 * 60_000;
+const PUBLIC_MAINTENANCE_COOLDOWN_MS = 2 * 60 * 60_000;
+const ADMIN_ACTOR_TTL_MS = 60_000;
+const ADMIN_COLLECTION_CACHE_TTL_MS = 45_000;
 let lastPublicScheduleSyncMs = 0;
+
+// Scoped per-Firestore-instance caches so isolated test mocks never collide while
+// production isolates share warm actor/settings/announcements/releases caches cleanly.
+const serverDbCaches = new WeakMap();
+
+function getServerDbCache(adminDb) {
+  if (!adminDb || typeof adminDb !== 'object') {
+    return null;
+  }
+  let entry = serverDbCaches.get(adminDb);
+  if (!entry) {
+    entry = {
+      adminActors: new Map(),
+      notificationSettings: null,
+      announcements: null,
+      notificationOverview: null,
+      appReleases: null,
+    };
+    serverDbCaches.set(adminDb, entry);
+  }
+  return entry;
+}
+
+function invalidateAdminActorCache(adminDb, uid) {
+  const cache = getServerDbCache(adminDb);
+  if (!cache) return;
+  if (uid) cache.adminActors.delete(uid);
+  else cache.adminActors.clear();
+}
+
+function invalidateNotificationServerCaches(adminDb, { includeSettings = false } = {}) {
+  const cache = getServerDbCache(adminDb);
+  if (!cache) return;
+  cache.notificationOverview = null;
+  if (includeSettings) {
+    cache.notificationSettings = null;
+  }
+}
+
+function invalidateAnnouncementsServerCache(adminDb) {
+  const cache = getServerDbCache(adminDb);
+  if (cache) cache.announcements = null;
+}
+
+function invalidateAppReleasesServerCache(adminDb) {
+  const cache = getServerDbCache(adminDb);
+  if (cache) cache.appReleases = null;
+}
+
+async function getCachedNotificationSettingsServer(adminDb, forceRefresh = false) {
+  const cache = getServerDbCache(adminDb);
+  const nowMs = Date.now();
+  if (!forceRefresh && cache?.notificationSettings && nowMs < cache.notificationSettings.expiresAt) {
+    return cache.notificationSettings.value;
+  }
+  const value = await getNotificationSettings(adminDb);
+  if (cache) {
+    cache.notificationSettings = {
+      value,
+      expiresAt: Date.now() + ADMIN_COLLECTION_CACHE_TTL_MS,
+    };
+  }
+  return value;
+}
 
 export function resetPublicSyncTimerForTest() {
   lastPublicScheduleSyncMs = 0;
@@ -268,44 +335,61 @@ async function claimPublicScheduledSyncLease(adminDb, nowMs, cooldownMs = PUBLIC
   const leaseRef = adminDb.collection('fcm_dispatch_locks').doc('public_scheduled_sync_lease');
   const nextAllowedMs = nowMs + cooldownMs;
 
+  const evaluateLease = (data) => {
+    const existingNext = typeof data.nextAllowedMs === 'number' ? data.nextAllowedMs : 0;
+    const existingLast = typeof data.lastRunAtMs === 'number' ? data.lastRunAtMs : 0;
+    const existingMaintenance = typeof data.lastMaintenanceAtMs === 'number' ? data.lastMaintenanceAtMs : 0;
+    if (nowMs < existingNext) {
+      return { granted: false, lastRunAtMs: existingLast, runMaintenance: false };
+    }
+    const runMaintenance =
+      existingMaintenance === 0 || nowMs - existingMaintenance >= PUBLIC_MAINTENANCE_COOLDOWN_MS;
+    return {
+      granted: true,
+      lastRunAtMs: nowMs,
+      runMaintenance,
+      nextMaintenanceAtMs: runMaintenance ? nowMs : existingMaintenance,
+    };
+  };
+
   if (typeof adminDb.runTransaction === 'function') {
     return adminDb.runTransaction(async (tx) => {
       const snap = await tx.get(leaseRef);
       const data = snap.exists ? snap.data() || {} : {};
-      const existingNext = typeof data.nextAllowedMs === 'number' ? data.nextAllowedMs : 0;
-      const existingLast = typeof data.lastRunAtMs === 'number' ? data.lastRunAtMs : 0;
-      if (nowMs < existingNext) {
-        return { granted: false, lastRunAtMs: existingLast };
+      const verdict = evaluateLease(data);
+      if (!verdict.granted) {
+        return verdict;
       }
       tx.set(
         leaseRef,
         {
           lastRunAtMs: nowMs,
           nextAllowedMs,
+          lastMaintenanceAtMs: verdict.nextMaintenanceAtMs,
           updatedAt: new Date(nowMs).toISOString(),
         },
         { merge: true },
       );
-      return { granted: true, lastRunAtMs: nowMs };
+      return verdict;
     });
   }
 
   const snap = await leaseRef.get();
   const data = snap.exists ? snap.data() || {} : {};
-  const existingNext = typeof data.nextAllowedMs === 'number' ? data.nextAllowedMs : 0;
-  const existingLast = typeof data.lastRunAtMs === 'number' ? data.lastRunAtMs : 0;
-  if (nowMs < existingNext) {
-    return { granted: false, lastRunAtMs: existingLast };
+  const verdict = evaluateLease(data);
+  if (!verdict.granted) {
+    return verdict;
   }
   await leaseRef.set(
     {
       lastRunAtMs: nowMs,
       nextAllowedMs,
+      lastMaintenanceAtMs: verdict.nextMaintenanceAtMs,
       updatedAt: new Date(nowMs).toISOString(),
     },
     { merge: true },
   );
-  return { granted: true, lastRunAtMs: nowMs };
+  return verdict;
 }
 
 async function deleteStudentDeviceTokensForUid(adminDb, uid) {
@@ -324,12 +408,20 @@ async function deleteStudentDeviceTokensForUid(adminDb, uid) {
   return snap.size;
 }
 
-async function runScheduledAutomationCycle(adminDb, adminMessaging) {
+async function runScheduledAutomationCycle(
+  adminDb,
+  adminMessaging,
+  { includeMaintenance = true } = {},
+) {
   const result = await promoteDueScheduledEvents(adminDb);
-  const notificationSettings = await getNotificationSettings(adminDb).catch(() => null);
+  let notificationSettings = null;
+  if (result.promotedCount > 0 || includeMaintenance) {
+    notificationSettings = await getCachedNotificationSettingsServer(adminDb).catch(() => null);
+  }
 
   if (result.promotedCount > 0) {
     invalidatePublicBootstrapCache();
+    invalidateNotificationServerCaches(adminDb);
     const promotedMap = new Map(
       Array.isArray(result.promotedEvents)
         ? result.promotedEvents.map((item) => [item.id, item.data])
@@ -365,33 +457,11 @@ async function runScheduledAutomationCycle(adminDb, adminMessaging) {
       messaging: adminMessaging,
     });
     notificationsDispatched = schedRes.dispatchedCount;
+    if (notificationsDispatched > 0) {
+      invalidateNotificationServerCaches(adminDb);
+    }
   } catch {
     // Never abort scheduled event publishing on FCM transient failure
-  }
-
-  // Share a single Published events query across closing-soon reminders and completed poster cleanup.
-  let sharedPublishedDocs = null;
-  try {
-    const publishedSnap = await adminDb
-      .collection('events')
-      .where('publishState', '==', 'Published')
-      .limit(200)
-      .get();
-    sharedPublishedDocs = publishedSnap.docs ?? [];
-  } catch {
-    sharedPublishedDocs = null;
-  }
-
-  try {
-    const closingRes = await processAutomaticClosingSoonNotifications({
-      adminDb,
-      messaging: adminMessaging,
-      prefetchedSettings: notificationSettings,
-      prefetchedPublishedDocs: sharedPublishedDocs,
-    });
-    closingSoonSent = closingRes.sentCount;
-  } catch {
-    // Non-blocking closing-soon trigger
   }
 
   let posterCleanup = {
@@ -400,22 +470,53 @@ async function runScheduledAutomationCycle(adminDb, adminMessaging) {
     postersDeletedCount: 0,
     failedCount: 0,
   };
-  try {
-    const cleanupRes = await cleanupCompletedEventPosters(adminDb, {
-      dryRun: false,
-      prefetchedPublishedDocs: sharedPublishedDocs,
-    });
-    if (cleanupRes.shouldInvalidateCache) {
-      invalidatePublicBootstrapCache();
+
+  if (includeMaintenance) {
+    // Share a single Published events query across closing-soon reminders and completed poster cleanup.
+    let sharedPublishedDocs = null;
+    try {
+      const publishedSnap = await adminDb
+        .collection('events')
+        .where('publishState', '==', 'Published')
+        .limit(200)
+        .get();
+      sharedPublishedDocs = publishedSnap.docs ?? [];
+    } catch {
+      sharedPublishedDocs = null;
     }
-    posterCleanup = {
-      completedCandidatesCount: cleanupRes.completedCandidatesCount,
-      archivedCount: cleanupRes.archivedCount ?? 0,
-      postersDeletedCount: cleanupRes.postersDeletedCount ?? 0,
-      failedCount: cleanupRes.failedDeletions?.length ?? 0,
-    };
-  } catch {
-    // Non-blocking poster archive cleanup
+
+    try {
+      const closingRes = await processAutomaticClosingSoonNotifications({
+        adminDb,
+        messaging: adminMessaging,
+        prefetchedSettings: notificationSettings,
+        prefetchedPublishedDocs: sharedPublishedDocs,
+      });
+      closingSoonSent = closingRes.sentCount;
+      if (closingSoonSent > 0) {
+        invalidateNotificationServerCaches(adminDb);
+      }
+    } catch {
+      // Non-blocking closing-soon trigger
+    }
+
+    try {
+      const cleanupRes = await cleanupCompletedEventPosters(adminDb, {
+        dryRun: false,
+        prefetchedPublishedDocs: sharedPublishedDocs,
+      });
+      if (cleanupRes.shouldInvalidateCache) {
+        invalidatePublicBootstrapCache();
+      }
+      posterCleanup = {
+        completedCandidatesCount: cleanupRes.completedCandidatesCount,
+        archivedCount: cleanupRes.archivedCount ?? 0,
+        postersDeletedCount: cleanupRes.postersDeletedCount ?? 0,
+        failedCount: cleanupRes.failedDeletions?.length ?? 0,
+      };
+    } catch {
+      // Non-blocking poster archive cleanup
+    }
   }
 
   return {
@@ -502,14 +603,26 @@ async function getCachedPublicAppUpdate(adminDb, forceRefresh = false) {
   }
 }
 
-async function listAppReleasesDesc(adminDb) {
+async function listAppReleasesDesc(adminDb, { forceRefresh = false } = {}) {
+  const cache = getServerDbCache(adminDb);
+  const nowMs = Date.now();
+  if (!forceRefresh && cache?.appReleases && nowMs < cache.appReleases.expiresAt) {
+    return cache.appReleases.releases;
+  }
   const snap = await adminDb.collection('app_releases').limit(200).get();
-  return snap.docs
+  const releases = snap.docs
     .map((docSnap) => ({
       id: docSnap.id,
       ...(serializePlainFirestoreValue(docSnap.data()) || {}),
     }))
     .sort((a, b) => (Number(b.versionCode) || 0) - (Number(a.versionCode) || 0));
+  if (cache) {
+    cache.appReleases = {
+      releases,
+      expiresAt: Date.now() + ADMIN_COLLECTION_CACHE_TTL_MS,
+    };
+  }
+  return releases;
 }
 
 async function syncPublicAppUpdateDoc(adminDb, { releases: preloadedReleases } = {}) {
@@ -962,10 +1075,18 @@ async function resolveAdminActor(adminDb, decodedToken, isSuper) {
     return {
       adminId: 'SUPER-ADMIN',
       adminName: decodedToken.name || 'Super Admin',
+      role: 'Super Admin',
       isSuper: true,
     };
   }
-  const snap = await adminDb.collection('admins').doc(decodedToken.uid).get();
+  const cache = getServerDbCache(adminDb);
+  const cached = cache?.adminActors.get(decodedToken.uid);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.actor;
+  }
+
+  const adminRef = adminDb.collection('admins').doc(decodedToken.uid);
+  const snap = await adminRef.get();
   if (!snap.exists) {
     const err = new Error('Forbidden: Administrator profile not found in directory.');
     err.statusCode = 403;
@@ -977,13 +1098,18 @@ async function resolveAdminActor(adminDb, decodedToken, isSuper) {
     err.statusCode = 403;
     throw err;
   }
-  return {
+  const actor = {
     adminId: data.id || decodedToken.uid,
     adminName: data.name || decodedToken.name || decodedToken.email || decodedToken.uid,
     role: data.role || 'Events Moderator',
-    snapRef: snap.ref,
+    snapRef: snap.ref ?? adminRef,
     isSuper: false,
   };
+  cache?.adminActors.set(decodedToken.uid, {
+    actor,
+    expiresAt: Date.now() + ADMIN_ACTOR_TTL_MS,
+  });
+  return actor;
 }
 
 function mapServerError(err) {
@@ -1176,7 +1302,9 @@ export async function handleApiRequest(req, res, deps = {}) {
           return;
         }
         lastPublicScheduleSyncMs = nowMs;
-        const result = await runScheduledAutomationCycle(adminDb, getMessagingClient());
+        const result = await runScheduledAutomationCycle(adminDb, getMessagingClient(), {
+          includeMaintenance: lease.runMaintenance !== false,
+        });
         send(200, { ok: true, ...result });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err ?? '');
@@ -1402,14 +1530,8 @@ export async function handleApiRequest(req, res, deps = {}) {
         decoded.admin === true;
 
       if (looksPrivileged) {
-        const { isSuper } = assertAdminClaims(decoded);
-        if (!isSuper) {
-          const adminSnap = await adminDb.collection('admins').doc(decoded.uid).get();
-          if (!adminSnap.exists || adminSnap.data().status !== 'Active') {
-            send(403, { error: 'Forbidden: Active administrator account required.' });
-            return;
-          }
-        }
+        const { decodedToken, isSuper } = assertAdminClaims(decoded);
+        await resolveAdminActor(adminDb, decodedToken, isSuper);
         callerIsAdmin = true;
       }
 
@@ -1496,13 +1618,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     // Authenticated Private Issue Screenshot Stream (Admin / Super Admin ONLY)
     if (req.method === 'GET' && url.pathname === '/api/admin/media/screenshot') {
       const { decodedToken, isSuper } = await verifyAdminRequest(req);
-      if (!isSuper) {
-        const adminSnap = await adminDb.collection('admins').doc(decodedToken.uid).get();
-        if (!adminSnap.exists || adminSnap.data().status !== 'Active') {
-          send(403, { error: 'Forbidden: Active administrator account required.' });
-          return;
-        }
-      }
+      await resolveAdminActor(adminDb, decodedToken, isSuper);
 
       const issueId = url.searchParams.get('issueId')?.trim() ?? '';
       if (!issueId) {
@@ -1638,28 +1754,13 @@ export async function handleApiRequest(req, res, deps = {}) {
     // Admin CMS Announcements & FCM Operations Context (Active Admin / Super Admin)
     const requireActiveAdminContext = async () => {
       const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
-      if (isSuper) {
-        return {
-          decodedToken,
-          isSuper: true,
-          adminCode: 'SUPER-ADMIN',
-          adminName: 'Super Admin',
-          role: 'Super Admin',
-        };
-      }
-      const adminSnap = await adminDb.collection('admins').doc(decodedToken.uid).get();
-      if (!adminSnap.exists || adminSnap.data().status !== 'Active') {
-        const err = new Error('Forbidden: Active administrator account required.');
-        err.statusCode = 403;
-        throw err;
-      }
-      const admData = adminSnap.data() || {};
+      const actor = await resolveAdminActor(adminDb, decodedToken, isSuper);
       return {
         decodedToken,
-        isSuper: false,
-        adminCode: admData.id || decodedToken.uid,
-        adminName: admData.name || decodedToken.email || decodedToken.uid,
-        role: admData.role || 'Admin',
+        isSuper,
+        adminCode: actor.adminId,
+        adminName: actor.adminName,
+        role: actor.role || 'Admin',
       };
     };
 
@@ -1713,7 +1814,14 @@ export async function handleApiRequest(req, res, deps = {}) {
 
     if (req.method === 'GET' && url.pathname === '/api/admin/announcements') {
       const { decodedToken } = await requireActiveAdminContext();
-      const snap = await adminDb.collection('announcements').get();
+      const dbCache = getServerDbCache(adminDb);
+      const nowMs = Date.now();
+      if (dbCache?.announcements && nowMs < dbCache.announcements.expiresAt) {
+        send(200, { announcements: dbCache.announcements.items });
+        return;
+      }
+
+      const snap = await adminDb.collection('announcements').limit(100).get();
       let items = snap.docs.map((docSnap) => serializeAnnouncementDoc(docSnap.id, docSnap.data()));
 
       // Adopt existing legacy public_config/global banner on first load if no announcement doc exists yet.
@@ -1725,7 +1833,7 @@ export async function handleApiRequest(req, res, deps = {}) {
           const isLive = pub?.bannerEnabled === true;
           const ref = adminDb.collection('announcements').doc();
           const nowIso = new Date().toISOString();
-          await ref.set({
+          const legacyDoc = {
             text: legacyText.slice(0, 500),
             linkText: typeof pub?.bannerLinkText === 'string' ? pub.bannerLinkText.trim().slice(0, 100) : '',
             linkHref: typeof pub?.bannerLinkHref === 'string' ? pub.bannerLinkHref.trim().slice(0, 300) : '',
@@ -1735,13 +1843,20 @@ export async function handleApiRequest(req, res, deps = {}) {
             ...(isLive ? { publishedAt: nowIso } : {}),
             createdBy: decodedToken.uid,
             updatedBy: decodedToken.uid,
-          });
-          const createdSnap = await ref.get();
-          items = [serializeAnnouncementDoc(createdSnap.id, createdSnap.data())];
+          };
+          await ref.set(legacyDoc);
+          items = [serializeAnnouncementDoc(ref.id, legacyDoc)];
         }
       }
 
-      send(200, { announcements: sortAnnouncements(items) });
+      const sortedItems = sortAnnouncements(items);
+      if (dbCache) {
+        dbCache.announcements = {
+          items: sortedItems,
+          expiresAt: Date.now() + ADMIN_COLLECTION_CACHE_TTL_MS,
+        };
+      }
+      send(200, { announcements: sortedItems });
       return;
     }
 
@@ -1767,6 +1882,7 @@ export async function handleApiRequest(req, res, deps = {}) {
         await unpublishOtherAnnouncements(ref.id, decodedToken.uid);
       }
       await ref.set(docPayload);
+      invalidateAnnouncementsServerCache(adminDb);
 
       const created = serializeAnnouncementDoc(ref.id, docPayload);
       if (publishNow) {
@@ -1800,6 +1916,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       const { decodedToken, adminCode } = await requireActiveAdminContext();
       await unpublishOtherAnnouncements('__none__', decodedToken.uid);
       await syncPublicBanner(buildPublicBannerPatch(null, { clearFields: true }), decodedToken.uid);
+      invalidateAnnouncementsServerCache(adminDb);
 
       await recordAuditLog(adminDb, {
         adminId: adminCode,
@@ -1858,9 +1975,12 @@ export async function handleApiRequest(req, res, deps = {}) {
           await unpublishOtherAnnouncements(announcementId, decodedToken.uid);
         }
         await ref.update(updatePayload);
+        invalidateAnnouncementsServerCache(adminDb);
 
-        const updatedSnap = await ref.get();
-        const updated = serializeAnnouncementDoc(updatedSnap.id, updatedSnap.data());
+        const updated = serializeAnnouncementDoc(announcementId, {
+          ...existingSnap.data(),
+          ...updatePayload,
+        });
 
         if (nextStatus === 'Published') {
           await syncPublicBanner(buildPublicBannerPatch(updated), decodedToken.uid);
@@ -1908,6 +2028,7 @@ export async function handleApiRequest(req, res, deps = {}) {
             : '';
 
         await ref.delete();
+        invalidateAnnouncementsServerCache(adminDb);
 
         if (existing.status === 'Published' || currentPublicText === existing.text.trim()) {
           await syncPublicBanner(buildPublicBannerPatch(null, { clearFields: true }), decodedToken.uid);
@@ -1992,6 +2113,7 @@ export async function handleApiRequest(req, res, deps = {}) {
         },
         { merge: true },
       );
+      invalidateNotificationServerCaches(adminDb);
 
       send(200, { ok: true });
       return;
@@ -2026,6 +2148,7 @@ export async function handleApiRequest(req, res, deps = {}) {
         }
         if (deleted > 0) {
           await batch.commit();
+          invalidateNotificationServerCaches(adminDb);
         }
       }
 
@@ -2036,51 +2159,83 @@ export async function handleApiRequest(req, res, deps = {}) {
     // FCM Notification Management (Authenticated Active Admin / Super Admin)
     if (req.method === 'GET' && url.pathname === '/api/admin/notifications/overview') {
       const ctx = await requireActiveAdminContext();
-      const [settings, scheduledSnap, historySnap, devicesSnap] = await Promise.all([
-        getNotificationSettings(adminDb),
-        adminDb
-          .collection('scheduled_notifications')
-          .orderBy('scheduledAtIso', 'asc')
-          .limit(100)
-          .get(),
-        adminDb
-          .collection('notification_logs')
-          .orderBy('sentAt', 'desc')
-          .limit(100)
-          .get(),
-        typeof adminDb.collection('student_device_tokens').count === 'function'
-          ? adminDb.collection('student_device_tokens').count().get()
-          : adminDb.collection('student_device_tokens').limit(500).get(),
-      ]);
+      const dbCache = getServerDbCache(adminDb);
+      const nowMs = Date.now();
+      let sharedOverview =
+        dbCache?.notificationOverview && nowMs < dbCache.notificationOverview.expiresAt
+          ? dbCache.notificationOverview.value
+          : null;
 
-      const scheduled = scheduledSnap.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }));
-      const history = historySnap.docs.map((d) => {
-        const raw = { ...(d.data() || {}) };
-        delete raw.fcmToken;
-        delete raw.tokens;
-        return { id: d.id, ...raw };
-      });
+      if (!sharedOverview) {
+        const [settings, scheduledSnap, historySnap, devicesSnap] = await Promise.all([
+          getCachedNotificationSettingsServer(adminDb),
+          adminDb
+            .collection('scheduled_notifications')
+            .orderBy('scheduledAtIso', 'asc')
+            .limit(100)
+            .get(),
+          adminDb
+            .collection('notification_logs')
+            .orderBy('sentAt', 'desc')
+            .limit(100)
+            .get(),
+          typeof adminDb.collection('student_device_tokens').count === 'function'
+            ? adminDb.collection('student_device_tokens').count().get()
+            : adminDb.collection('student_device_tokens').limit(500).get(),
+        ]);
 
-      const registeredDevicesCount =
-        typeof devicesSnap?.data === 'function'
-          ? Number(devicesSnap.data()?.count ?? 0)
-          : Number(devicesSnap?.size ?? 0);
+        const scheduled = scheduledSnap.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }));
+        const history = historySnap.docs.map((d) => {
+          const raw = { ...(d.data() || {}) };
+          delete raw.fcmToken;
+          delete raw.tokens;
+          return { id: d.id, ...raw };
+        });
 
-      const cutoff24h = Date.now() - 24 * 3600 * 1000;
-      let sent24h = 0;
-      let topicBroadcasts = 0;
-      let targetedDispatches = 0;
-      let failedOrPartialCount = 0;
-      let cleanedTokensCount = 0;
-      for (const h of history) {
-        const ts = Date.parse(String(h.sentAt || ''));
-        if (!Number.isNaN(ts) && ts >= cutoff24h) sent24h += 1;
-        if (h.deliveryMode === 'multicast') targetedDispatches += 1;
-        else topicBroadcasts += 1;
-        if (h.status === 'Failed' || h.status === 'Partial') failedOrPartialCount += 1;
-        cleanedTokensCount += Number(h.cleanedTokensCount || 0);
+        const registeredDevicesCount =
+          typeof devicesSnap?.data === 'function'
+            ? Number(devicesSnap.data()?.count ?? 0)
+            : Number(devicesSnap?.size ?? 0);
+
+        const cutoff24h = Date.now() - 24 * 3600 * 1000;
+        let sent24h = 0;
+        let topicBroadcasts = 0;
+        let targetedDispatches = 0;
+        let failedOrPartialCount = 0;
+        let cleanedTokensCount = 0;
+        for (const h of history) {
+          const ts = Date.parse(String(h.sentAt || ''));
+          if (!Number.isNaN(ts) && ts >= cutoff24h) sent24h += 1;
+          if (h.deliveryMode === 'multicast') targetedDispatches += 1;
+          else topicBroadcasts += 1;
+          if (h.status === 'Failed' || h.status === 'Partial') failedOrPartialCount += 1;
+          cleanedTokensCount += Number(h.cleanedTokensCount || 0);
+        }
+
+        sharedOverview = {
+          settings,
+          scheduled,
+          history,
+          stats: {
+            totalSent: history.length,
+            sent24h,
+            scheduledCount: scheduled.filter((s) => s.status === 'Scheduled').length,
+            topicBroadcasts,
+            targetedDispatches,
+            failedOrPartialCount,
+            cleanedTokensCount,
+            registeredDevicesCount,
+          },
+        };
+        if (dbCache) {
+          dbCache.notificationOverview = {
+            value: sharedOverview,
+            expiresAt: Date.now() + 30_000,
+          };
+        }
       }
 
+      const { settings, scheduled, history, stats } = sharedOverview;
       const publicSettings = {
         notificationsEnabled: settings.notificationsEnabled,
         allowAdminSending: settings.allowAdminSending,
@@ -2099,23 +2254,14 @@ export async function handleApiRequest(req, res, deps = {}) {
         canSend: canActorSendNotifications(settings, ctx.decodedToken.uid, ctx.isSuper),
         scheduled,
         history,
-        stats: {
-          totalSent: history.length,
-          sent24h,
-          scheduledCount: scheduled.filter((s) => s.status === 'Scheduled').length,
-          topicBroadcasts,
-          targetedDispatches,
-          failedOrPartialCount,
-          cleanedTokensCount,
-          registeredDevicesCount,
-        },
+        stats,
       });
       return;
     }
 
     if (req.method === 'POST' && url.pathname === '/api/admin/notifications/send') {
       const ctx = await requireActiveAdminContext();
-      const settings = await getNotificationSettings(adminDb);
+      const settings = await getCachedNotificationSettingsServer(adminDb);
       if (!canActorSendNotifications(settings, ctx.decodedToken.uid, ctx.isSuper)) {
         send(403, { error: 'Forbidden: Push notification sending is disabled for your account.' });
         return;
@@ -2155,6 +2301,7 @@ export async function handleApiRequest(req, res, deps = {}) {
           updatedAt: nowIso,
         };
         await ref.set(schedDoc);
+        invalidateNotificationServerCaches(adminDb);
         await recordAuditLog(adminDb, {
           adminId: ctx.adminCode,
           adminName: ctx.adminName,
@@ -2184,6 +2331,7 @@ export async function handleApiRequest(req, res, deps = {}) {
         input,
         actor,
       });
+      invalidateNotificationServerCaches(adminDb);
 
       await recordAuditLog(adminDb, {
         adminId: ctx.adminCode,
@@ -2265,7 +2413,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     if (schedNotifMatch) {
       const schedId = decodeURIComponent(schedNotifMatch[1]);
       const ctx = await requireActiveAdminContext();
-      const settings = await getNotificationSettings(adminDb);
+      const settings = await getCachedNotificationSettingsServer(adminDb);
       if (!canActorSendNotifications(settings, ctx.decodedToken.uid, ctx.isSuper)) {
         send(403, { error: 'Forbidden: Notification permission is disabled for your account.' });
         return;
@@ -2314,6 +2462,7 @@ export async function handleApiRequest(req, res, deps = {}) {
             dispatchedAt: log.sentAt,
             updatedAt: new Date().toISOString(),
           });
+          invalidateNotificationServerCaches(adminDb);
           await recordAuditLog(adminDb, {
             adminId: ctx.adminCode,
             adminName: ctx.adminName,
@@ -2334,6 +2483,7 @@ export async function handleApiRequest(req, res, deps = {}) {
             cancelledByUid: ctx.decodedToken.uid,
             updatedAt: cancelledAt,
           });
+          invalidateNotificationServerCaches(adminDb);
           await recordAuditLog(adminDb, {
             adminId: ctx.adminCode,
             adminName: ctx.adminName,
@@ -2355,6 +2505,7 @@ export async function handleApiRequest(req, res, deps = {}) {
           ...mergedInput,
           updatedAt: new Date().toISOString(),
         });
+        invalidateNotificationServerCaches(adminDb);
         await recordAuditLog(adminDb, {
           adminId: ctx.adminCode,
           adminName: ctx.adminName,
@@ -2369,6 +2520,8 @@ export async function handleApiRequest(req, res, deps = {}) {
 
       if (req.method === 'DELETE') {
         await ref.delete();
+        invalidateNotificationServerCaches(adminDb);
+        invalidateAnnouncementsServerCache(adminDb);
         await recordAuditLog(adminDb, {
           adminId: ctx.adminCode,
           adminName: ctx.adminName,
@@ -2386,7 +2539,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     if (req.method === 'POST' && historyRetryMatch) {
       const logId = decodeURIComponent(historyRetryMatch[1]);
       const ctx = await requireActiveAdminContext();
-      const settings = await getNotificationSettings(adminDb);
+      const settings = await getCachedNotificationSettingsServer(adminDb);
       if (!canActorSendNotifications(settings, ctx.decodedToken.uid, ctx.isSuper)) {
         send(403, { error: 'Forbidden: Notification permission is disabled for your account.' });
         return;
@@ -2445,6 +2598,7 @@ export async function handleApiRequest(req, res, deps = {}) {
         retriedLogId: retryLog.id,
         status: retryLog.status === 'Sent' ? 'Sent' : prevLog.status,
       });
+      invalidateNotificationServerCaches(adminDb);
 
       await recordAuditLog(adminDb, {
         adminId: ctx.adminCode,
@@ -2746,15 +2900,8 @@ export async function handleApiRequest(req, res, deps = {}) {
     const studentStatusMatch = url.pathname.match(/^\/api\/admin\/students\/([^/]+)\/status$/);
     if (req.method === 'PATCH' && studentStatusMatch) {
       const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
-      let actorId = 'SUPER-ADMIN';
-      if (!isSuper) {
-        const callerSnap = await adminDb.collection('admins').doc(decodedToken.uid).get();
-        if (!callerSnap.exists || callerSnap.data().status !== 'Active') {
-          send(403, { error: 'Forbidden: Active administrator account required.' });
-          return;
-        }
-        actorId = callerSnap.data().id || decodedToken.uid;
-      }
+      const actor = await resolveAdminActor(adminDb, decodedToken, isSuper);
+      const actorId = actor.adminId;
 
       const targetUid = decodeURIComponent(studentStatusMatch[1]);
       const body = await readJsonBody(req);
@@ -2770,6 +2917,10 @@ export async function handleApiRequest(req, res, deps = {}) {
         return;
       }
       const studentData = studentSnap.data();
+      if (studentData.status === body.status) {
+        send(200, { ok: true, status: body.status, unchanged: true });
+        return;
+      }
 
       await adminAuth.updateUser(targetUid, { disabled: body.status === 'Suspended' });
       if (body.status === 'Suspended') {
@@ -2983,6 +3134,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       await adminAuth.updateUser(targetUid, { password: body.newPassword });
       await adminAuth.revokeRefreshTokens(targetUid);
       await adminRef.update({ updatedAt: FieldValue.serverTimestamp() });
+      invalidateAdminActorCache(adminDb, targetUid);
 
       await recordAuditLog(adminDb, {
         adminId: 'SUPER-ADMIN',
@@ -3071,6 +3223,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       }
 
       await adminRef.update(firestorePatch);
+      invalidateAdminActorCache(adminDb, targetUid);
 
       let auditEvent = `Updated Admin ${adminCode} (${firestorePatch.role ?? existing.role})`;
       if (firestorePatch.status === 'Suspended') {
@@ -3112,6 +3265,7 @@ export async function handleApiRequest(req, res, deps = {}) {
 
       if (snap.exists) {
         await adminRef.delete();
+        invalidateAdminActorCache(adminDb, targetUid);
       }
 
       await recordAuditLog(adminDb, {
@@ -3166,6 +3320,7 @@ export async function handleApiRequest(req, res, deps = {}) {
             },
             { merge: true },
           );
+        invalidatePublicBootstrapCache();
       }
 
       await recordAuditLog(adminDb, {
@@ -3260,7 +3415,7 @@ export async function handleApiRequest(req, res, deps = {}) {
 
     if (req.method === 'PATCH' && url.pathname === '/api/super-admin/notifications/settings') {
       const body = await readJsonBody(req);
-      const current = await getNotificationSettings(adminDb);
+      const current = await getCachedNotificationSettingsServer(adminDb, true);
       const boolKeys = [
         'notificationsEnabled',
         'allowAdminSending',
@@ -3290,6 +3445,7 @@ export async function handleApiRequest(req, res, deps = {}) {
         nextPatch.adminSendPermissionOverrides = cleanMap;
       }
       await adminDb.collection('notification_settings').doc('global').set(nextPatch, { merge: true });
+      invalidateNotificationServerCaches(adminDb, { includeSettings: true });
       await recordAuditLog(adminDb, {
         adminId: 'SUPER-ADMIN',
         adminName: superAdmin.name || 'Super Admin',
@@ -3306,6 +3462,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     if (req.method === 'DELETE' && notifHistoryDeleteMatch) {
       const logId = decodeURIComponent(notifHistoryDeleteMatch[1]);
       await adminDb.collection('notification_logs').doc(logId).delete();
+      invalidateNotificationServerCaches(adminDb);
       await recordAuditLog(adminDb, {
         adminId: 'SUPER-ADMIN',
         adminName: superAdmin.name || 'Super Admin',
@@ -3382,6 +3539,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       };
 
       await docRef.set(releaseDoc);
+      invalidateAppReleasesServerCache(adminDb);
       const notificationResult = await maybeNotifyAppRelease({
         adminDb,
         messaging: getMessagingClient(),
@@ -3492,6 +3650,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       };
 
       await docRef.set(mergedUpdate, { merge: true });
+      invalidateAppReleasesServerCache(adminDb);
       const updatedRelease = { ...existing, ...mergedUpdate };
 
       const notificationResult = await maybeNotifyAppRelease({
@@ -3565,6 +3724,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       }
 
       await docRef.delete();
+      invalidateAppReleasesServerCache(adminDb);
       const { releases, latestPublished } = await syncPublicAppUpdateDoc(adminDb);
 
       await recordAuditLog(adminDb, {

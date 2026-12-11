@@ -3,7 +3,7 @@ import { Modal } from '../../components/common/Modal';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { auth } from '../../lib/firebase';
-import { invalidateCache } from '../../lib/firestoreCache';
+import { cachedFetch, invalidateCache } from '../../lib/firestoreCache';
 import { adminAnnouncementsApi } from '../../lib/superAdminApi';
 import { CampusAnnouncement } from '../../types';
 
@@ -51,14 +51,18 @@ export function AdminAnnouncementsPage() {
     return token;
   }, []);
 
-  const fetchAnnouncements = useCallback(async () => {
+  const fetchAnnouncements = useCallback(async (forceRefresh = false) => {
     setLoading(true);
     setLoadError(null);
     try {
       const token = await getToken();
-      const { announcements: items } = await adminAnnouncementsApi.list(token);
+      const { announcements: items } = await cachedFetch(
+        'admin:announcements',
+        60_000,
+        () => adminAnnouncementsApi.list(token),
+        { forceRefresh },
+      );
       setAnnouncements(items);
-      invalidateCache('public_config');
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Unable to load announcements.');
     } finally {
@@ -67,7 +71,7 @@ export function AdminAnnouncementsPage() {
   }, [getToken]);
 
   useEffect(() => {
-    void fetchAnnouncements();
+    void fetchAnnouncements(false);
   }, [fetchAnnouncements]);
 
   const resetFormToNew = useCallback(() => {
@@ -129,9 +133,10 @@ export function AdminAnnouncementsPage() {
         );
       }
       resetFormToNew();
+      invalidateCache('admin:announcements');
       invalidateCache('admin:platform_settings');
       invalidateCache('super_admin:logs');
-      await Promise.all([fetchAnnouncements(), refreshData('public')]);
+      await Promise.all([fetchAnnouncements(true), refreshData('public')]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save announcement.', 'error');
     } finally {
@@ -158,9 +163,10 @@ export function AdminAnnouncementsPage() {
             ? 'Announcement unpublished and hidden from public website'
             : 'Announcement removed from public website';
       showToast(message, 'success');
+      invalidateCache('admin:announcements');
       invalidateCache('admin:platform_settings');
       invalidateCache('super_admin:logs');
-      await Promise.all([fetchAnnouncements(), refreshData('public')]);
+      await Promise.all([fetchAnnouncements(true), refreshData('public')]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to update announcement.', 'error');
     } finally {
@@ -176,9 +182,10 @@ export function AdminAnnouncementsPage() {
       await adminAnnouncementsApi.clearPublic(token);
       if (editingItem) setPublishNow(false);
       showToast('Active announcement removed from public website', 'success');
+      invalidateCache('admin:announcements');
       invalidateCache('admin:platform_settings');
       invalidateCache('super_admin:logs');
-      await Promise.all([fetchAnnouncements(), refreshData('public')]);
+      await Promise.all([fetchAnnouncements(true), refreshData('public')]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to remove live banner.', 'error');
     } finally {
@@ -196,6 +203,7 @@ export function AdminAnnouncementsPage() {
         resetFormToNew();
       }
       setAnnouncements((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+      invalidateCache('admin:announcements');
       invalidateCache('admin:platform_settings');
       invalidateCache('super_admin:logs');
       void refreshData('public');

@@ -81,9 +81,9 @@ export function SuperAdminDashboardPage() {
 
   const handleToggle = async (patch: Partial<typeof platformSettings>) => {
     try {
-      const idToken = await getVerifiedIdToken(true);
+      const idToken = await getVerifiedIdToken(false);
       await superAdminApi.updatePlatformSettings(idToken, patch);
-      await updatePlatformSettings(patch);
+      await updatePlatformSettings(patch, { syncRemote: false });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to update platform setting', 'error');
     }

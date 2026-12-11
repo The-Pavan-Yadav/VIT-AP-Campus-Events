@@ -316,7 +316,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         return 'error';
       }
 
-      const tokenResult = await cred.user.getIdTokenResult(true);
+      const tokenResult = await cred.user.getIdTokenResult(false);
       const claims = tokenResult.claims as Record<string, unknown>;
       if (
         isAuthorizedSuperAdmin(cred.user.uid, claims) ||
@@ -371,8 +371,10 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     try {
       await setPersistence(auth, browserLocalPersistence);
       const cred = await signInWithEmailAndPassword(auth, trimmedEmail, password);
-      await cred.user.reload();
-      const tokenResult = await cred.user.getIdTokenResult(true);
+      if (!cred.user.emailVerified) {
+        await cred.user.reload();
+      }
+      const tokenResult = await cred.user.getIdTokenResult(false);
       const claims = tokenResult.claims as Record<string, unknown>;
 
       if (
@@ -540,13 +542,16 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     patch: StudentProfilePatchPayload,
   ): Promise<boolean> => {
     setAuthError(null);
+    if (Object.keys(patch).length === 0) {
+      return true;
+    }
     const current = auth.currentUser;
     if (!current) {
       setAuthError('Sign in to update your profile.');
       return false;
     }
     try {
-      const idToken = await current.getIdToken(true);
+      const idToken = await current.getIdToken(false);
       const { profile } = await studentApi.updateProfile(idToken, patch);
       setStudentProfile(profile);
       invalidateCache('auth:student_profile:');
