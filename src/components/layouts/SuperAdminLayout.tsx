@@ -115,6 +115,37 @@ export function SuperAdminLayout({
       ],
     },
     {
+      heading: 'Notifications',
+      items: [
+        {
+          to: '/super-admin/notifications',
+          icon: 'notifications',
+          label: 'Notification Management',
+          end: true,
+        },
+        {
+          to: '/super-admin/notifications/new',
+          icon: 'notification_add',
+          label: 'Create Notification',
+        },
+        {
+          to: '/super-admin/notifications/send',
+          icon: 'send',
+          label: 'Send Notification',
+        },
+        {
+          to: '/super-admin/notifications/scheduled',
+          icon: 'schedule_send',
+          label: 'Scheduled Notifications',
+        },
+        {
+          to: '/super-admin/notifications/history',
+          icon: 'notifications_active',
+          label: 'Notification History',
+        },
+      ],
+    },
+    {
       heading: 'Monitoring & Security',
       items: [
         { to: '/super-admin/activity', icon: 'history', label: 'Recent Admin Activity' },

@@ -53,6 +53,22 @@ const AdminIssuesPage = lazyNamed(() => import('./pages/admin/AdminIssuesPage'),
 const AdminLegalPage = lazyNamed(() => import('./pages/admin/AdminLegalPage'), 'AdminLegalPage');
 const AdminLoginPage = lazyNamed(() => import('./pages/admin/AdminLoginPage'), 'AdminLoginPage');
 const AdminMessagesPage = lazyNamed(() => import('./pages/admin/AdminMessagesPage'), 'AdminMessagesPage');
+const AdminCreateNotificationPage = lazyNamed(
+  () => import('./pages/admin/AdminNotificationsPages'),
+  'AdminCreateNotificationPage',
+);
+const AdminSendNotificationPage = lazyNamed(
+  () => import('./pages/admin/AdminNotificationsPages'),
+  'AdminSendNotificationPage',
+);
+const AdminScheduledNotificationsPage = lazyNamed(
+  () => import('./pages/admin/AdminNotificationsPages'),
+  'AdminScheduledNotificationsPage',
+);
+const AdminNotificationHistoryPage = lazyNamed(
+  () => import('./pages/admin/AdminNotificationsPages'),
+  'AdminNotificationHistoryPage',
+);
 const AdminOdPage = lazyNamed(() => import('./pages/admin/AdminOdPage'), 'AdminOdPage');
 const AdminRecruitmentPage = lazyNamed(() => import('./pages/admin/AdminRecruitmentPage'), 'AdminRecruitmentPage');
 const AdminSettingsPage = lazyNamed(() => import('./pages/admin/AdminSettingsPage'), 'AdminSettingsPage');
@@ -73,6 +89,10 @@ const SuperAdminRecentActivityPage = lazyNamed(() => import('./pages/superadmin/
 const SuperAdminSecurityCentrePage = lazyNamed(() => import('./pages/superadmin/SuperAdminMonitoringPages'), 'SuperAdminSecurityCentrePage');
 const SuperAdminGlobalSettingsPage = lazyNamed(() => import('./pages/superadmin/SuperAdminPlatformPages'), 'SuperAdminGlobalSettingsPage');
 const SuperAdminHomepageSettingsPage = lazyNamed(() => import('./pages/superadmin/SuperAdminPlatformPages'), 'SuperAdminHomepageSettingsPage');
+const SuperAdminNotificationsPage = lazyNamed(
+  () => import('./pages/superadmin/SuperAdminNotificationsPage'),
+  'SuperAdminNotificationsPage',
+);
 
 function RouteFallback() {
   return (
@@ -174,6 +194,11 @@ export function App() {
             <Route path="/admin/issues" element={<RequireAdmin><AdminIssuesPage /></RequireAdmin>} />
             <Route path="/admin/messages" element={<RequireAdmin><AdminMessagesPage /></RequireAdmin>} />
             <Route path="/admin/students" element={<RequireAdmin><AdminStudentsPage /></RequireAdmin>} />
+            <Route path="/admin/notifications" element={<Navigate to="/admin/notifications/send" replace />} />
+            <Route path="/admin/notifications/new" element={<RequireAdmin><AdminCreateNotificationPage /></RequireAdmin>} />
+            <Route path="/admin/notifications/send" element={<RequireAdmin><AdminSendNotificationPage /></RequireAdmin>} />
+            <Route path="/admin/notifications/scheduled" element={<RequireAdmin><AdminScheduledNotificationsPage /></RequireAdmin>} />
+            <Route path="/admin/notifications/history" element={<RequireAdmin><AdminNotificationHistoryPage /></RequireAdmin>} />
             <Route path="/admin/categories" element={<RequireAdmin><AdminCategoriesPage /></RequireAdmin>} />
             <Route path="/admin/announcements" element={<RequireAdmin><AdminAnnouncementsPage /></RequireAdmin>} />
             <Route path="/admin/legal" element={<RequireAdmin><AdminLegalPage /></RequireAdmin>} />
@@ -324,6 +349,46 @@ export function App() {
                 <RequireSuperAdmin>
                   <SuperAdminGlobalSettingsPage />
                 </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/notifications"
+              element={
+                <RequireSuperAdmin>
+                  <SuperAdminNotificationsPage />
+                </RequireSuperAdmin>
+              }
+            />
+            <Route
+              path="/super-admin/notifications/new"
+              element={
+                <SuperAdminShell breadcrumb="Create Notification">
+                  <AdminCreateNotificationPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/notifications/send"
+              element={
+                <SuperAdminShell breadcrumb="Send Notification">
+                  <AdminSendNotificationPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/notifications/scheduled"
+              element={
+                <SuperAdminShell breadcrumb="Scheduled Notifications">
+                  <AdminScheduledNotificationsPage />
+                </SuperAdminShell>
+              }
+            />
+            <Route
+              path="/super-admin/notifications/history"
+              element={
+                <SuperAdminShell breadcrumb="Notification History">
+                  <AdminNotificationHistoryPage />
+                </SuperAdminShell>
               }
             />
             <Route

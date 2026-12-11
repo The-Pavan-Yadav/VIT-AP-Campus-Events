@@ -3,7 +3,13 @@ import {
   AdminAuditLog,
   CampusAnnouncement,
   EventCategory,
+  FcmChannelId,
+  FcmTargetAudience,
+  NotificationLogItem,
+  NotificationOverviewStats,
+  NotificationSettings,
   PlatformSettings,
+  ScheduledNotificationItem,
   StudentProfileData,
 } from '../types';
 import { QueuedPageView } from './analyticsTracker';
@@ -370,4 +376,101 @@ export const mediaApi = {
     const blob = await res.blob();
     return URL.createObjectURL(blob);
   },
+};
+
+export interface SendNotificationPayload {
+  title: string;
+  body: string;
+  channelId: FcmChannelId;
+  targetAudience: FcmTargetAudience;
+  categorySlug?: string;
+  targetType?: 'event' | 'club' | 'announcement' | 'general';
+  eventId?: string;
+  clubId?: string;
+  badgeText?: string;
+  imageUrl?: string;
+  critical?: boolean;
+  targetBranches?: string[];
+  targetYears?: string[];
+  targetUids?: string[];
+  scheduledAtIst?: string;
+  idempotencyKey?: string;
+}
+
+export interface NotificationOverviewResponse {
+  settings: NotificationSettings;
+  canSend: boolean;
+  scheduled: ScheduledNotificationItem[];
+  history: NotificationLogItem[];
+  stats: NotificationOverviewStats;
+}
+
+export const adminNotificationsApi = {
+  getOverview: (idToken: string) =>
+    callBackendEndpoint<NotificationOverviewResponse>(
+      '/api/admin/notifications/overview',
+      'GET',
+      idToken,
+    ),
+
+  send: (idToken: string, payload: SendNotificationPayload) =>
+    callBackendEndpoint<{
+      ok: true;
+      deduplicated?: boolean;
+      log?: NotificationLogItem;
+      scheduled?: ScheduledNotificationItem;
+    }>('/api/admin/notifications/send', 'POST', idToken, payload),
+
+  autoTrigger: (
+    idToken: string,
+    payload: {
+      triggerType: 'new_event' | 'od_update' | 'club_recruitment';
+      eventId?: string;
+      clubId?: string;
+    },
+  ) =>
+    callBackendEndpoint<{ ok: true; skipped?: boolean; reason?: string }>(
+      '/api/admin/notifications/auto-trigger',
+      'POST',
+      idToken,
+      payload,
+    ),
+
+  updateScheduled: (idToken: string, id: string, patch: Partial<SendNotificationPayload>) =>
+    callBackendEndpoint<{ ok: true; scheduled: ScheduledNotificationItem }>(
+      `/api/admin/notifications/scheduled/${encodeURIComponent(id)}`,
+      'PATCH',
+      idToken,
+      patch,
+    ),
+
+  sendScheduledNow: (idToken: string, id: string) =>
+    callBackendEndpoint<{ ok: true; deduplicated?: boolean; log?: NotificationLogItem }>(
+      `/api/admin/notifications/scheduled/${encodeURIComponent(id)}`,
+      'PATCH',
+      idToken,
+      { action: 'send_now' },
+    ),
+
+  deleteScheduled: (idToken: string, id: string) =>
+    callBackendEndpoint<{ ok: true; id: string }>(
+      `/api/admin/notifications/scheduled/${encodeURIComponent(id)}`,
+      'DELETE',
+      idToken,
+    ),
+
+  updateSettings: (idToken: string, patch: Partial<NotificationSettings>) =>
+    callBackendEndpoint<{ ok: true; settings: NotificationSettings }>(
+      '/api/super-admin/notifications/settings',
+      'PATCH',
+      idToken,
+      patch,
+    ),
+
+  deleteHistory: (idToken: string, id: string) =>
+    callBackendEndpoint<{ ok: true; id: string }>(
+      `/api/super-admin/notifications/history/${encodeURIComponent(id)}`,
+      'DELETE',
+      idToken,
+    ),
 };

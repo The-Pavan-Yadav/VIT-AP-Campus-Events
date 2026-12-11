@@ -16,6 +16,7 @@ import { pathToFileURL } from 'node:url';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
 import {
   createAnalyticsCollectorState,
   getIstDateKey,
@@ -23,6 +24,18 @@ import {
   sanitizePageViewBatch,
 } from './analyticsService.mjs';
 import { promoteDueScheduledEvents } from './scheduledPublisher.mjs';
+import {
+  buildDeviceDocId,
+  canActorSendNotifications,
+  claimDispatchLock,
+  dispatchNotification,
+  getNotificationSettings,
+  normalizeSubscribedTopics,
+  processAutomaticClosingSoonNotifications,
+  processDueScheduledNotifications,
+  triggerAutoEventNotification,
+  validateNotificationInput,
+} from './fcmNotificationService.mjs';
 import {
   buildPublicBannerPatch,
   serializeAnnouncementDoc,
@@ -228,8 +241,76 @@ async function verifyStudentRequest(req, adminAuth = getAuth()) {
 
 const mediaUploadLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 15 });
 const mediaDeleteLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 40 });
+const deviceRegistrationLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 30 });
+const notificationDispatchLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 25 });
 const analyticsState = createAnalyticsCollectorState();
 let lastPublicScheduleSyncMs = 0;
+
+async function deleteStudentDeviceTokensForUid(adminDb, uid) {
+  if (!uid) return 0;
+  const snap = await adminDb
+    .collection('student_device_tokens')
+    .where('uid', '==', uid)
+    .limit(100)
+    .get();
+  if (snap.empty) return 0;
+  const batch = adminDb.batch();
+  for (const d of snap.docs) {
+    batch.delete(d.ref);
+  }
+  await batch.commit();
+  return snap.size;
+}
+
+async function runScheduledAutomationCycle(adminDb, adminMessaging) {
+  const result = await promoteDueScheduledEvents(adminDb);
+  if (result.promotedCount > 0) {
+    invalidatePublicBootstrapCache();
+    for (const evId of result.promotedIds) {
+      try {
+        const snap = await adminDb.collection('events').doc(evId).get();
+        if (snap.exists) {
+          await triggerAutoEventNotification({
+            adminDb,
+            messaging: adminMessaging,
+            triggerType: 'new_event',
+            entity: { id: evId, ...snap.data() },
+            actor: { uid: 'SYSTEM-SCHEDULER', name: 'IST Scheduler', role: 'Scheduler', isSuper: true },
+          });
+        }
+      } catch {
+        // Non-blocking auto notification
+      }
+    }
+  }
+
+  let notificationsDispatched = 0;
+  let closingSoonSent = 0;
+  try {
+    const schedRes = await processDueScheduledNotifications({
+      adminDb,
+      messaging: adminMessaging,
+    });
+    notificationsDispatched = schedRes.dispatchedCount;
+  } catch {
+    // Never abort scheduled event publishing on FCM transient failure
+  }
+  try {
+    const closingRes = await processAutomaticClosingSoonNotifications({
+      adminDb,
+      messaging: adminMessaging,
+    });
+    closingSoonSent = closingRes.sentCount;
+  } catch {
+    // Non-blocking closing-soon trigger
+  }
+
+  return {
+    ...result,
+    notificationsDispatched,
+    closingSoonSent,
+  };
+}
 
 const PUBLIC_BOOTSTRAP_TTL_MS = 120_000;
 const PUBLISHED_EVENT_EXISTENCE_TTL_MS = 120_000;
@@ -668,10 +749,11 @@ export async function handleApiRequest(req, res, deps = {}) {
     }
     const adminAuth = deps?.adminAuth ?? getAuth();
     const adminDb = deps?.adminDb ?? getFirestore();
+    const getMessagingClient = () => deps?.messaging ?? getMessaging();
     const activeAnalyticsState = deps?.analyticsState ?? analyticsState;
     const clientIp = getClientIp(req);
 
-    // Server / Cron IST Scheduled Event Publisher (runs even with zero admin sessions open)
+    // Server / Cron IST Scheduled Event Publisher & Scheduled FCM Dispatch (runs even with zero admin sessions open)
     if (
       (req.method === 'GET' || req.method === 'POST') &&
       url.pathname === '/api/cron/publish-scheduled'
@@ -684,10 +766,7 @@ export async function handleApiRequest(req, res, deps = {}) {
         await verifyAdminRequest(req, adminAuth);
       }
 
-      const result = await promoteDueScheduledEvents(adminDb);
-      if (result.promotedCount > 0) {
-        invalidatePublicBootstrapCache();
-      }
+      const result = await runScheduledAutomationCycle(adminDb, getMessagingClient());
       send(200, { ok: true, ...result });
       return;
     }
@@ -757,10 +836,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       }
       lastPublicScheduleSyncMs = nowMs;
       try {
-        const result = await promoteDueScheduledEvents(adminDb);
-        if (result.promotedCount > 0) {
-          invalidatePublicBootstrapCache();
-        }
+        const result = await runScheduledAutomationCycle(adminDb, getMessagingClient());
         send(200, { ok: true, ...result });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err ?? '');
@@ -1191,11 +1267,17 @@ export async function handleApiRequest(req, res, deps = {}) {
       return;
     }
 
-    // Admin CMS Announcements CRUD + Live Public Banner Sync (Active Admin / Super Admin)
+    // Admin CMS Announcements & FCM Operations Context (Active Admin / Super Admin)
     const requireActiveAdminContext = async () => {
       const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
       if (isSuper) {
-        return { decodedToken, isSuper: true, adminCode: 'SUPER-ADMIN' };
+        return {
+          decodedToken,
+          isSuper: true,
+          adminCode: 'SUPER-ADMIN',
+          adminName: 'Super Admin',
+          role: 'Super Admin',
+        };
       }
       const adminSnap = await adminDb.collection('admins').doc(decodedToken.uid).get();
       if (!adminSnap.exists || adminSnap.data().status !== 'Active') {
@@ -1203,10 +1285,13 @@ export async function handleApiRequest(req, res, deps = {}) {
         err.statusCode = 403;
         throw err;
       }
+      const admData = adminSnap.data() || {};
       return {
         decodedToken,
         isSuper: false,
-        adminCode: adminSnap.data().id || decodedToken.uid,
+        adminCode: admData.id || decodedToken.uid,
+        adminName: admData.name || decodedToken.email || decodedToken.uid,
+        role: admData.role || 'Admin',
       };
     };
 
@@ -1329,6 +1414,16 @@ export async function handleApiRequest(req, res, deps = {}) {
         targetIp: clientIp,
       });
 
+      if (publishNow && body?.sendNotification !== false) {
+        await triggerAutoEventNotification({
+          adminDb,
+          messaging: getMessagingClient(),
+          triggerType: 'campus_announcement',
+          entity: created,
+          actor: { uid: decodedToken.uid, name: adminCode, role: 'Admin', isSuper: false },
+        }).catch(() => undefined);
+      }
+
       send(201, { announcement: created });
       return;
     }
@@ -1423,6 +1518,16 @@ export async function handleApiRequest(req, res, deps = {}) {
           targetIp: clientIp,
         });
 
+        if (nextStatus === 'Published' && body?.sendNotification !== false) {
+          await triggerAutoEventNotification({
+            adminDb,
+            messaging: getMessagingClient(),
+            triggerType: 'campus_announcement',
+            entity: updated,
+            actor: { uid: decodedToken.uid, name: adminCode, role: 'Admin', isSuper: false },
+          }).catch(() => undefined);
+        }
+
         send(200, { announcement: updated });
         return;
       }
@@ -1452,9 +1557,425 @@ export async function handleApiRequest(req, res, deps = {}) {
       }
     }
 
+    // Android / Client FCM Device Registration (Verified @vitapstudent.ac.in only)
+    if (req.method === 'POST' && url.pathname === '/api/student/devices/register') {
+      const studentToken = await verifyStudentRequest(req, adminAuth);
+      const uid = studentToken.uid;
+      const gate = deviceRegistrationLimiter.consume(`dev_reg:${uid}`);
+      if (!gate.allowed) {
+        send(429, { error: 'Too many device registration updates. Try again shortly.' });
+        return;
+      }
+
+      const studentSnap = await adminDb.collection('students').doc(uid).get();
+      if (studentSnap.exists && studentSnap.data()?.status !== 'Active') {
+        send(403, { error: 'Forbidden: Active student account required.' });
+        return;
+      }
+
+      const body = await readJsonBody(req);
+      const fcmToken = typeof body?.fcmToken === 'string' ? body.fcmToken.trim() : '';
+      if (!fcmToken || fcmToken.length < 20 || fcmToken.length > 4096 || /\s/.test(fcmToken)) {
+        send(400, { error: 'Valid FCM registration token is required.' });
+        return;
+      }
+
+      const platformRaw = typeof body?.platform === 'string' ? body.platform.trim().toLowerCase() : 'android';
+      const platform = platformRaw === 'web' || platformRaw === 'ios' ? platformRaw : 'android';
+      const deviceId =
+        typeof body?.deviceId === 'string' && body.deviceId.trim()
+          ? body.deviceId.trim().slice(0, 160)
+          : 'primary';
+      const osVersion =
+        typeof body?.osVersion === 'string' ? body.osVersion.trim().slice(0, 80) : '';
+      const subscribedTopics = normalizeSubscribedTopics(body?.subscribedTopics);
+
+      const docId = buildDeviceDocId(uid, deviceId, fcmToken);
+      await adminDb.collection('student_device_tokens').doc(docId).set(
+        {
+          uid,
+          fcmToken,
+          platform,
+          deviceId,
+          osVersion,
+          subscribedTopics,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true },
+      );
+
+      send(200, { ok: true });
+      return;
+    }
+
+    // Android / Client FCM Device Disassociation on Logout or Revocation
+    if (req.method === 'POST' && url.pathname === '/api/student/devices/unregister') {
+      const studentToken = await verifyStudentRequest(req, adminAuth);
+      const uid = studentToken.uid;
+      const body = await readJsonBody(req).catch(() => ({}));
+      const fcmToken = typeof body?.fcmToken === 'string' ? body.fcmToken.trim() : '';
+      const deviceId = typeof body?.deviceId === 'string' ? body.deviceId.trim() : '';
+
+      const existingSnap = await adminDb
+        .collection('student_device_tokens')
+        .where('uid', '==', uid)
+        .limit(50)
+        .get();
+
+      if (!existingSnap.empty) {
+        const batch = adminDb.batch();
+        let deleted = 0;
+        for (const docSnap of existingSnap.docs) {
+          const data = docSnap.data() || {};
+          const matchesToken = Boolean(fcmToken && data.fcmToken === fcmToken);
+          const matchesDevice = Boolean(deviceId && data.deviceId === deviceId);
+          const clearAllForUser = !fcmToken && !deviceId;
+          if (matchesToken || matchesDevice || clearAllForUser) {
+            batch.delete(docSnap.ref);
+            deleted += 1;
+          }
+        }
+        if (deleted > 0) {
+          await batch.commit();
+        }
+      }
+
+      send(200, { ok: true });
+      return;
+    }
+
+    // FCM Notification Management (Authenticated Active Admin / Super Admin)
+    if (req.method === 'GET' && url.pathname === '/api/admin/notifications/overview') {
+      const ctx = await requireActiveAdminContext();
+      const [settings, scheduledSnap, historySnap, devicesSnap] = await Promise.all([
+        getNotificationSettings(adminDb),
+        adminDb
+          .collection('scheduled_notifications')
+          .orderBy('scheduledAtIso', 'asc')
+          .limit(100)
+          .get(),
+        adminDb
+          .collection('notification_logs')
+          .orderBy('sentAt', 'desc')
+          .limit(100)
+          .get(),
+        typeof adminDb.collection('student_device_tokens').count === 'function'
+          ? adminDb.collection('student_device_tokens').count().get()
+          : adminDb.collection('student_device_tokens').limit(500).get(),
+      ]);
+
+      const scheduled = scheduledSnap.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }));
+      const history = historySnap.docs.map((d) => {
+        const raw = { ...(d.data() || {}) };
+        delete raw.fcmToken;
+        delete raw.tokens;
+        return { id: d.id, ...raw };
+      });
+
+      const registeredDevicesCount =
+        typeof devicesSnap?.data === 'function'
+          ? Number(devicesSnap.data()?.count ?? 0)
+          : Number(devicesSnap?.size ?? 0);
+
+      const cutoff24h = Date.now() - 24 * 3600 * 1000;
+      let sent24h = 0;
+      let topicBroadcasts = 0;
+      let targetedDispatches = 0;
+      let failedOrPartialCount = 0;
+      let cleanedTokensCount = 0;
+      for (const h of history) {
+        const ts = Date.parse(String(h.sentAt || ''));
+        if (!Number.isNaN(ts) && ts >= cutoff24h) sent24h += 1;
+        if (h.deliveryMode === 'multicast') targetedDispatches += 1;
+        else topicBroadcasts += 1;
+        if (h.status === 'Failed' || h.status === 'Partial') failedOrPartialCount += 1;
+        cleanedTokensCount += Number(h.cleanedTokensCount || 0);
+      }
+
+      const publicSettings = {
+        notificationsEnabled: settings.notificationsEnabled,
+        allowAdminSending: settings.allowAdminSending,
+        autoNotifyNewEvent: settings.autoNotifyNewEvent,
+        autoNotifyClosingSoon: settings.autoNotifyClosingSoon,
+        autoNotifyOdChange: settings.autoNotifyOdChange,
+        autoNotifyClubRecruitment: settings.autoNotifyClubRecruitment,
+        autoNotifyAnnouncement: settings.autoNotifyAnnouncement,
+        ...(ctx.isSuper
+          ? { adminSendPermissionOverrides: settings.adminSendPermissionOverrides }
+          : {}),
+      };
+
+      send(200, {
+        settings: publicSettings,
+        canSend: canActorSendNotifications(settings, ctx.decodedToken.uid, ctx.isSuper),
+        scheduled,
+        history,
+        stats: {
+          totalSent: history.length,
+          sent24h,
+          scheduledCount: scheduled.filter((s) => s.status === 'Scheduled').length,
+          topicBroadcasts,
+          targetedDispatches,
+          failedOrPartialCount,
+          cleanedTokensCount,
+          registeredDevicesCount,
+        },
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/admin/notifications/send') {
+      const ctx = await requireActiveAdminContext();
+      const settings = await getNotificationSettings(adminDb);
+      if (!canActorSendNotifications(settings, ctx.decodedToken.uid, ctx.isSuper)) {
+        send(403, { error: 'Forbidden: Push notification sending is disabled for your account.' });
+        return;
+      }
+
+      const gate = notificationDispatchLimiter.consume(`notif_send:${ctx.decodedToken.uid}`);
+      if (!gate.allowed) {
+        send(429, { error: 'Notification rate limit exceeded. Wait before sending again.' });
+        return;
+      }
+
+      const body = await readJsonBody(req);
+      const input = validateNotificationInput(body);
+      const actor = {
+        uid: ctx.decodedToken.uid,
+        name: ctx.adminName,
+        role: ctx.role,
+        isSuper: ctx.isSuper,
+      };
+
+      const isFutureSchedule =
+        Boolean(input.scheduledAtIso) &&
+        Date.parse(input.scheduledAtIso) > Date.now() + 30_000;
+
+      if (isFutureSchedule) {
+        const ref = adminDb.collection('scheduled_notifications').doc();
+        const nowIso = new Date().toISOString();
+        const schedDoc = {
+          id: ref.id,
+          ...input,
+          status: 'Scheduled',
+          createdByUid: actor.uid,
+          createdByName: actor.name,
+          createdByRole: actor.role,
+          createdByIsSuper: actor.isSuper,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        await ref.set(schedDoc);
+        await recordAuditLog(adminDb, {
+          adminId: ctx.adminCode,
+          adminName: ctx.adminName,
+          actorUid: ctx.decodedToken.uid,
+          event: `Scheduled push notification (${input.scheduledAtIst} IST): ${input.title}`,
+          targetRecord: ref.id,
+          targetIp: clientIp,
+        });
+        send(201, { ok: true, scheduled: schedDoc });
+        return;
+      }
+
+      if (input.idempotencyKey) {
+        const claimed = await claimDispatchLock(adminDb, `manual_${input.idempotencyKey}`, {
+          actorUid: ctx.decodedToken.uid,
+          title: input.title,
+        });
+        if (!claimed) {
+          send(200, { ok: true, deduplicated: true });
+          return;
+        }
+      }
+
+      const log = await dispatchNotification({
+        adminDb,
+        messaging: getMessagingClient(),
+        input,
+        actor,
+      });
+
+      await recordAuditLog(adminDb, {
+        adminId: ctx.adminCode,
+        adminName: ctx.adminName,
+        actorUid: ctx.decodedToken.uid,
+        event: `Sent push notification [${log.deliveryMode}:${log.targetLabel}]: ${input.title}`,
+        targetRecord: log.id,
+        targetIp: clientIp,
+      });
+
+      send(200, { ok: true, log });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/admin/notifications/auto-trigger') {
+      const ctx = await requireActiveAdminContext();
+      const body = await readJsonBody(req);
+      const triggerType = typeof body?.triggerType === 'string' ? body.triggerType : '';
+      let entity = null;
+
+      if (triggerType === 'new_event' || triggerType === 'od_update') {
+        const eventId = typeof body?.eventId === 'string' ? body.eventId.trim() : '';
+        if (!eventId) {
+          send(400, { error: 'eventId is required.' });
+          return;
+        }
+        const snap = await adminDb.collection('events').doc(eventId).get();
+        if (!snap.exists) {
+          send(404, { error: 'Event not found.' });
+          return;
+        }
+        entity = { id: snap.id, ...(snap.data() || {}) };
+      } else if (triggerType === 'club_recruitment') {
+        const clubId = typeof body?.clubId === 'string' ? body.clubId.trim() : '';
+        if (!clubId) {
+          send(400, { error: 'clubId is required.' });
+          return;
+        }
+        const snap = await adminDb.collection('clubs').doc(clubId).get();
+        if (!snap.exists) {
+          send(404, { error: 'Club not found.' });
+          return;
+        }
+        entity = { id: snap.id, ...(snap.data() || {}) };
+      } else {
+        send(400, { error: 'Unsupported auto-notification trigger type.' });
+        return;
+      }
+
+      const result = await triggerAutoEventNotification({
+        adminDb,
+        messaging: getMessagingClient(),
+        triggerType,
+        entity,
+        actor: {
+          uid: ctx.decodedToken.uid,
+          name: ctx.adminName,
+          role: ctx.role,
+          isSuper: ctx.isSuper,
+        },
+      });
+
+      if (!result.skipped && result.log) {
+        await recordAuditLog(adminDb, {
+          adminId: ctx.adminCode,
+          adminName: ctx.adminName,
+          actorUid: ctx.decodedToken.uid,
+          event: `Triggered automatic [${triggerType}] notification: ${result.log.title}`,
+          targetRecord: result.log.id,
+          targetIp: clientIp,
+        });
+      }
+
+      send(200, { ok: true, ...result });
+      return;
+    }
+
+    const schedNotifMatch = url.pathname.match(/^\/api\/admin\/notifications\/scheduled\/([^/]+)$/);
+    if (schedNotifMatch) {
+      const schedId = decodeURIComponent(schedNotifMatch[1]);
+      const ctx = await requireActiveAdminContext();
+      const settings = await getNotificationSettings(adminDb);
+      if (!canActorSendNotifications(settings, ctx.decodedToken.uid, ctx.isSuper)) {
+        send(403, { error: 'Forbidden: Notification permission is disabled for your account.' });
+        return;
+      }
+
+      const ref = adminDb.collection('scheduled_notifications').doc(schedId);
+      const snap = await ref.get();
+      if (!snap.exists) {
+        send(404, { error: 'Scheduled notification not found.' });
+        return;
+      }
+      const existing = snap.data() || {};
+
+      if (req.method === 'PATCH') {
+        const body = await readJsonBody(req);
+        if (existing.status !== 'Scheduled') {
+          send(400, { error: 'Only pending Scheduled notifications can be modified or dispatched.' });
+          return;
+        }
+
+        if (body?.action === 'send_now') {
+          const claimed = await claimDispatchLock(adminDb, `sched_notif_${schedId}`, {
+            source: 'manual_send_scheduled',
+            scheduledId: schedId,
+          });
+          if (!claimed) {
+            send(200, { ok: true, deduplicated: true });
+            return;
+          }
+          const input = validateNotificationInput({ ...existing, scheduledAtIst: '' });
+          const log = await dispatchNotification({
+            adminDb,
+            messaging: getMessagingClient(),
+            input,
+            actor: {
+              uid: ctx.decodedToken.uid,
+              name: ctx.adminName,
+              role: ctx.role,
+              isSuper: ctx.isSuper,
+            },
+            scheduledDocId: schedId,
+          });
+          await ref.update({
+            status: log.status === 'Failed' ? 'Failed' : 'Sent',
+            dispatchedLogId: log.id,
+            dispatchedAt: log.sentAt,
+            updatedAt: new Date().toISOString(),
+          });
+          await recordAuditLog(adminDb, {
+            adminId: ctx.adminCode,
+            adminName: ctx.adminName,
+            actorUid: ctx.decodedToken.uid,
+            event: `Sent scheduled notification early: ${existing.title}`,
+            targetRecord: log.id,
+            targetIp: clientIp,
+          });
+          send(200, { ok: true, log });
+          return;
+        }
+
+        const mergedInput = validateNotificationInput({ ...existing, ...body });
+        if (!mergedInput.scheduledAtIso) {
+          send(400, { error: 'A future IST date & time is required for scheduled notifications.' });
+          return;
+        }
+        await ref.update({
+          ...mergedInput,
+          updatedAt: new Date().toISOString(),
+        });
+        await recordAuditLog(adminDb, {
+          adminId: ctx.adminCode,
+          adminName: ctx.adminName,
+          actorUid: ctx.decodedToken.uid,
+          event: `Updated scheduled notification: ${mergedInput.title}`,
+          targetRecord: schedId,
+          targetIp: clientIp,
+        });
+        send(200, { ok: true, scheduled: { id: schedId, ...existing, ...mergedInput } });
+        return;
+      }
+
+      if (req.method === 'DELETE') {
+        await ref.delete();
+        await recordAuditLog(adminDb, {
+          adminId: ctx.adminCode,
+          adminName: ctx.adminName,
+          actorUid: ctx.decodedToken.uid,
+          event: `Cancelled scheduled notification: ${existing.title || schedId}`,
+          targetRecord: schedId,
+          targetIp: clientIp,
+        });
+        send(200, { ok: true, id: schedId });
+        return;
+      }
+    }
+
     // Student Profile Onboarding (Verified @vitapstudent.ac.in only)
     if (req.method === 'POST' && url.pathname === '/api/student/onboarding') {
-      const studentToken = await verifyStudentRequest(req);
+      const studentToken = await verifyStudentRequest(req, adminAuth);
       const body = await readJsonBody(req);
       const name = typeof body.name === 'string' ? body.name.trim() : '';
       const regNo = normalizeRegNo(body.regNo);
@@ -1579,7 +2100,7 @@ export async function handleApiRequest(req, res, deps = {}) {
 
     // Student Profile Edit (strictly permitted fields; immutable role/status/uid/email)
     if (req.method === 'PATCH' && url.pathname === '/api/student/profile') {
-      const studentToken = await verifyStudentRequest(req);
+      const studentToken = await verifyStudentRequest(req, adminAuth);
       const body = await readJsonBody(req);
       if ('role' in body || 'status' in body || 'uid' in body || 'id' in body || 'email' in body) {
         send(403, { error: 'Forbidden: Protected account fields cannot be modified by client.' });
@@ -1704,10 +2225,11 @@ export async function handleApiRequest(req, res, deps = {}) {
       return;
     }
 
-    // Student Account Deletion (cleans regNo reservation + Firestore profile + Auth account)
+    // Student Account Deletion (cleans regNo reservation + device tokens + Firestore profile + Auth account)
     if (req.method === 'DELETE' && url.pathname === '/api/student/account') {
-      const studentToken = await verifyStudentRequest(req);
+      const studentToken = await verifyStudentRequest(req, adminAuth);
       const uid = studentToken.uid;
+      await deleteStudentDeviceTokensForUid(adminDb, uid).catch(() => 0);
 
       await adminDb.runTransaction(async (tx) => {
         const studentRef = adminDb.collection('students').doc(uid);
@@ -1737,7 +2259,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     // Admin Management of Students (Suspend / Reactivate with session revocation)
     const studentStatusMatch = url.pathname.match(/^\/api\/admin\/students\/([^/]+)\/status$/);
     if (req.method === 'PATCH' && studentStatusMatch) {
-      const { decodedToken, isSuper } = await verifyAdminRequest(req);
+      const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
       let actorId = 'SUPER-ADMIN';
       if (!isSuper) {
         const callerSnap = await adminDb.collection('admins').doc(decodedToken.uid).get();
@@ -1766,6 +2288,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       await adminAuth.updateUser(targetUid, { disabled: body.status === 'Suspended' });
       if (body.status === 'Suspended') {
         await adminAuth.revokeRefreshTokens(targetUid);
+        await deleteStudentDeviceTokensForUid(adminDb, targetUid).catch(() => 0);
       }
       await studentRef.update({
         status: body.status,
@@ -2249,6 +2772,66 @@ export async function handleApiRequest(req, res, deps = {}) {
       return;
     }
 
+    if (req.method === 'PATCH' && url.pathname === '/api/super-admin/notifications/settings') {
+      const body = await readJsonBody(req);
+      const current = await getNotificationSettings(adminDb);
+      const boolKeys = [
+        'notificationsEnabled',
+        'allowAdminSending',
+        'autoNotifyNewEvent',
+        'autoNotifyClosingSoon',
+        'autoNotifyOdChange',
+        'autoNotifyClubRecruitment',
+        'autoNotifyAnnouncement',
+      ];
+      const nextPatch = {
+        ...current,
+        updatedAt: new Date().toISOString(),
+        updatedBy: superAdmin.uid,
+      };
+      for (const key of boolKeys) {
+        if (typeof body?.[key] === 'boolean') {
+          nextPatch[key] = body[key];
+        }
+      }
+      if (body?.adminSendPermissionOverrides && typeof body.adminSendPermissionOverrides === 'object') {
+        const cleanMap = {};
+        for (const [k, v] of Object.entries(body.adminSendPermissionOverrides)) {
+          if (typeof k === 'string' && k.trim() && typeof v === 'boolean') {
+            cleanMap[k.trim()] = v;
+          }
+        }
+        nextPatch.adminSendPermissionOverrides = cleanMap;
+      }
+      await adminDb.collection('notification_settings').doc('global').set(nextPatch, { merge: true });
+      await recordAuditLog(adminDb, {
+        adminId: 'SUPER-ADMIN',
+        adminName: superAdmin.name || 'Super Admin',
+        actorUid: superAdmin.uid,
+        event: 'Updated global push notification settings & admin sending permissions',
+        targetRecord: 'notification_settings/global',
+        targetIp: clientIp,
+      });
+      send(200, { ok: true, settings: nextPatch });
+      return;
+    }
+
+    const notifHistoryDeleteMatch = url.pathname.match(/^\/api\/super-admin\/notifications\/history\/([^/]+)$/);
+    if (req.method === 'DELETE' && notifHistoryDeleteMatch) {
+      const logId = decodeURIComponent(notifHistoryDeleteMatch[1]);
+      await adminDb.collection('notification_logs').doc(logId).delete();
+      await recordAuditLog(adminDb, {
+        adminId: 'SUPER-ADMIN',
+        adminName: superAdmin.name || 'Super Admin',
+        actorUid: superAdmin.uid,
+        event: `Deleted notification delivery log record (${logId})`,
+        targetRecord: logId,
+        targetIp: clientIp,
+      });
+      send(200, { ok: true, id: logId });
+      return;
+    }
+
     send(404, { error: 'Not found' });
   } catch (err) {
     const mapped = mapServerError(err);
@@ -2266,13 +2849,9 @@ if (isMainEntry) {
     void handleApiRequest(req, res);
   });
 
-  // Background IST scheduled-publish sweeper when running as a persistent Node service (15m interval)
+  // Background IST scheduled-publish & scheduled-notification sweeper when running as a persistent Node service (15m interval)
   const schedulerInterval = setInterval(() => {
-    promoteDueScheduledEvents(getFirestore())
-      .then((res) => {
-        if (res.promotedCount > 0) invalidatePublicBootstrapCache();
-      })
-      .catch(() => undefined);
+    runScheduledAutomationCycle(getFirestore(), getMessaging()).catch(() => undefined);
   }, 15 * 60_000);
   schedulerInterval.unref?.();
 

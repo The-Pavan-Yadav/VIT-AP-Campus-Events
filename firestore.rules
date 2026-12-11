@@ -232,6 +232,21 @@ service cloud.firestore {
     // Collection: analytics_sessions (Admin SDK unique visitor deduplication only; all client access denied)
     // Document ID: sessionId
     //
+    // Collection: student_device_tokens (Private FCM device registration tokens; Admin SDK only; all client access denied)
+    // Document ID: tokenId
+    //
+    // Collection: fcm_dispatch_locks (Transactional FCM idempotency locks; Admin SDK only; all client access denied)
+    // Document ID: lockId
+    //
+    // Collection: notification_settings (Global notification toggles & per-admin overrides; Admin SDK only; all client access denied)
+    // Document ID: settingId
+    //
+    // Collection: scheduled_notifications (IST scheduled notification queue; Admin SDK only; all client access denied)
+    // Document ID: notificationId
+    //
+    // Collection: notification_logs (Sanitized push notification delivery logs without FCM tokens; Admin SDK only; all client access denied)
+    // Document ID: logId
+    //
     // ===============================================================
 
     // ===============================================================
@@ -866,6 +881,31 @@ service cloud.firestore {
 
     // Analytics visitor session deduplication (backend Admin SDK only; all client access denied)
     match /analytics_sessions/{sessionId} {
+      allow read, write: if false;
+    }
+
+    // Private FCM device registration tokens associated with students (never exposed to clients; Admin SDK only)
+    match /student_device_tokens/{tokenId} {
+      allow read, write: if false;
+    }
+
+    // Transactional idempotency locks for preventing duplicate FCM notifications on edits/republishes/cron runs (Admin SDK only)
+    match /fcm_dispatch_locks/{lockId} {
+      allow read, write: if false;
+    }
+
+    // Global notification toggles & per-admin sending permission overrides (Admin SDK only)
+    match /notification_settings/{settingId} {
+      allow read, write: if false;
+    }
+
+    // IST scheduled notification queue managed exclusively via authenticated Admin SDK endpoints (Admin SDK only)
+    match /scheduled_notifications/{notificationId} {
+      allow read, write: if false;
+    }
+
+    // Sanitized push notification delivery logs without FCM tokens (managed via authenticated Admin/Super Admin APIs; Admin SDK only)
+    match /notification_logs/{logId} {
       allow read, write: if false;
     }
 

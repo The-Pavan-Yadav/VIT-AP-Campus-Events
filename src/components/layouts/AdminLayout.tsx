@@ -130,6 +130,23 @@ export function AdminLayout({
       ],
     },
     {
+      heading: 'Notifications',
+      items: [
+        { to: '/admin/notifications/new', icon: 'notification_add', label: 'Create Notification' },
+        { to: '/admin/notifications/send', icon: 'send', label: 'Send Notification' },
+        {
+          to: '/admin/notifications/scheduled',
+          icon: 'schedule_send',
+          label: 'Scheduled Notifications',
+        },
+        {
+          to: '/admin/notifications/history',
+          icon: 'notifications_active',
+          label: 'Notification History',
+        },
+      ],
+    },
+    {
       heading: 'Platform',
       items: [
         { to: '/admin/categories', icon: 'category', label: 'Categories' },

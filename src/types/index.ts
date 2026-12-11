@@ -235,3 +235,98 @@ export interface CampusClub {
   createdAt?: string;
   updatedAt?: string;
 }
+
+export type FcmChannelId =
+  | 'new_events'
+  | 'registration_reminders'
+  | 'od_updates'
+  | 'club_recruitment'
+  | 'campus_announcements';
+
+export type FcmTargetAudience =
+  | 'topic_all'
+  | 'topic_new_events'
+  | 'topic_category'
+  | 'topic_od'
+  | 'topic_club_recruitment'
+  | 'topic_reminders'
+  | 'targeted_branch_year'
+  | 'targeted_event_savers'
+  | 'targeted_uids';
+
+export interface NotificationSettings {
+  notificationsEnabled: boolean;
+  allowAdminSending: boolean;
+  autoNotifyNewEvent: boolean;
+  autoNotifyClosingSoon: boolean;
+  autoNotifyOdChange: boolean;
+  autoNotifyClubRecruitment: boolean;
+  autoNotifyAnnouncement: boolean;
+  adminSendPermissionOverrides?: Record<string, boolean>;
+}
+
+export interface ScheduledNotificationItem {
+  id: string;
+  title: string;
+  body: string;
+  channelId: FcmChannelId;
+  targetAudience: FcmTargetAudience;
+  categorySlug?: string;
+  targetType?: 'event' | 'club' | 'announcement' | 'general';
+  eventId?: string;
+  clubId?: string;
+  badgeText?: string;
+  imageUrl?: string;
+  critical?: boolean;
+  targetBranches?: string[];
+  targetYears?: string[];
+  targetUids?: string[];
+  scheduledAtIst: string;
+  scheduledAtIso: string;
+  status: 'Scheduled' | 'Sent' | 'Failed';
+  createdByUid?: string;
+  createdByName?: string;
+  createdByRole?: string;
+  createdAt?: string;
+  dispatchedAt?: string;
+}
+
+export interface NotificationLogItem {
+  id: string;
+  notificationId: string;
+  title: string;
+  body: string;
+  channelId: FcmChannelId;
+  type: string;
+  targetType: string;
+  targetAudience: FcmTargetAudience;
+  targetLabel: string;
+  eventId?: string;
+  clubId?: string;
+  badgeText?: string;
+  imageUrl?: string;
+  critical?: boolean;
+  deliveryMode: 'topic' | 'multicast';
+  status: 'Sent' | 'Partial' | 'Failed';
+  targetedCount: number;
+  successCount: number;
+  failureCount: number;
+  cleanedTokensCount: number;
+  messageId?: string;
+  errorSummary?: string;
+  sentByUid?: string;
+  sentByName?: string;
+  sentByRole?: string;
+  sentAt: string;
+}
+
+export interface NotificationOverviewStats {
+  totalSent: number;
+  sent24h: number;
+  scheduledCount: number;
+  topicBroadcasts: number;
+  targetedDispatches: number;
+  failedOrPartialCount: number;
+  cleanedTokensCount: number;
+  registeredDevicesCount: number;
+}

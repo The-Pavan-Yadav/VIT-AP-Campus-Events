@@ -56,7 +56,13 @@ import {
   mapDocToSubmission,
   stripUndefined,
 } from '../lib/firestoreData';
-import { adminSessionApi, mediaApi, PublicBootstrapResponse, publicMetricsApi } from '../lib/superAdminApi';
+import {
+  adminNotificationsApi,
+  adminSessionApi,
+  mediaApi,
+  PublicBootstrapResponse,
+  publicMetricsApi,
+} from '../lib/superAdminApi';
 import {
   AdminAccount,
   AdminAuditLog,
@@ -405,6 +411,22 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }, 3200);
     },
     [],
+  );
+
+  const triggerAutoPush = useCallback(
+    (payload: {
+      triggerType: 'new_event' | 'od_update' | 'club_recruitment';
+      eventId?: string;
+      clubId?: string;
+    }) => {
+      const current = auth.currentUser;
+      if (!current || !hasPrivilegedSession) return;
+      void current
+        .getIdToken(false)
+        .then((idToken) => adminNotificationsApi.autoTrigger(idToken, payload))
+        .catch(() => undefined);
+    },
+    [hasPrivilegedSession],
   );
 
   const logAdminAction = useCallback(
@@ -1661,6 +1683,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       `${eventInput.publishState === 'Published' ? 'Published' : eventInput.publishState === 'Scheduled' ? 'Scheduled' : 'Saved Draft'} Event: ${eventInput.title}`,
       `${eventInput.title} (${ref.id})`,
     );
+    if (eventInput.publishState === 'Published') {
+      triggerAutoPush({ triggerType: 'new_event', eventId: ref.id });
+    }
     showToast(`Event "${eventInput.title}" ${eventInput.publishState.toLowerCase()}`, 'success');
     return createdEvent;
   };
@@ -1740,6 +1765,18 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       `Updated Event ${cleanPatch.title ? `"${cleanPatch.title}"` : id}`,
       `${cleanPatch.title ?? previous?.title ?? id} (${id})`,
     );
+    if (mergedNext?.publishState === 'Published') {
+      if (previous?.publishState !== 'Published') {
+        triggerAutoPush({ triggerType: 'new_event', eventId: id });
+      }
+      if (
+        cleanPatch.odStatus &&
+        cleanPatch.odStatus !== previous?.odStatus &&
+        (cleanPatch.odStatus === 'available' || cleanPatch.odStatus === 'pending')
+      ) {
+        triggerAutoPush({ triggerType: 'od_update', eventId: id });
+      }
+    }
     showToast('Event updated', 'success');
   };
 
@@ -1901,6 +1938,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       `Updated OD Status -> ${odStatus} (${target?.title ?? id})`,
       `${target?.title ?? id} (${id})`,
     );
+    if (
+      target?.publishState === 'Published' &&
+      target?.odStatus !== odStatus &&
+      (odStatus === 'available' || odStatus === 'pending')
+    ) {
+      triggerAutoPush({ triggerType: 'od_update', eventId: id });
+    }
     showToast('OD status updated', 'success');
   };
 
@@ -2104,6 +2148,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       `${clean.publishState === 'Published' ? 'Published' : 'Saved Draft'} Club: ${clean.name}`,
       `${clean.name} (${ref.id})`,
     );
+    if (clean.publishState === 'Published' && clean.recruitmentStatus === 'Recruiting Now') {
+      triggerAutoPush({ triggerType: 'club_recruitment', clubId: ref.id });
+    }
     showToast(
       `Club "${clean.name}" ${clean.publishState === 'Published' ? 'published' : 'saved as draft'}`,
       'success',
@@ -2138,6 +2185,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     );
     invalidateCache('clubs:');
     await logAdminAction(`Updated Club: ${clean.name}`, `${clean.name} (${id})`);
+    if (clean.publishState === 'Published' && clean.recruitmentStatus === 'Recruiting Now') {
+      triggerAutoPush({ triggerType: 'club_recruitment', clubId: id });
+    }
     showToast(`Club "${clean.name}" updated`, 'success');
   };
 
