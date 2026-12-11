@@ -91,7 +91,7 @@ export function AdminStudentsPage() {
     <AdminLayout
       title="Student Management"
       breadcrumb="Student Management"
-      subtitle="Manage verified @vitapstudent.ac.in student profiles, branch filters, and platform access."
+      subtitle="Manage verified student profiles, branch filters, and platform access."
     >
       <div className="space-y-gutter-md">
         {/* Student Account Statistics */}

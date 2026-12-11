@@ -110,19 +110,19 @@ export function SubmitEventPage() {
           <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl flex flex-col items-start gap-3 md:gap-gutter-md">
             <div className="flex items-center gap-2 text-light-primary dark:text-dark-primary">
               <span className="material-symbols-outlined text-[20px]">verified_user</span>
-              <span className="font-title text-title-md">Verified VIT-AP Account Required</span>
+              <span className="font-title text-title-md">Verified Student Account Required</span>
             </div>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {studentProfile?.status === 'Suspended'
                 ? 'Your student account is currently suspended and cannot submit new campus events.'
-                : 'Sign in with a verified @vitapstudent.ac.in account (and complete profile onboarding) to submit a campus event for review.'}
+                : 'Sign in with a verified student account (and complete profile onboarding) to submit a campus event for review.'}
             </p>
             {studentProfile?.status !== 'Suspended' && (
               <Link
                 to="/student/login"
                 className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
               >
-                Sign In as VIT-AP Student
+                Sign In to Continue
               </Link>
             )}
           </div>
@@ -201,13 +201,13 @@ export function SubmitEventPage() {
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">VIT-AP Email *</span>
+                <span className="font-label text-label-md">Email Address *</span>
                 <input
                   required
                   type="email"
                   value={submitterEmail}
                   onChange={(e) => setSubmitterEmail(e.target.value)}
-                  placeholder="name@vitapstudent.ac.in"
+                  placeholder="name@example.com"
                   className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
                 />
               </label>

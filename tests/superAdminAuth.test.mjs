@@ -9,7 +9,7 @@ import {
   extractBearerToken,
   isStrongAdminPassword,
   isValidRegNo,
-  isVitapStudentEmail,
+  isValidStudentEmail,
   normalizeRegNo,
 } from '../server/superAdminAuthGuard.mjs';
 
@@ -118,12 +118,14 @@ test('ALLOWED_ADMIN_JOB_TITLES excludes authorization roles', () => {
   assert.equal(ALLOWED_ADMIN_JOB_TITLES.includes('Platform Admin'), true);
 });
 
-test('isVitapStudentEmail strictly requires @vitapstudent.ac.in domain', () => {
-  assert.equal(isVitapStudentEmail('pavan.24bce0042@vitapstudent.ac.in'), true);
-  assert.equal(isVitapStudentEmail('PAVAN.24BCE0042@VITAPSTUDENT.AC.IN'), true);
-  assert.equal(isVitapStudentEmail('user@gmail.com'), false);
-  assert.equal(isVitapStudentEmail('user@vitap.ac.in'), false);
-  assert.equal(isVitapStudentEmail('evil@vitapstudent.ac.in.example.com'), false);
+test('isValidStudentEmail accepts personal and college emails and rejects invalid formats', () => {
+  assert.equal(isValidStudentEmail('pavan.24bce0042@vitapstudent.ac.in'), true);
+  assert.equal(isValidStudentEmail('PAVAN.24BCE0042@VITAPSTUDENT.AC.IN'), true);
+  assert.equal(isValidStudentEmail('user@gmail.com'), true);
+  assert.equal(isValidStudentEmail('user@vitap.ac.in'), true);
+  assert.equal(isValidStudentEmail('missing-domain@'), false);
+  assert.equal(isValidStudentEmail('invalid-email'), false);
+  assert.equal(isValidStudentEmail(''), false);
 });
 
 test('normalizeRegNo and isValidRegNo validate VIT-AP registration formats', () => {
@@ -132,20 +134,28 @@ test('normalizeRegNo and isValidRegNo validate VIT-AP registration formats', () 
   assert.equal(isValidRegNo('123'), false);
 });
 
-test('assertStudentClaims allows ONLY verified @vitapstudent.ac.in non-admin users', () => {
-  const decoded = assertStudentClaims({
+test('assertStudentClaims allows verified personal & college non-admin users while blocking unverified and privileged accounts', () => {
+  const collegeDecoded = assertStudentClaims({
     uid: 'stu-123',
     email: 'aarav.24bce0001@vitapstudent.ac.in',
     email_verified: true,
     role: 'student',
   });
-  assert.equal(decoded.uid, 'stu-123');
+  assert.equal(collegeDecoded.uid, 'stu-123');
+
+  const personalDecoded = assertStudentClaims({
+    uid: 'stu-456',
+    email: 'aarav@gmail.com',
+    email_verified: true,
+    role: 'student',
+  });
+  assert.equal(personalDecoded.uid, 'stu-456');
 
   assert.throws(
     () =>
       assertStudentClaims({
         uid: 'stu-123',
-        email: 'aarav.24bce0001@vitapstudent.ac.in',
+        email: 'aarav@gmail.com',
         email_verified: false,
       }),
     (err) => err.statusCode === 403,
@@ -155,7 +165,7 @@ test('assertStudentClaims allows ONLY verified @vitapstudent.ac.in non-admin use
     () =>
       assertStudentClaims({
         uid: 'stu-123',
-        email: 'aarav@gmail.com',
+        email: '',
         email_verified: true,
       }),
     (err) => err.statusCode === 403,

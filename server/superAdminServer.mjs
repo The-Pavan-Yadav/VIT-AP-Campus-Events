@@ -1557,7 +1557,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       }
     }
 
-    // Android / Client FCM Device Registration (Verified @vitapstudent.ac.in only)
+    // Android / Client FCM Device Registration (Verified student accounts)
     if (req.method === 'POST' && url.pathname === '/api/student/devices/register') {
       const studentToken = await verifyStudentRequest(req, adminAuth);
       const uid = studentToken.uid;
@@ -2070,7 +2070,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       return;
     }
 
-    // Student Profile Onboarding (Verified @vitapstudent.ac.in only)
+    // Student Profile Onboarding (Verified student accounts)
     if (req.method === 'POST' && url.pathname === '/api/student/onboarding') {
       const studentToken = await verifyStudentRequest(req, adminAuth);
       const body = await readJsonBody(req);

@@ -113,11 +113,11 @@ export async function resolveUserRole(
   };
 }
 
-export const STUDENT_EMAIL_DOMAIN = '@vitapstudent.ac.in';
-
-export function isVitapStudentEmail(email: string | null | undefined): boolean {
+export function isValidStudentEmail(email: string | null | undefined): boolean {
   if (typeof email !== 'string') return false;
-  return /^[^\s@]+@vitapstudent\.ac\.in$/.test(email.trim().toLowerCase());
+  const trimmed = email.trim().toLowerCase();
+  if (!trimmed || trimmed.length > 254) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
 }
 
 export function normalizeRegNo(regNo: string): string {

@@ -7,7 +7,7 @@ import {
   isAuthorizedAdmin,
   isAuthorizedSuperAdmin,
   isValidRegNo,
-  isVitapStudentEmail,
+  isValidStudentEmail,
   normalizeRegNo,
   USER_ROLES,
 } from '../src/lib/authRoles.ts';
@@ -84,10 +84,12 @@ test('isAuthorizedAdmin allows active admin or super_admin and rejects students'
   assert.equal(isAuthorizedAdmin('adm-uid', { role: 'admin', admin: false }), false);
 });
 
-test('student email and regNo validators enforce @vitapstudent.ac.in and clean formatting', () => {
-  assert.equal(isVitapStudentEmail('student.24bce0001@vitapstudent.ac.in'), true);
-  assert.equal(isVitapStudentEmail('student@vitap.ac.in'), false);
-  assert.equal(isVitapStudentEmail('student@gmail.com'), false);
+test('student email and regNo validators support personal and college emails and clean formatting', () => {
+  assert.equal(isValidStudentEmail('student.24bce0001@vitapstudent.ac.in'), true);
+  assert.equal(isValidStudentEmail('student@vitap.ac.in'), true);
+  assert.equal(isValidStudentEmail('student@gmail.com'), true);
+  assert.equal(isValidStudentEmail('not-an-email'), false);
+  assert.equal(isValidStudentEmail(''), false);
   assert.equal(normalizeRegNo(' 24bce0001 '), '24BCE0001');
   assert.equal(isValidRegNo('24bce0001'), true);
   assert.equal(isValidRegNo('bad!'), false);

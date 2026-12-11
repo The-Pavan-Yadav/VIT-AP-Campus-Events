@@ -555,7 +555,7 @@ export function SuperAdminSecurityCentrePage() {
               <strong>Private Media Protection:</strong> Report-an-Issue screenshots stored under Cloudinary `authenticated` delivery mode and streamed only to active administrators via `/api/admin/media/screenshot`.
             </li>
             <li>
-              <strong>Student Domain &amp; RegNo Uniqueness:</strong> Registration restricted strictly to verified `@vitapstudent.ac.in` accounts with server-enforced `student_reg_nos` uniqueness transactions.
+              <strong>Student Verification &amp; RegNo Uniqueness:</strong> Registration requires verified email ownership with server-enforced `student_reg_nos` uniqueness transactions.
             </li>
           </ul>
         </section>

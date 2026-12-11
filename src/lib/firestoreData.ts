@@ -22,7 +22,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   studentSubmissionsOpen: true,
   odVerificationRequired: true,
   privacySummary:
-    'VIT AP Campus Events collects only your verified @vitapstudent.ac.in email, registration number, academic branch, year of study, event interests, and bookmarked event preferences.',
+    'VIT AP Campus Events collects only your verified account email, registration number, academic branch, year of study, event interests, and bookmarked event preferences.',
   termsSummary:
     'VIT AP Campus Events is an independent campus discovery platform. Event dates, registration portals, and On Duty (OD) approvals remain governed by respective student clubs and VIT-AP University authorities.',
   cookieSummary:

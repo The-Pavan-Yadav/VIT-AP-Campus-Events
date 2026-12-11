@@ -433,7 +433,7 @@ export function AdminClubFormPage() {
                 rows={2}
                 value={recruitmentInstructions}
                 onChange={(e) => setRecruitmentInstructions(e.target.value)}
-                placeholder="Apply using your @vitapstudent.ac.in email address."
+                placeholder="Apply using your registered email address or submit the form below."
                 className="p-3 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"
               />
             </label>

@@ -66,12 +66,11 @@ export function assertAdminClaims(decodedToken) {
   return { decodedToken, isSuper };
 }
 
-export const STUDENT_EMAIL_DOMAIN = '@vitapstudent.ac.in';
-
-export function isVitapStudentEmail(email) {
+export function isValidStudentEmail(email) {
   if (typeof email !== 'string') return false;
   const trimmed = email.trim().toLowerCase();
-  return /^[^\s@]+@vitapstudent\.ac\.in$/.test(trimmed);
+  if (!trimmed || trimmed.length > 254) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
 }
 
 export function normalizeRegNo(regNo) {
@@ -106,9 +105,9 @@ export function assertStudentClaims(decodedToken) {
     throw err;
   }
 
-  if (!isVitapStudentEmail(decodedToken.email)) {
+  if (!isValidStudentEmail(decodedToken.email)) {
     const err = new Error(
-      'Forbidden: Only @vitapstudent.ac.in student accounts are permitted.',
+      'Forbidden: A valid student account email address is required.',
     );
     err.statusCode = 403;
     throw err;
@@ -116,7 +115,7 @@ export function assertStudentClaims(decodedToken) {
 
   if (decodedToken.email_verified !== true) {
     const err = new Error(
-      'Forbidden: Please verify your @vitapstudent.ac.in email address first.',
+      'Forbidden: Please verify your email address before continuing.',
     );
     err.statusCode = 403;
     throw err;

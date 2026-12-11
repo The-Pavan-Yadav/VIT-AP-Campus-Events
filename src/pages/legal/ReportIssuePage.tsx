@@ -91,12 +91,12 @@ export function ReportIssuePage() {
           <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl flex flex-col items-start gap-3 md:gap-gutter-md">
             <div className="flex items-center gap-2 text-light-primary dark:text-dark-primary">
               <span className="material-symbols-outlined text-[20px]">verified_user</span>
-              <span className="font-title text-title-md">Verified VIT-AP Sign-In Required</span>
+              <span className="font-title text-title-md">Verified Student Sign-In Required</span>
             </div>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {studentProfile?.status === 'Suspended'
                 ? 'Your student account is suspended and cannot submit issue reports.'
-                : 'Sign in with a verified @vitapstudent.ac.in account to flag broken registration links or OD discrepancies. For general inquiries, use Contact Us.'}
+                : 'Sign in with a verified student account to flag broken registration links or OD discrepancies. For general inquiries, use Contact Us.'}
             </p>
             <div className="flex flex-wrap gap-gutter-sm">
               {studentProfile?.status !== 'Suspended' && (

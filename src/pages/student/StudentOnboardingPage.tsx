@@ -135,7 +135,7 @@ export function StudentOnboardingPage() {
               {needsOnboarding ? "Let's get to know you." : 'Edit your student profile'}
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Complete your verified VIT-AP student details ({user?.email}) so campus clubs and OD workflows recognize your account.
+              Complete your student profile details ({user?.email}) so campus clubs and OD workflows recognize your account.
             </p>
           </div>
 

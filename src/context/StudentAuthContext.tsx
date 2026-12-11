@@ -19,7 +19,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   isAuthorizedAdmin,
   isAuthorizedSuperAdmin,
-  isVitapStudentEmail,
+  isValidStudentEmail,
 } from '../lib/authRoles';
 import { auth, db } from '../lib/firebase';
 import { cachedFetch, invalidateCache } from '../lib/firestoreCache';
@@ -80,9 +80,9 @@ function mapStudentAuthError(err: unknown): string {
 
   switch (code) {
     case 'auth/invalid-email':
-      return 'Enter a valid @vitapstudent.ac.in email address.';
+      return 'Enter a valid email address.';
     case 'auth/email-already-in-use':
-      return 'An account with this @vitapstudent.ac.in email already exists. Try signing in instead.';
+      return 'An account with this email already exists. Try signing in instead.';
     case 'auth/weak-password':
       return 'Password is too weak. Use at least 8 characters with letters and numbers.';
     case 'auth/user-disabled':
@@ -90,7 +90,7 @@ function mapStudentAuthError(err: unknown): string {
     case 'auth/user-not-found':
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
-      return 'Invalid VIT-AP email or password.';
+      return 'Invalid email or password.';
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
       return 'Google sign-in window was closed before completing authentication.';
@@ -142,7 +142,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         if (
           !isAuthorizedSuperAdmin(firebaseUser.uid, claims) &&
           !isAuthorizedAdmin(firebaseUser.uid, claims) &&
-          !isVitapStudentEmail(firebaseUser.email)
+          !isValidStudentEmail(firebaseUser.email)
         ) {
           // Force-refresh claims once before assuming non-student so recently promoted
           // or cached Admin/Super Admin sessions are never mistakenly signed out.
@@ -169,7 +169,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
           return;
         }
 
-        if (!isVitapStudentEmail(firebaseUser.email)) {
+        if (!isValidStudentEmail(firebaseUser.email)) {
           const onPrivilegedRoute =
             typeof window !== 'undefined' &&
             (window.location.pathname.startsWith('/admin') ||
@@ -177,7 +177,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
           if (!onPrivilegedRoute) {
             await signOut(auth).catch(() => undefined);
             if (!active) return;
-            setAuthError('Access restricted to @vitapstudent.ac.in student accounts.');
+            setAuthError('Access requires a valid email address.');
           }
           setUser(null);
           setIsStudent(false);
@@ -294,21 +294,20 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({
-        hd: 'vitapstudent.ac.in',
         prompt: 'select_account',
       });
       await setPersistence(auth, browserLocalPersistence);
       const cred = await signInWithPopup(auth, provider);
       const isNewUser = Boolean(getAdditionalUserInfo(cred)?.isNewUser);
 
-      if (!isVitapStudentEmail(cred.user.email)) {
+      if (!isValidStudentEmail(cred.user.email)) {
         if (isNewUser) {
           await deleteUser(cred.user).catch(() => undefined);
         } else {
           await signOut(auth).catch(() => undefined);
         }
         setAuthError(
-          'Only VIT-AP student Google accounts ending in @vitapstudent.ac.in are allowed.',
+          'Please sign in with a Google account that has a valid email address.',
         );
         return 'error';
       }
@@ -327,7 +326,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       if (!cred.user.emailVerified) {
         await sendEmailVerification(cred.user).catch(() => undefined);
         setVerificationPendingEmail(cred.user.email);
-        setAuthError('Verify your @vitapstudent.ac.in email address before continuing.');
+        setAuthError('Verify your email address before continuing.');
         return 'error';
       }
 
@@ -359,8 +358,8 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     setVerificationPendingEmail(null);
     const trimmedEmail = email.trim().toLowerCase();
 
-    if (!isVitapStudentEmail(trimmedEmail)) {
-      setAuthError('Only VIT-AP student email addresses ending in @vitapstudent.ac.in are allowed.');
+    if (!isValidStudentEmail(trimmedEmail)) {
+      setAuthError('Enter a valid email address.');
       return 'error';
     }
 
@@ -384,7 +383,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       if (!cred.user.emailVerified) {
         setVerificationPendingEmail(cred.user.email ?? trimmedEmail);
         setAuthError(
-          'Your @vitapstudent.ac.in email is not verified yet. Check your inbox or resend the verification link.',
+          'Your email is not verified yet. Check your inbox or resend the verification link.',
         );
         return 'unverified';
       }
@@ -422,10 +421,8 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       setAuthError('Enter your full name (at least 2 characters).');
       return 'error';
     }
-    if (!isVitapStudentEmail(trimmedEmail)) {
-      setAuthError(
-        'Registration is restricted strictly to VIT-AP student emails ending in @vitapstudent.ac.in.',
-      );
+    if (!isValidStudentEmail(trimmedEmail)) {
+      setAuthError('Enter a valid email address.');
       return 'error';
     }
     if (password.length < 8) {
@@ -498,8 +495,8 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
   const sendStudentPasswordReset = async (email: string): Promise<boolean> => {
     setAuthError(null);
     const trimmed = email.trim().toLowerCase();
-    if (!isVitapStudentEmail(trimmed)) {
-      setAuthError('Enter your @vitapstudent.ac.in email address to reset your password.');
+    if (!isValidStudentEmail(trimmed)) {
+      setAuthError('Enter a valid email address to reset your password.');
       return false;
     }
     try {

@@ -127,12 +127,12 @@ export function StudentSignUpPage() {
           <div className="flex flex-col gap-gutter-xs text-center items-center">
             <BrandLogo size="lg" rounded="rounded-lg" />
             <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface mt-2">
-              {pendingAddress ? 'Verify your VIT-AP email' : 'Create student account'}
+              {pendingAddress ? 'Verify your email' : 'Create student account'}
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {pendingAddress
-                ? 'Confirm ownership of your @vitapstudent.ac.in address before completing profile onboarding.'
-                : 'Exclusive to VIT-AP students with an @vitapstudent.ac.in email address.'}
+                ? 'Confirm ownership of your email address before completing profile onboarding.'
+                : 'Register with any personal or college email address.'}
             </p>
           </div>
 
@@ -257,7 +257,7 @@ export function StudentSignUpPage() {
                 </label>
 
                 <label className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md">VIT-AP Student Email *</span>
+                  <span className="font-label text-label-md">Email Address *</span>
                   <input
                     required
                     type="email"
@@ -268,7 +268,7 @@ export function StudentSignUpPage() {
                       setEmail(e.target.value);
                       if (authError) clearAuthError();
                     }}
-                    placeholder="name.24bce0000@vitapstudent.ac.in"
+                    placeholder="name@example.com"
                     className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md disabled:opacity-60"
                   />
                 </label>

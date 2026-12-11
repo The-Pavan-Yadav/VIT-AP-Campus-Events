@@ -89,7 +89,7 @@ export function StudentLoginPage() {
     const ok = await resendVerificationEmail();
     setVerifyBusy(false);
     if (ok) {
-      setVerifyNotice('Verification email sent. Check your @vitapstudent.ac.in inbox.');
+      setVerifyNotice('Verification email sent. Check your inbox.');
     }
   };
 
@@ -164,7 +164,7 @@ export function StudentLoginPage() {
               Welcome back
             </h1>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Sign in with your <span className="font-mono">@vitapstudent.ac.in</span> email to sync your profile and preferences.
+              Sign in with your personal or college email to sync your profile and preferences.
             </p>
           </div>
 
@@ -258,7 +258,7 @@ export function StudentLoginPage() {
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
             <label className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md">VIT-AP Student Email</span>
+              <span className="font-label text-label-md">Email Address</span>
               <input
                 required
                 type="email"
@@ -269,7 +269,7 @@ export function StudentLoginPage() {
                   setEmail(e.target.value);
                   if (authError) clearAuthError();
                 }}
-                placeholder="name.24bce0000@vitapstudent.ac.in"
+                placeholder="name@example.com"
                 className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary disabled:opacity-60"
               />
             </label>
@@ -340,7 +340,7 @@ export function StudentLoginPage() {
         open={resetOpen}
         onClose={() => setResetOpen(false)}
         title="Reset Student Password"
-        subtitle="Enter your @vitapstudent.ac.in email to receive a reset link."
+        subtitle="Enter your email address to receive a password reset link."
       >
         <form onSubmit={handleResetSubmit} className="flex flex-col gap-gutter-md">
           {authError && resetOpen && (
@@ -357,13 +357,13 @@ export function StudentLoginPage() {
             </div>
           )}
           <label className="flex flex-col gap-1">
-            <span className="font-label text-label-md">VIT-AP Student Email *</span>
+            <span className="font-label text-label-md">Email Address *</span>
             <input
               required
               type="email"
               value={resetEmail}
               onChange={(e) => setResetEmail(e.target.value)}
-              placeholder="name.24bce0000@vitapstudent.ac.in"
+              placeholder="name@example.com"
               className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
             />
           </label>
