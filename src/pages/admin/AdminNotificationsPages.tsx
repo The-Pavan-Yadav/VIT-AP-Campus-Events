@@ -1163,6 +1163,7 @@ export function AdminNotificationHistoryPage() {
   const [channelFilter, setChannelFilter] = useState<'all' | FcmChannelId>('all');
   const [deleteTarget, setDeleteTarget] = useState<NotificationLogItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
 
   const history = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1189,6 +1190,27 @@ export function AdminNotificationHistoryPage() {
       showToast(err instanceof Error ? err.message : 'Unable to delete record', 'error');
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleRetryLog = async (item: NotificationLogItem) => {
+    if (retryingId) return;
+    const token = await auth.currentUser?.getIdToken(true);
+    if (!token) return;
+    setRetryingId(item.id);
+    try {
+      const res = await adminNotificationsApi.retryHistory(token, item.id);
+      showToast(
+        res.log.status === 'Sent'
+          ? `Retry succeeded for "${item.title}"`
+          : `Retry status: ${res.log.status}`,
+        res.log.status === 'Failed' ? 'error' : 'success',
+      );
+      void reload();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to retry delivery', 'error');
+    } finally {
+      setRetryingId(null);
     }
   };
 
@@ -1333,15 +1355,28 @@ export function AdminNotificationHistoryPage() {
                 )}
               </div>
 
-              {isSuperAdminShell && (
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(item)}
-                  className="self-start md:self-center px-3 py-1.5 rounded border border-light-error/40 text-light-error dark:text-dark-error font-label text-label-sm shrink-0"
-                >
-                  Delete Log
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2 self-start md:self-center shrink-0">
+                {(item.status === 'Failed' || item.status === 'Partial') &&
+                  (overview?.canSend ?? true) && (
+                    <button
+                      type="button"
+                      disabled={retryingId === item.id}
+                      onClick={() => void handleRetryLog(item)}
+                      className="px-3 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm disabled:opacity-50"
+                    >
+                      {retryingId === item.id ? 'Retrying...' : 'Retry Delivery'}
+                    </button>
+                  )}
+                {isSuperAdminShell && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(item)}
+                    className="px-3 py-1.5 rounded border border-light-error/40 text-light-error dark:text-dark-error font-label text-label-sm"
+                  >
+                    Delete Log
+                  </button>
+                )}
+              </div>
             </div>
           ))
         )}

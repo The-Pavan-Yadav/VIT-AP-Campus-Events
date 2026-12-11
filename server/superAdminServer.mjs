@@ -1973,6 +1973,83 @@ export async function handleApiRequest(req, res, deps = {}) {
       }
     }
 
+    const historyRetryMatch = url.pathname.match(/^\/api\/admin\/notifications\/history\/([^/]+)\/retry$/);
+    if (req.method === 'POST' && historyRetryMatch) {
+      const logId = decodeURIComponent(historyRetryMatch[1]);
+      const ctx = await requireActiveAdminContext();
+      const settings = await getNotificationSettings(adminDb);
+      if (!canActorSendNotifications(settings, ctx.decodedToken.uid, ctx.isSuper)) {
+        send(403, { error: 'Forbidden: Notification permission is disabled for your account.' });
+        return;
+      }
+
+      const logRef = adminDb.collection('notification_logs').doc(logId);
+      const logSnap = await logRef.get();
+      if (!logSnap.exists) {
+        send(404, { error: 'Notification delivery log not found.' });
+        return;
+      }
+      const prevLog = logSnap.data() || {};
+      if (prevLog.status === 'Sent') {
+        send(400, { error: 'Already delivered successfully; retry skipped to prevent duplicate delivery.' });
+        return;
+      }
+
+      const gate = notificationDispatchLimiter.consume(`notif_send:${ctx.decodedToken.uid}`);
+      if (!gate.allowed) {
+        send(429, { error: 'Notification rate limit exceeded. Wait before retrying.' });
+        return;
+      }
+
+      const input = validateNotificationInput({
+        title: prevLog.title,
+        body: prevLog.body,
+        channelId: prevLog.channelId,
+        targetAudience: prevLog.targetAudience,
+        categorySlug: prevLog.categorySlug,
+        targetType: prevLog.targetType,
+        eventId: prevLog.eventId,
+        clubId: prevLog.clubId,
+        badgeText: prevLog.badgeText,
+        imageUrl: prevLog.imageUrl,
+        critical: prevLog.critical,
+        targetBranches: prevLog.targetBranches,
+        targetYears: prevLog.targetYears,
+        targetUids: prevLog.targetUids,
+      });
+
+      const retryLog = await dispatchNotification({
+        adminDb,
+        messaging: getMessagingClient(),
+        input,
+        actor: {
+          uid: ctx.decodedToken.uid,
+          name: ctx.adminName,
+          role: ctx.role,
+          isSuper: ctx.isSuper,
+        },
+        retryDelaysMs: deps?.retryDelaysMs,
+      });
+
+      await logRef.update({
+        retriedAt: retryLog.sentAt,
+        retriedLogId: retryLog.id,
+        status: retryLog.status === 'Sent' ? 'Sent' : prevLog.status,
+      });
+
+      await recordAuditLog(adminDb, {
+        adminId: ctx.adminCode,
+        adminName: ctx.adminName,
+        actorUid: ctx.decodedToken.uid,
+        event: `Retried failed notification (${prevLog.title || logId}) -> ${retryLog.status}`,
+        targetRecord: retryLog.id,
+        targetIp: clientIp,
+      });
+
+      send(200, { ok: true, log: retryLog });
+      return;
+    }
+
     // Student Profile Onboarding (Verified @vitapstudent.ac.in only)
     if (req.method === 'POST' && url.pathname === '/api/student/onboarding') {
       const studentToken = await verifyStudentRequest(req, adminAuth);

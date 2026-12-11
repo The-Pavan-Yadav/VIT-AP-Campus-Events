@@ -421,10 +421,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }) => {
       const current = auth.currentUser;
       if (!current || !hasPrivilegedSession) return;
-      void current
-        .getIdToken(false)
-        .then((idToken) => adminNotificationsApi.autoTrigger(idToken, payload))
-        .catch(() => undefined);
+      void withPrivilegedTokenRetry(current, async () => {
+        const idToken = await current.getIdToken(false);
+        return adminNotificationsApi.autoTrigger(idToken, payload);
+      }).catch(() => undefined);
     },
     [hasPrivilegedSession],
   );

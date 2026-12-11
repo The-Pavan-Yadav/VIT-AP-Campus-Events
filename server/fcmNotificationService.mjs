@@ -79,6 +79,58 @@ const DEAD_TOKEN_CODES = new Set([
   'messaging/mismatched-credential',
 ]);
 
+const TRANSIENT_FCM_CODES = new Set([
+  'messaging/internal-error',
+  'messaging/server-unavailable',
+  'messaging/quota-exceeded',
+  'messaging/message-rate-exceeded',
+  'messaging/device-message-rate-exceeded',
+]);
+
+export function isTransientFcmError(err) {
+  const code = typeof err?.code === 'string' ? err.code : '';
+  if (TRANSIENT_FCM_CODES.has(code)) return true;
+  const msg = String(err?.message ?? '').toUpperCase();
+  return (
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('INTERNAL') ||
+    msg.includes('ETIMEDOUT') ||
+    msg.includes('ECONNRESET') ||
+    msg.includes('EAI_AGAIN') ||
+    msg.includes('QUOTA') ||
+    msg.includes('503') ||
+    msg.includes('500')
+  );
+}
+
+async function withTransientFcmRetry(operation, retryDelaysMs = [250, 750]) {
+  let attempt = 0;
+  while (true) {
+    attempt += 1;
+    try {
+      const value = await operation();
+      return { value, attempts: attempt };
+    } catch (err) {
+      const retryIndex = attempt - 1;
+      if (retryIndex >= retryDelaysMs.length || !isTransientFcmError(err)) {
+        err.fcmAttempts = attempt;
+        err.isTransientFcm = isTransientFcmError(err);
+        throw err;
+      }
+      const delay = retryDelaysMs[retryIndex];
+      if (delay > 0) {
+        await new Promise((r) => setTimeout(r, delay));
+      }
+    }
+  }
+}
+
+export async function releaseDispatchLock(adminDb, rawKey) {
+  if (!rawKey) return;
+  const lockId = buildLockDocId(rawKey);
+  await adminDb.collection('fcm_dispatch_locks').doc(lockId).delete().catch(() => undefined);
+}
+
 export function resolveCategoryTopic(categoryOrSlug) {
   if (!categoryOrSlug || typeof categoryOrSlug !== 'string') return '';
   const trimmed = categoryOrSlug.trim().toLowerCase();
@@ -491,9 +543,7 @@ async function resolvePrivateTargetTokens(adminDb, input) {
         requiredTopic &&
         Array.isArray(data.subscribedTopics) &&
         data.subscribedTopics.length > 0 &&
-        !input.critical &&
-        !data.subscribedTopics.includes(requiredTopic) &&
-        !data.subscribedTopics.includes('campus_announcements')
+        !data.subscribedTopics.includes(requiredTopic)
       ) {
         continue;
       }
@@ -525,6 +575,7 @@ export async function dispatchNotification({
   input,
   actor,
   scheduledDocId = null,
+  retryDelaysMs = [250, 750],
 }) {
   const isPrivateTarget =
     input.targetAudience === 'targeted_branch_year' ||
@@ -538,6 +589,8 @@ export async function dispatchNotification({
   let successCount = 0;
   let failureCount = 0;
   let cleanedTokensCount = 0;
+  let attempts = 1;
+  let transientFailure = false;
   let messageId = '';
   let targetLabel = '';
   let errorSummary = '';
@@ -556,11 +609,18 @@ export async function dispatchNotification({
     targetedCount = 1;
 
     try {
-      messageId = await messaging.send(contract.message);
+      const res = await withTransientFcmRetry(
+        () => messaging.send(contract.message),
+        retryDelaysMs,
+      );
+      messageId = res.value;
+      attempts = res.attempts;
       successCount = 1;
     } catch (err) {
       status = 'Failed';
       failureCount = 1;
+      attempts = Number(err?.fcmAttempts ?? 1);
+      transientFailure = Boolean(err?.isTransientFcm ?? isTransientFcmError(err));
       errorSummary = err instanceof Error ? err.message : String(err ?? 'FCM topic dispatch failed');
     }
   } else {
@@ -590,22 +650,35 @@ export async function dispatchNotification({
           android: contract.message.android,
           data: contract.message.data,
         };
-        const resp = await messaging.sendEachForMulticast(multicastPayload);
-        successCount += resp.successCount ?? 0;
-        failureCount += resp.failureCount ?? 0;
+        try {
+          const retried = await withTransientFcmRetry(
+            () => messaging.sendEachForMulticast(multicastPayload),
+            retryDelaysMs,
+          );
+          attempts = Math.max(attempts, retried.attempts);
+          const resp = retried.value;
+          successCount += resp.successCount ?? 0;
+          failureCount += resp.failureCount ?? 0;
 
-        if (Array.isArray(resp.responses)) {
-          resp.responses.forEach((r, idx) => {
-            if (!r.success && r.error?.code && DEAD_TOKEN_CODES.has(r.error.code)) {
-              deadRefs.push(chunk[idx].ref);
-            }
-          });
+          if (Array.isArray(resp.responses)) {
+            resp.responses.forEach((r, idx) => {
+              if (!r.success && r.error?.code && DEAD_TOKEN_CODES.has(r.error.code)) {
+                deadRefs.push(chunk[idx].ref);
+              }
+            });
+          }
+        } catch (err) {
+          failureCount += chunk.length;
+          attempts = Math.max(attempts, Number(err?.fcmAttempts ?? 1));
+          transientFailure = Boolean(err?.isTransientFcm ?? isTransientFcmError(err));
+          errorSummary =
+            err instanceof Error ? err.message : String(err ?? 'FCM multicast dispatch failed');
         }
       }
       cleanedTokensCount = await cleanupDeadDeviceTokens(adminDb, deadRefs);
       if (failureCount > 0 && successCount === 0) {
         status = 'Failed';
-        errorSummary = 'All targeted FCM device token sends failed.';
+        if (!errorSummary) errorSummary = 'All targeted FCM device token sends failed.';
       } else if (failureCount > 0) {
         status = 'Partial';
       }
@@ -624,6 +697,10 @@ export async function dispatchNotification({
     targetType: contract.data.targetType,
     targetAudience: input.targetAudience,
     targetLabel,
+    categorySlug: input.categorySlug || '',
+    targetBranches: input.targetBranches || [],
+    targetYears: input.targetYears || [],
+    targetUids: input.targetUids || [],
     eventId: input.eventId || '',
     clubId: input.clubId || '',
     badgeText: input.badgeText || '',
@@ -631,6 +708,8 @@ export async function dispatchNotification({
     critical: Boolean(input.critical),
     deliveryMode,
     status,
+    attempts,
+    transientFailure,
     targetedCount,
     successCount,
     failureCount,
@@ -700,13 +779,24 @@ export async function processDueScheduledNotifications({
       scheduledDocId: docSnap.id,
     });
 
-    await docSnap.ref.update({
-      status: log.status === 'Failed' ? 'Failed' : 'Sent',
-      dispatchedLogId: log.id,
-      dispatchedAt: log.sentAt,
-      updatedAt: new Date().toISOString(),
-    });
-    dispatchedIds.push(docSnap.id);
+    const retryCount = Number(data.retryCount ?? 0);
+    if (log.status === 'Failed' && log.transientFailure && retryCount < 3) {
+      await releaseDispatchLock(adminDb, `sched_notif_${docSnap.id}`);
+      await docSnap.ref.update({
+        status: 'Scheduled',
+        retryCount: retryCount + 1,
+        dispatchedLogId: log.id,
+        updatedAt: new Date().toISOString(),
+      });
+    } else {
+      await docSnap.ref.update({
+        status: log.status === 'Failed' ? 'Failed' : 'Sent',
+        dispatchedLogId: log.id,
+        dispatchedAt: log.sentAt,
+        updatedAt: new Date().toISOString(),
+      });
+      dispatchedIds.push(docSnap.id);
+    }
   }
 
   return { dispatchedCount: dispatchedIds.length, dispatchedIds };
@@ -765,7 +855,7 @@ export async function processAutomaticClosingSoonNotifications({
       critical: true,
     });
 
-    await dispatchNotification({
+    const closingLog = await dispatchNotification({
       adminDb,
       messaging,
       input: {
@@ -774,6 +864,10 @@ export async function processAutomaticClosingSoonNotifications({
       },
       actor: { uid: 'SYSTEM-SCHEDULER', name: 'IST Auto-Reminder', role: 'Automation', isSuper: true },
     });
+    if (closingLog.status === 'Failed' && closingLog.transientFailure) {
+      await releaseDispatchLock(adminDb, lockKey);
+      continue;
+    }
     sentEventIds.push(d.id);
   }
 
@@ -786,6 +880,7 @@ export async function triggerAutoEventNotification({
   triggerType,
   entity,
   actor,
+  retryDelaysMs = [250, 750],
 }) {
   const settings = await getNotificationSettings(adminDb);
   if (!settings.notificationsEnabled) {
@@ -801,21 +896,24 @@ export async function triggerAutoEventNotification({
     }
     lockKey = `auto_new_event_${entity.id}`;
     const catTopic = resolveCategoryTopic(entity.category || '');
+    const categoryDisplay = entity.category || 'Campus Event';
+    const dateDisplay = entity.dateLabel || (entity.isoDate ? entity.isoDate : 'Date TBA');
     payload = validateNotificationInput({
       title: `New Event: ${String(entity.title || 'Campus Event').slice(0, 95)}`,
       body: [
-        entity.dateLabel || '',
+        categoryDisplay,
+        dateDisplay,
         entity.venue || '',
         entity.odStatus === 'available' ? 'OD Available' : '',
       ]
         .filter(Boolean)
-        .join(' · ') || 'New campus event published on VIT-AP Campus Events.',
+        .join(' · '),
       channelId: 'new_events',
       targetAudience: catTopic ? 'topic_category' : 'topic_new_events',
       categorySlug: catTopic,
       targetType: 'event',
       eventId: entity.id,
-      badgeText: entity.odStatus === 'available' ? 'OD Available' : entity.category || 'New Event',
+      badgeText: entity.odStatus === 'available' ? 'OD Available' : categoryDisplay,
       imageUrl: typeof entity.posterUrl === 'string' && entity.posterUrl.startsWith('https://') ? entity.posterUrl : '',
       critical: false,
     });
@@ -900,7 +998,13 @@ export async function triggerAutoEventNotification({
         : {}),
     },
     actor,
+    retryDelaysMs,
   });
+
+  if (log.status === 'Failed' && log.transientFailure) {
+    // Allow future scheduler/manual recovery when a transient FCM outage occurred
+    await releaseDispatchLock(adminDb, lockKey);
+  }
 
   return { skipped: false, log };
 }

@@ -473,4 +473,12 @@ export const adminNotificationsApi = {
       'DELETE',
       idToken,
     ),
+
+  retryHistory: (idToken: string, id: string) =>
+    callBackendEndpoint<{ ok: true; log: NotificationLogItem }>(
+      `/api/admin/notifications/history/${encodeURIComponent(id)}/retry`,
+      'POST',
+      idToken,
+      {},
+    ),
 };

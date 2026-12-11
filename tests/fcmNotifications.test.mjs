@@ -7,6 +7,7 @@ import {
   processAutomaticClosingSoonNotifications,
   processDueScheduledNotifications,
   resolveCategoryTopic,
+  triggerAutoEventNotification,
 } from '../server/fcmNotificationService.mjs';
 import { handleApiRequest } from '../server/superAdminServer.mjs';
 
@@ -257,7 +258,7 @@ async function callApi({ db, messaging, method, path, token = '', body }) {
     async revokeRefreshTokens() {},
   };
 
-  await handleApiRequest(req, res, { adminDb: db, adminAuth: authStub, messaging });
+  await handleApiRequest(req, res, { adminDb: db, adminAuth: authStub, messaging, retryDelaysMs: [0, 0] });
   return { statusCode, json: out ? JSON.parse(out) : null };
 }
 
@@ -444,6 +445,9 @@ test('Topic broadcasts, automatic duplicate prevention on edit/republish, and ta
   assert.equal(auto2.json.reason, 'duplicate_prevented');
   assert.equal(messaging.sentMessages.length, 1);
   assert.equal(messaging.sentMessages[0].condition, "'new_events' in topics || 'category_hackathons' in topics");
+  assert.match(messaging.sentMessages[0].notification.title, /VITopia AI Hackathon/);
+  assert.match(messaging.sentMessages[0].notification.body, /Hackathons/);
+  assert.match(messaging.sentMessages[0].notification.body, /15 Dec 2026/);
 
   // 2. Targeted notification to students who saved ev-1 (OD update): respects opt-out & prunes dead token
   const targetedRes = await callApi({
@@ -569,4 +573,126 @@ test('Super Admin permission governance blocks unauthorized admin sends and sche
   });
   assert.equal(closing1.sentCount, 1);
   assert.equal(closing2.sentCount, 0);
+});
+
+test('Auto notifications skip Drafts, retry transient FCM errors, and allow manual retry only on failed deliveries', async () => {
+  const db = createFcmMockFirestore();
+  db._store.set('events/ev-draft', {
+    id: 'ev-draft',
+    title: 'Draft Only Workshop',
+    category: 'Workshops',
+    dateLabel: '22 Dec 2026',
+    publishState: 'Draft',
+    odStatus: 'none',
+  });
+
+  // 1. Fail 2 transient attempts, succeed on 3rd attempt cleanly
+  let callNum = 0;
+  const flakyMessaging = {
+    async send(msg) {
+      callNum += 1;
+      if (callNum <= 2) {
+        const err = new Error('503 FCM Server Unavailable');
+        err.code = 'messaging/server-unavailable';
+        throw err;
+      }
+      return `msg-recovered-${msg.data.eventId}`;
+    },
+    async sendEachForMulticast() {
+      return { successCount: 0, failureCount: 0, responses: [] };
+    },
+  };
+
+  // Draft event never sends notification
+  const draftRes = await triggerAutoEventNotification({
+    adminDb: db,
+    messaging: flakyMessaging,
+    triggerType: 'new_event',
+    entity: db._store.get('events/ev-draft'),
+    actor: { uid: 'admin-1', name: 'Moderator', role: 'Events Moderator', isSuper: false },
+    retryDelaysMs: [0, 0],
+  });
+  assert.equal(draftRes.skipped, true);
+  assert.equal(draftRes.reason, 'not_published');
+  assert.equal(callNum, 0);
+
+  // Published event retries transient error and succeeds on 3rd attempt
+  const pubRes = await triggerAutoEventNotification({
+    adminDb: db,
+    messaging: flakyMessaging,
+    triggerType: 'new_event',
+    entity: db._store.get('events/ev-1'),
+    actor: { uid: 'admin-1', name: 'Moderator', role: 'Events Moderator', isSuper: false },
+    retryDelaysMs: [0, 0],
+  });
+  assert.equal(pubRes.skipped, false);
+  assert.equal(pubRes.log.status, 'Sent');
+  assert.equal(pubRes.log.attempts, 3);
+
+  // Sent log cannot be manually re-sent (prevents duplicates)
+  const blockRetrySent = await callApi({
+    db,
+    messaging: flakyMessaging,
+    method: 'POST',
+    path: `/api/admin/notifications/history/${pubRes.log.id}/retry`,
+    token: 'admin-token',
+    body: {},
+  });
+  assert.equal(blockRetrySent.statusCode, 400);
+
+  // Failed delivery log CAN be retried manually via /api/admin/notifications/history/:id/retry
+  db._store.set('notification_logs/log-failed-1', {
+    id: 'log-failed-1',
+    title: 'Urgent Auditorium Move',
+    body: 'Moved to AB-2 Seminar Hall',
+    channelId: 'campus_announcements',
+    targetAudience: 'topic_all',
+    status: 'Failed',
+  });
+  const okRetry = await callApi({
+    db,
+    messaging: createMockMessaging(),
+    method: 'POST',
+    path: '/api/admin/notifications/history/log-failed-1/retry',
+    token: 'admin-token',
+    body: {},
+  });
+  assert.equal(okRetry.statusCode, 200);
+  assert.equal(okRetry.json.log.status, 'Sent');
+});
+
+test('Targeted dispatch strictly enforces channel preferences even when critical flag is true', async () => {
+  const db = createFcmMockFirestore();
+  const messaging = createMockMessaging();
+
+  await callApi({
+    db,
+    messaging,
+    method: 'POST',
+    path: '/api/student/devices/register',
+    token: 'stu-1-token',
+    body: {
+      fcmToken: 'pref_optout_device_token_123456',
+      deviceId: 'dev-pref-1',
+      subscribedTopics: ['new_events', 'campus_announcements'], // od_updates intentionally omitted
+    },
+  });
+
+  const odTargeted = await callApi({
+    db,
+    messaging,
+    method: 'POST',
+    path: '/api/admin/notifications/send',
+    token: 'admin-token',
+    body: {
+      title: 'OD Approved: Hackathon',
+      body: 'Check OD circular',
+      channelId: 'od_updates',
+      targetAudience: 'targeted_uids',
+      targetUids: ['stu-1'],
+      critical: true,
+    },
+  });
+  assert.equal(odTargeted.statusCode, 200);
+  assert.equal(messaging.multicastMessages.length, 0);
 });
