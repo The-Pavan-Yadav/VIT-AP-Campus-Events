@@ -220,6 +220,16 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
           return;
         }
 
+        const wasUnverified = !firebaseUser.emailVerified;
+        if (wasUnverified) {
+          try {
+            await firebaseUser.reload();
+          } catch {
+            // Ignore transient reload network failures; page monitors will retry cleanly.
+          }
+          if (!active) return;
+        }
+
         if (!firebaseUser.emailVerified) {
           const pendingTarget = getPendingChangeEmailTarget(firebaseUser.uid);
           setUser(firebaseUser);
@@ -232,6 +242,9 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
           return;
         }
 
+        if (wasUnverified) {
+          await firebaseUser.getIdToken(true).catch(() => undefined);
+        }
         setPendingChangeEmailTarget(firebaseUser.uid, null);
         setVerificationPendingEmail(null);
 
@@ -461,7 +474,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       await setPersistence(auth, browserLocalPersistence);
       const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
       await updateProfile(cred.user, { displayName: trimmedName });
-      const actionSettings = buildStudentActionCodeSettings(undefined, '/auth/action?flow=verify');
+      const actionSettings = buildStudentActionCodeSettings(undefined, '/student/verify-email?verified=1');
       await sendEmailVerification(cred.user, actionSettings);
       markVerificationEmailSent(cred.user.uid);
       markVerificationEmailSent(trimmedEmail);
@@ -485,7 +498,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       return false;
     }
     try {
-      const actionSettings = buildStudentActionCodeSettings(undefined, '/auth/action?flow=verify');
+      const actionSettings = buildStudentActionCodeSettings(undefined, '/student/verify-email?verified=1');
       const pendingTarget = getPendingChangeEmailTarget(current.uid);
       if (pendingTarget && pendingTarget !== (current.email ?? '').trim().toLowerCase()) {
         await verifyBeforeUpdateEmail(current, pendingTarget, actionSettings);
@@ -530,7 +543,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     }
 
     try {
-      const actionSettings = buildStudentActionCodeSettings(undefined, '/auth/action?flow=verify');
+      const actionSettings = buildStudentActionCodeSettings(undefined, '/student/verify-email?verified=1');
       await verifyBeforeUpdateEmail(current, trimmed, actionSettings);
       setPendingChangeEmailTarget(current.uid, trimmed);
       setVerificationPendingEmail(trimmed);
@@ -615,6 +628,25 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       verificationReloadInFlightRef.current = null;
     }
   }, []);
+
+  // Automatically recheck email verification on tab return from ANY page while unverified
+  useEffect(() => {
+    if (!user || !isStudent || emailVerified) return;
+    let lastCheckedAt = 0;
+    const onReturnToTab = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastCheckedAt < 2000) return;
+      lastCheckedAt = now;
+      void checkVerificationSilently();
+    };
+    window.addEventListener('focus', onReturnToTab);
+    document.addEventListener('visibilitychange', onReturnToTab);
+    return () => {
+      window.removeEventListener('focus', onReturnToTab);
+      document.removeEventListener('visibilitychange', onReturnToTab);
+    };
+  }, [checkVerificationSilently, emailVerified, isStudent, user]);
 
   const sendStudentPasswordReset = async (email: string): Promise<boolean> => {
     setAuthError(null);

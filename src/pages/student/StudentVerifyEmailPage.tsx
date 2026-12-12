@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { useAppState } from '../../context/AppStateContext';
 import { useStudentAuth } from '../../context/StudentAuthContext';
@@ -31,7 +31,9 @@ export function StudentVerifyEmailPage() {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
 
+  const returnedVerifiedFlag = searchParams.get('verified') === '1';
   const returnPath = (location.state as { from?: string } | null)?.from || '/';
   const pendingEmail = verificationPendingEmail || user?.email || '';
   const cooldownKey = user?.uid || pendingEmail;
@@ -104,6 +106,14 @@ export function StudentVerifyEmailPage() {
       return;
     }
     if (!user && !verificationPendingEmail) {
+      if (returnedVerifiedFlag) {
+        verifiedDoneRef.current = true;
+        setVerifiedSuccess(true);
+        redirectTimerRef.current = window.setTimeout(() => {
+          navigate('/student/login', { replace: true });
+        }, 1600);
+        return;
+      }
       navigate('/student/login', { replace: true });
     }
   }, [
@@ -112,6 +122,7 @@ export function StudentVerifyEmailPage() {
     loading,
     navigate,
     needsOnboarding,
+    returnedVerifiedFlag,
     triggerVerifiedRedirect,
     user,
     verificationPendingEmail,
@@ -290,7 +301,9 @@ export function StudentVerifyEmailPage() {
                 Email verified successfully
               </h1>
               <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Your session is confirmed. Taking you to the next step...
+                {user
+                  ? 'Your session is confirmed. Taking you to the next step...'
+                  : 'Your email address is verified. Sign in to complete setup.'}
               </p>
               <div className="w-5 h-5 rounded-full border-2 border-light-primary dark:border-dark-primary border-t-transparent animate-spin mt-1" />
             </div>

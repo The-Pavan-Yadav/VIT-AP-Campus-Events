@@ -11,6 +11,7 @@ import {
   markVerificationEmailSent,
   MAX_VERIFICATION_POLL_ATTEMPTS,
   RESEND_COOLDOWN_SECONDS,
+  resolveApprovedContinueOrigin,
   setPendingChangeEmailTarget,
   validateApprovedContinueUrl,
 } from '../src/lib/studentAuthActions.ts';
@@ -91,9 +92,16 @@ test('Action link redirect validator rejects open redirects, admin routes, and u
   assert.equal(validateApprovedContinueUrl('/admin/events', origin), '/student/onboarding');
   assert.equal(validateApprovedContinueUrl('/auth/action?flow=verify', origin), '/student/onboarding');
 
-  const settings = buildStudentActionCodeSettings(origin, '/auth/action?flow=verify');
-  assert.equal(settings.url, 'https://vitap-campus-events.vercel.app/auth/action?flow=verify');
-  assert.equal(settings.handleCodeInApp, false);
+  const defaultSettings = buildStudentActionCodeSettings(origin);
+  assert.equal(defaultSettings.url, 'https://vitap-campus-events.vercel.app/student/verify-email?verified=1');
+  assert.equal(defaultSettings.handleCodeInApp, false);
+
+  // Unknown preview hosts fall back to approved production origin without breaking Firebase continueUrl
+  assert.equal(
+    resolveApprovedContinueOrigin('https://vit-ap-campus-events-git-preview.vercel.app'),
+    'https://vitap-campus-events.vercel.app',
+  );
+  assert.equal(resolveApprovedContinueOrigin('http://localhost:5173'), 'http://localhost:5173');
 });
 
 test('Action code error mapper handles expired, used, and invalid links gracefully', () => {

@@ -137,14 +137,35 @@ export function validateApprovedContinueUrl(
   }
 }
 
+export const APPROVED_PRODUCTION_ORIGIN = 'https://vitap-campus-events.vercel.app';
+
+export function resolveApprovedContinueOrigin(currentOrigin?: string): string {
+  const rawOrigin = (
+    currentOrigin ||
+    (typeof window !== 'undefined' ? window.location.origin : APPROVED_PRODUCTION_ORIGIN)
+  )
+    .trim()
+    .replace(/\/$/, '');
+  try {
+    const parsed = new URL(rawOrigin);
+    if (
+      parsed.origin === APPROVED_PRODUCTION_ORIGIN ||
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1'
+    ) {
+      return parsed.origin;
+    }
+  } catch {
+    // Fall back to approved production domain
+  }
+  return APPROVED_PRODUCTION_ORIGIN;
+}
+
 export function buildStudentActionCodeSettings(
   origin?: string,
-  continuePath = '/auth/action?flow=verify',
+  continuePath = '/student/verify-email?verified=1',
 ): ActionCodeSettings {
-  const resolvedOrigin = (
-    origin ||
-    (typeof window !== 'undefined' ? window.location.origin : 'https://vitap-campus-events.vercel.app')
-  ).replace(/\/$/, '');
+  const resolvedOrigin = resolveApprovedContinueOrigin(origin);
   const cleanPath = continuePath.startsWith('/') ? continuePath : `/${continuePath}`;
   return {
     url: `${resolvedOrigin}${cleanPath}`,
