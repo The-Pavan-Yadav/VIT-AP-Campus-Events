@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { OdBadge } from '../../components/common/OdBadge';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
@@ -5,7 +6,11 @@ import { useAppState } from '../../context/AppStateContext';
 import { usePortalShell } from '../../context/PortalShellContext';
 
 export function AdminFutureEventsPage() {
-  const { events, eventsLoading } = useAppState();
+  const { events, eventsLoading, ensureCollectionLoaded } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('events');
+  }, [ensureCollectionLoaded]);
   const { routeBase } = usePortalShell();
   const upcoming = events.filter(
     (e) =>

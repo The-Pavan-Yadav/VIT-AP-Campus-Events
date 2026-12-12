@@ -1,10 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal } from '../../components/common/Modal';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 
 export function AdminCategoriesPage() {
-  const { categories, events, toggleCategory, addCategory } = useAppState();
+  const { categories, events, ensureCollectionLoaded, toggleCategory, addCategory } =
+    useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('categories');
+    void ensureCollectionLoaded('events');
+  }, [ensureCollectionLoaded]);
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');

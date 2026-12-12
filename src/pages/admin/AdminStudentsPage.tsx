@@ -12,14 +12,22 @@ export function AdminStudentsPage() {
     hasMoreStudents,
     loadingMoreStudents,
     loadMoreStudents,
+    dashboardStats,
+    isScopeLoaded,
     ensureCollectionLoaded,
+    applyStudentStatusLocal,
     showToast,
-    refreshData,
   } = useAppState();
 
   useEffect(() => {
     void ensureCollectionLoaded('students');
   }, [ensureCollectionLoaded]);
+
+  useEffect(() => {
+    if (hasMoreStudents) {
+      void ensureCollectionLoaded('dashboard_stats');
+    }
+  }, [ensureCollectionLoaded, hasMoreStudents]);
   const [search, setSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Suspended'>('All');
@@ -34,6 +42,14 @@ export function AdminStudentsPage() {
   }, [studentsDirectory]);
 
   const stats = useMemo(() => {
+    if (hasMoreStudents && isScopeLoaded('dashboard_stats')) {
+      return {
+        total: dashboardStats.studentsTotal,
+        active: dashboardStats.studentsActive,
+        suspended: dashboardStats.studentsSuspended,
+        branchesCount: Math.max(0, branches.length - 1),
+      };
+    }
     const active = studentsDirectory.filter((s) => s.status === 'Active').length;
     const suspended = studentsDirectory.filter((s) => s.status === 'Suspended').length;
     return {
@@ -42,7 +58,7 @@ export function AdminStudentsPage() {
       suspended,
       branchesCount: Math.max(0, branches.length - 1),
     };
-  }, [studentsDirectory, branches]);
+  }, [studentsDirectory, branches, hasMoreStudents, isScopeLoaded, dashboardStats]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -70,7 +86,7 @@ export function AdminStudentsPage() {
     try {
       const token = await current.getIdToken(true);
       await adminStudentsApi.setStudentStatus(token, stu.id, nextStatus);
-      void refreshData('students');
+      applyStudentStatusLocal(stu.id, nextStatus);
       showToast(
         nextStatus === 'Suspended'
           ? `Suspended ${stu.name} (${stu.regNo}) and revoked active sessions`

@@ -20,6 +20,8 @@ export function EventDetailsPage() {
     toggleBookmark,
     trackEventView,
     trackRegistrationClick,
+    loadEventById,
+    ensureCollectionLoaded,
     showToast,
   } = useAppState();
   const [registerModalOpen, setRegisterModalOpen] = useState(false);
@@ -28,6 +30,13 @@ export function EventDetailsPage() {
   const event = [...events, ...pastEvents].find((e) => e.id === id);
   const eventId = event?.id ?? '';
   const eventPublishState = event?.publishState;
+
+  useEffect(() => {
+    if (id && !event) {
+      void loadEventById(id);
+    }
+    void ensureCollectionLoaded('events');
+  }, [ensureCollectionLoaded, event, id, loadEventById]);
 
   useEffect(() => {
     if (eventId && eventPublishState === 'Published') {

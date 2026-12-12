@@ -20,23 +20,35 @@ export function AdminDashboardPage() {
   } = useAppState();
 
   useEffect(() => {
-    void ensureCollectionLoaded('dashboard_stats');
+    void Promise.all([
+      ensureCollectionLoaded('dashboard_stats'),
+      ensureCollectionLoaded('events'),
+    ]);
   }, [ensureCollectionLoaded]);
 
   const metrics = useMemo(() => {
     const activeCatalog = events.filter((e) => e.publishState !== 'Draft');
-    const totalEventsCount = events.length + pastEvents.length;
+    const totalEventsCount = isScopeLoaded('dashboard_stats')
+      ? dashboardStats.eventsActive + dashboardStats.eventsPast
+      : events.length + pastEvents.length;
+    const activePublishedCount = isScopeLoaded('dashboard_stats')
+      ? dashboardStats.eventsPublished
+      : events.filter((e) => e.publishState === 'Published').length;
     const upcomingCount = activeCatalog.filter(
       (e) => e.lifecycleStatus === 'Upcoming' || e.lifecycleStatus === 'Closing Soon',
     ).length;
-    const odEnabledCount = activeCatalog.filter((e) => e.odStatus === 'available').length;
+    const odEnabledCount = isScopeLoaded('dashboard_stats')
+      ? dashboardStats.eventsOdAvailable
+      : activeCatalog.filter((e) => e.odStatus === 'available').length;
     const odNotConfirmedCount = activeCatalog.filter(
       (e) => e.odStatus === 'not-confirmed',
     ).length;
     const noOdCount = activeCatalog.filter((e) => e.odStatus === 'none').length;
-    const draftNotConfirmedCount = events.filter((e) => e.publishState === 'Draft').length;
+    const draftNotConfirmedCount = isScopeLoaded('dashboard_stats')
+      ? dashboardStats.eventsDraft
+      : events.filter((e) => e.publishState === 'Draft').length;
     const odPct = activeCatalog.length
-      ? ((odEnabledCount / activeCatalog.length) * 100).toFixed(1)
+      ? ((odEnabledCount / Math.max(1, activeCatalog.length)) * 100).toFixed(1)
       : '0.0';
     const pendingSubs = isScopeLoaded('submissions')
       ? submissions.filter((s) => s.status === 'Pending Review').length
@@ -61,6 +73,7 @@ export function AdminDashboardPage() {
     return {
       totalEventsCount,
       upcomingCount,
+      activePublishedCount,
       odEnabledCount,
       odNotConfirmedCount,
       noOdCount,
@@ -192,7 +205,7 @@ export function AdminDashboardPage() {
                 {metrics.totalEventsCount}
               </span>
               <span className="font-mono text-[11px] text-success">
-                +{events.filter((e) => e.publishState === 'Published').length} active
+                +{metrics.activePublishedCount} active
               </span>
             </div>
           </Link>

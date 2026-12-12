@@ -171,9 +171,9 @@ export function useNotificationOverview() {
     try {
       const data = await cachedFetch(
         'admin:notifications_overview',
-        30_000,
-        () => adminNotificationsApi.getOverview(token),
-        { forceRefresh },
+        45_000,
+        () => adminNotificationsApi.getOverview(token, forceRefresh),
+        { forceRefresh, persistSession: true, estimatedDocCount: 30 },
       );
       setOverview(data);
     } catch (err) {
@@ -225,6 +225,9 @@ export function AdminSendNotificationPage() {
   const [draftKey, setDraftKey] = useState(() => `draft_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
 
   useEffect(() => {
+    if (linkMode === 'event') {
+      void ensureCollectionLoaded('events');
+    }
     if (linkMode === 'club') {
       void ensureCollectionLoaded('clubs');
     }

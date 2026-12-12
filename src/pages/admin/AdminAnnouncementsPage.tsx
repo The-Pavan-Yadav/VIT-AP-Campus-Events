@@ -3,7 +3,7 @@ import { Modal } from '../../components/common/Modal';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { auth } from '../../lib/firebase';
-import { cachedFetch, invalidateCache } from '../../lib/firestoreCache';
+import { cachedFetch, setCacheEntry } from '../../lib/firestoreCache';
 import { adminAnnouncementsApi } from '../../lib/superAdminApi';
 import { CampusAnnouncement } from '../../types';
 
@@ -23,7 +23,7 @@ function formatAnnouncementDate(iso?: string): string {
 }
 
 export function AdminAnnouncementsPage() {
-  const { platformSettings, refreshData, showToast } = useAppState();
+  const { platformSettings, applyPublicBannerLocal, showToast } = useAppState();
 
   const [announcements, setAnnouncements] = useState<CampusAnnouncement[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,8 +59,8 @@ export function AdminAnnouncementsPage() {
       const { announcements: items } = await cachedFetch(
         'admin:announcements',
         60_000,
-        () => adminAnnouncementsApi.list(token),
-        { forceRefresh },
+        () => adminAnnouncementsApi.list(token, forceRefresh),
+        { forceRefresh, persistSession: true, estimatedDocCount: 10 },
       );
       setAnnouncements(items);
     } catch (err) {
@@ -105,13 +105,33 @@ export function AdminAnnouncementsPage() {
     try {
       const token = await getToken();
       if (editingItem) {
-        await adminAnnouncementsApi.update(token, editingItem.id, {
+        const res = await adminAnnouncementsApi.update(token, editingItem.id, {
           action: shouldPublish ? 'publish' : 'edit',
           text: trimmedText,
           linkText: linkText.trim(),
           linkHref: linkHref.trim(),
           publishNow: shouldPublish,
         });
+        setAnnouncements((prev) => {
+          const next = prev.map((a) => {
+            if (a.id === res.announcement.id) return res.announcement;
+            return shouldPublish && a.status === 'Published'
+              ? { ...a, status: 'Unpublished' as const }
+              : a;
+          });
+          setCacheEntry('admin:announcements', { announcements: next }, true);
+          return next;
+        });
+        if (shouldPublish) {
+          applyPublicBannerLocal({
+            bannerEnabled: true,
+            bannerText: res.announcement.text,
+            bannerLinkText: res.announcement.linkText ?? '',
+            bannerLinkHref: res.announcement.linkHref ?? '',
+          });
+        } else if (editingItem.status === 'Published') {
+          applyPublicBannerLocal({ bannerEnabled: false });
+        }
         showToast(
           shouldPublish
             ? 'Announcement updated and published live'
@@ -119,12 +139,30 @@ export function AdminAnnouncementsPage() {
           'success',
         );
       } else {
-        await adminAnnouncementsApi.create(token, {
+        const res = await adminAnnouncementsApi.create(token, {
           text: trimmedText,
           linkText: linkText.trim(),
           linkHref: linkHref.trim(),
           publishNow: shouldPublish,
         });
+        setAnnouncements((prev) => {
+          const base = shouldPublish
+            ? prev.map((a) =>
+                a.status === 'Published' ? { ...a, status: 'Unpublished' as const } : a,
+              )
+            : prev;
+          const next = [res.announcement, ...base];
+          setCacheEntry('admin:announcements', { announcements: next }, true);
+          return next;
+        });
+        if (shouldPublish) {
+          applyPublicBannerLocal({
+            bannerEnabled: true,
+            bannerText: res.announcement.text,
+            bannerLinkText: res.announcement.linkText ?? '',
+            bannerLinkHref: res.announcement.linkHref ?? '',
+          });
+        }
         showToast(
           shouldPublish
             ? 'New announcement published to public site'
@@ -133,10 +171,6 @@ export function AdminAnnouncementsPage() {
         );
       }
       resetFormToNew();
-      invalidateCache('admin:announcements');
-      invalidateCache('admin:platform_settings');
-      invalidateCache('super_admin:logs');
-      await Promise.all([fetchAnnouncements(true), refreshData('public')]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save announcement.', 'error');
     } finally {
@@ -152,9 +186,36 @@ export function AdminAnnouncementsPage() {
     setBusyId(item.id);
     try {
       const token = await getToken();
-      await adminAnnouncementsApi.update(token, item.id, { action });
+      const res = await adminAnnouncementsApi.update(token, item.id, { action });
       if (editingItem?.id === item.id && (action === 'unpublish' || action === 'remove')) {
         setPublishNow(false);
+      }
+      setAnnouncements((prev) => {
+        const next = prev.map((a) => {
+          if (a.id === res.announcement.id) return res.announcement;
+          return action === 'publish' && a.status === 'Published'
+            ? { ...a, status: 'Unpublished' as const }
+            : a;
+        });
+        setCacheEntry('admin:announcements', { announcements: next }, true);
+        return next;
+      });
+      if (action === 'publish') {
+        applyPublicBannerLocal({
+          bannerEnabled: true,
+          bannerText: res.announcement.text,
+          bannerLinkText: res.announcement.linkText ?? '',
+          bannerLinkHref: res.announcement.linkHref ?? '',
+        });
+      } else if (action === 'remove') {
+        applyPublicBannerLocal({
+          bannerEnabled: false,
+          bannerText: '',
+          bannerLinkText: '',
+          bannerLinkHref: '',
+        });
+      } else if (item.status === 'Published') {
+        applyPublicBannerLocal({ bannerEnabled: false });
       }
       const message =
         action === 'publish'
@@ -163,10 +224,6 @@ export function AdminAnnouncementsPage() {
             ? 'Announcement unpublished and hidden from public website'
             : 'Announcement removed from public website';
       showToast(message, 'success');
-      invalidateCache('admin:announcements');
-      invalidateCache('admin:platform_settings');
-      invalidateCache('super_admin:logs');
-      await Promise.all([fetchAnnouncements(true), refreshData('public')]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to update announcement.', 'error');
     } finally {
@@ -181,11 +238,20 @@ export function AdminAnnouncementsPage() {
       const token = await getToken();
       await adminAnnouncementsApi.clearPublic(token);
       if (editingItem) setPublishNow(false);
+      setAnnouncements((prev) => {
+        const next = prev.map((a) =>
+          a.status === 'Published' ? { ...a, status: 'Unpublished' as const } : a,
+        );
+        setCacheEntry('admin:announcements', { announcements: next }, true);
+        return next;
+      });
+      applyPublicBannerLocal({
+        bannerEnabled: false,
+        bannerText: '',
+        bannerLinkText: '',
+        bannerLinkHref: '',
+      });
       showToast('Active announcement removed from public website', 'success');
-      invalidateCache('admin:announcements');
-      invalidateCache('admin:platform_settings');
-      invalidateCache('super_admin:logs');
-      await Promise.all([fetchAnnouncements(true), refreshData('public')]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to remove live banner.', 'error');
     } finally {
@@ -202,11 +268,22 @@ export function AdminAnnouncementsPage() {
       if (editingItem?.id === deleteTarget.id) {
         resetFormToNew();
       }
-      setAnnouncements((prev) => prev.filter((item) => item.id !== deleteTarget.id));
-      invalidateCache('admin:announcements');
-      invalidateCache('admin:platform_settings');
-      invalidateCache('super_admin:logs');
-      void refreshData('public');
+      setAnnouncements((prev) => {
+        const next = prev.filter((item) => item.id !== deleteTarget.id);
+        setCacheEntry('admin:announcements', { announcements: next }, true);
+        return next;
+      });
+      if (
+        deleteTarget.status === 'Published' ||
+        platformSettings.bannerText.trim() === deleteTarget.text.trim()
+      ) {
+        applyPublicBannerLocal({
+          bannerEnabled: false,
+          bannerText: '',
+          bannerLinkText: '',
+          bannerLinkHref: '',
+        });
+      }
       showToast('Announcement permanently deleted', 'success');
       setDeleteTarget(null);
     } catch (err) {

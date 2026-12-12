@@ -1,6 +1,7 @@
 export interface CacheEntry<T> {
   data: T;
   fetchedAt: number;
+  uid?: string;
 }
 
 export interface FirestoreUsageMetrics {
@@ -11,15 +12,27 @@ export interface FirestoreUsageMetrics {
   quotaBackoffs: number;
   trackedViews: number;
   syncSkipped: number;
+  readsByCollection: Record<string, number>;
 }
 
 const SESSION_CACHE_PREFIX = 'vitap_fs_cache:';
+const SESSION_UID_KEY = 'vitap_fs_cache_uid';
 const SESSION_VIEWS_KEY = 'vitap_tracked_views';
 const SESSION_SYNC_KEY = 'vitap_last_schedule_sync_ms';
+
+const PRIVILEGED_KEY_PREFIXES = [
+  'auth:admin_profile:',
+  'events:admin',
+  'events:past:admin',
+  'clubs:admin',
+  'admin:',
+  'super_admin:',
+];
 
 const memoryCache = new Map<string, CacheEntry<unknown>>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
 const trackedViewsMemory = new Set<string>();
+let activeCacheUid: string | null = null;
 let lastScheduleSyncMemoryMs = 0;
 let quotaBackoffUntilMs = 0;
 
@@ -31,10 +44,18 @@ const metrics: FirestoreUsageMetrics = {
   quotaBackoffs: 0,
   trackedViews: 0,
   syncSkipped: 0,
+  readsByCollection: {},
 };
 
+function isPrivilegedCacheKey(key: string): boolean {
+  return PRIVILEGED_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
+
 export function getFirestoreMetrics(): FirestoreUsageMetrics {
-  return { ...metrics };
+  return {
+    ...metrics,
+    readsByCollection: { ...metrics.readsByCollection },
+  };
 }
 
 export function resetFirestoreMetrics(): void {
@@ -45,6 +66,14 @@ export function resetFirestoreMetrics(): void {
   metrics.quotaBackoffs = 0;
   metrics.trackedViews = 0;
   metrics.syncSkipped = 0;
+  metrics.readsByCollection = {};
+}
+
+export function recordFirestoreRead(collectionOrScope: string, count = 1): void {
+  const safeCount = Number.isFinite(count) && count > 0 ? count : 1;
+  metrics.reads += safeCount;
+  metrics.readsByCollection[collectionOrScope] =
+    (metrics.readsByCollection[collectionOrScope] ?? 0) + safeCount;
 }
 
 export function recordFirestoreWrite(count = 1): void {
@@ -66,16 +95,70 @@ export function isQuotaOrUnavailableError(err: unknown): boolean {
   );
 }
 
+export function setCacheActiveUid(uid: string | null): void {
+  const normalized = uid ? String(uid) : null;
+  let storedUid: string | null = null;
+  if (typeof sessionStorage !== 'undefined') {
+    try {
+      storedUid = sessionStorage.getItem(SESSION_UID_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
+  if (normalized !== activeCacheUid || (normalized && storedUid && storedUid !== normalized)) {
+    invalidatePrivilegedCaches();
+  }
+
+  activeCacheUid = normalized;
+  if (typeof sessionStorage !== 'undefined') {
+    try {
+      if (normalized) {
+        sessionStorage.setItem(SESSION_UID_KEY, normalized);
+      } else {
+        sessionStorage.removeItem(SESSION_UID_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function getCacheActiveUid(): string | null {
+  if (activeCacheUid) return activeCacheUid;
+  if (typeof sessionStorage !== 'undefined') {
+    try {
+      return sessionStorage.getItem(SESSION_UID_KEY);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function invalidatePrivilegedCaches(): void {
+  for (const prefix of PRIVILEGED_KEY_PREFIXES) {
+    invalidateCache(prefix);
+  }
+}
+
 function readSessionEntry<T>(key: string): CacheEntry<T> | null {
   if (typeof sessionStorage === 'undefined') return null;
   try {
     const raw = sessionStorage.getItem(`${SESSION_CACHE_PREFIX}${key}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CacheEntry<T>;
-    if (parsed && typeof parsed.fetchedAt === 'number' && 'data' in parsed) {
-      return parsed;
+    if (!parsed || typeof parsed.fetchedAt !== 'number' || !('data' in parsed)) {
+      return null;
     }
-    return null;
+    if (isPrivilegedCacheKey(key)) {
+      const currentUid = getCacheActiveUid();
+      if (!currentUid || parsed.uid !== currentUid) {
+        sessionStorage.removeItem(`${SESSION_CACHE_PREFIX}${key}`);
+        return null;
+      }
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -83,6 +166,11 @@ function readSessionEntry<T>(key: string): CacheEntry<T> | null {
 
 function writeSessionEntry<T>(key: string, entry: CacheEntry<T>): void {
   if (typeof sessionStorage === 'undefined') return;
+  if (isPrivilegedCacheKey(key)) {
+    const currentUid = getCacheActiveUid();
+    if (!currentUid) return;
+    entry = { ...entry, uid: currentUid };
+  }
   try {
     sessionStorage.setItem(`${SESSION_CACHE_PREFIX}${key}`, JSON.stringify(entry));
   } catch {
@@ -91,11 +179,51 @@ function writeSessionEntry<T>(key: string, entry: CacheEntry<T>): void {
 }
 
 export function setCacheEntry<T>(key: string, data: T, persistSession = false): void {
-  const entry: CacheEntry<T> = { data, fetchedAt: Date.now() };
+  const currentUid = isPrivilegedCacheKey(key) ? getCacheActiveUid() ?? undefined : undefined;
+  const entry: CacheEntry<T> = { data, fetchedAt: Date.now(), ...(currentUid ? { uid: currentUid } : {}) };
   memoryCache.set(key, entry);
   if (persistSession) {
     writeSessionEntry(key, entry);
   }
+}
+
+export function getCacheEntry<T>(key: string, persistSession = false): CacheEntry<T> | null {
+  let cached = memoryCache.get(key) as CacheEntry<T> | undefined;
+  if (!cached && persistSession) {
+    cached = readSessionEntry<T>(key) ?? undefined;
+    if (cached) {
+      memoryCache.set(key, cached);
+    }
+  }
+  if (!cached) return null;
+  if (isPrivilegedCacheKey(key)) {
+    const currentUid = getCacheActiveUid();
+    if (currentUid && cached.uid && cached.uid !== currentUid) {
+      memoryCache.delete(key);
+      return null;
+    }
+  }
+  return cached;
+}
+
+export function patchCacheEntry<T>(
+  key: string,
+  updater: (current: T) => T,
+  persistSession = false,
+): boolean {
+  const existing = getCacheEntry<T>(key, persistSession);
+  if (!existing) return false;
+  const nextData = updater(existing.data);
+  const entry: CacheEntry<T> = {
+    data: nextData,
+    fetchedAt: existing.fetchedAt,
+    ...(existing.uid ? { uid: existing.uid } : {}),
+  };
+  memoryCache.set(key, entry);
+  if (persistSession) {
+    writeSessionEntry(key, entry);
+  }
+  return true;
 }
 
 export function invalidateCache(prefix?: string): void {
@@ -153,13 +281,7 @@ export async function cachedFetch<T>(
   const force = options?.forceRefresh === true;
   const persistSession = options?.persistSession === true;
 
-  let cached = memoryCache.get(key) as CacheEntry<T> | undefined;
-  if (!cached && persistSession) {
-    cached = readSessionEntry<T>(key) ?? undefined;
-    if (cached) {
-      memoryCache.set(key, cached);
-    }
-  }
+  const cached = getCacheEntry<T>(key, persistSession) ?? undefined;
 
   if (!force && cached && now - cached.fetchedAt <= ttlMs) {
     metrics.cacheHits += 1;
@@ -178,7 +300,7 @@ export async function cachedFetch<T>(
   }
 
   const pending = (async () => {
-    metrics.reads += options?.estimatedDocCount ?? 1;
+    recordFirestoreRead(key, options?.estimatedDocCount ?? 1);
     try {
       const data = await fetcher();
       quotaBackoffUntilMs = 0;

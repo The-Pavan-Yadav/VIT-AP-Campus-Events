@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal } from '../../components/common/Modal';
 import { OdBadge } from '../../components/common/OdBadge';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
@@ -6,7 +6,12 @@ import { useAppState } from '../../context/AppStateContext';
 import { CampusEvent, OdStatus } from '../../types';
 
 export function AdminOdPage() {
-  const { events, eventsLoading, updateEventOdStatus, showToast } = useAppState();
+  const { events, eventsLoading, ensureCollectionLoaded, updateEventOdStatus, showToast } =
+    useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('events');
+  }, [ensureCollectionLoaded]);
   const [editing, setEditing] = useState<CampusEvent | null>(null);
   const [odStatus, setOdStatus] = useState<OdStatus>('not-confirmed');
   const [saving, setSaving] = useState(false);

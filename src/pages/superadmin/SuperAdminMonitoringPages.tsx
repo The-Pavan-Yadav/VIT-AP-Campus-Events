@@ -67,7 +67,7 @@ function useEnrichedAuditLogs() {
     setRefreshing(true);
     try {
       const idToken = await getVerifiedIdToken(false);
-      const res = await superAdminApi.listAuditLogs(idToken, 200);
+      const res = await superAdminApi.listAuditLogs(idToken, 50);
       setApiLogs(
         res.logs.map((l) => ({
           ...l,
@@ -90,7 +90,7 @@ function useEnrichedAuditLogs() {
       setApiLoadingMore(true);
       try {
         const idToken = await getVerifiedIdToken(false);
-        const res = await superAdminApi.listAuditLogs(idToken, 200, apiCursor);
+        const res = await superAdminApi.listAuditLogs(idToken, 50, apiCursor);
         const nextItems = res.logs.map((l) => ({
           ...l,
           timestamp: formatFirestoreTimestamp(l.timestamp),
@@ -472,20 +472,30 @@ export function SuperAdminLoginHistoryPage() {
 }
 
 export function SuperAdminSecurityCentrePage() {
-  const { admins, studentsDirectory, ensureCollectionLoaded, showToast } = useAppState();
+  const {
+    admins,
+    studentsDirectory,
+    dashboardStats,
+    isScopeLoaded,
+    applyAdminPatchedLocal,
+    ensureCollectionLoaded,
+    showToast,
+  } = useAppState();
   const { getVerifiedIdToken } = useSuperAdminAuth();
   const [busyUid, setBusyUid] = useState<string | null>(null);
 
   useEffect(() => {
     void Promise.all([
       ensureCollectionLoaded('admins'),
-      ensureCollectionLoaded('students'),
+      ensureCollectionLoaded('dashboard_stats'),
     ]);
   }, [ensureCollectionLoaded]);
 
   const activeAdmins = admins.filter((a) => a.status === 'Active');
   const suspendedAdmins = admins.filter((a) => a.status === 'Suspended');
-  const suspendedStudents = studentsDirectory.filter((s) => s.status === 'Suspended');
+  const suspendedStudentsCount = isScopeLoaded('students')
+    ? studentsDirectory.filter((s) => s.status === 'Suspended').length
+    : dashboardStats.studentsSuspended;
 
   const handleRevokeAdmin = async (uid: string, name: string) => {
     if (busyUid) return;
@@ -493,6 +503,7 @@ export function SuperAdminSecurityCentrePage() {
     try {
       const idToken = await getVerifiedIdToken(true);
       await superAdminApi.updateAdmin(idToken, { id: uid, patch: { status: 'Suspended' } });
+      applyAdminPatchedLocal(uid, { status: 'Suspended' });
       showToast(`Suspended ${name} and revoked all active sessions`, 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to revoke admin', 'error');
@@ -534,7 +545,7 @@ export function SuperAdminSecurityCentrePage() {
               Revoked Accounts
             </span>
             <p className="font-title text-title-md tabular-nums">
-              {suspendedAdmins.length} Admins · {suspendedStudents.length} Students
+              {suspendedAdmins.length} Admins · {suspendedStudentsCount} Students
             </p>
             <Link
               to="/super-admin/admins/suspended"
@@ -607,15 +618,19 @@ export function SuperAdminSecurityCentrePage() {
 }
 
 export function SuperAdminPlatformHealthPage() {
-  const { events, studentsDirectory, submissions, issues, ensureCollectionLoaded } = useAppState();
+  const {
+    events,
+    studentsDirectory,
+    submissions,
+    issues,
+    dashboardStats,
+    isScopeLoaded,
+    ensureCollectionLoaded,
+  } = useAppState();
   const [checking, setChecking] = useState(false);
 
   useEffect(() => {
-    void Promise.all([
-      ensureCollectionLoaded('students'),
-      ensureCollectionLoaded('submissions'),
-      ensureCollectionLoaded('issues'),
-    ]);
+    void ensureCollectionLoaded('dashboard_stats');
   }, [ensureCollectionLoaded]);
   const [fbReport, setFbReport] = useState<FirebaseConnectivityReport | null>(null);
   const [apiHealth, setApiHealth] = useState<{
@@ -715,19 +730,31 @@ export function SuperAdminPlatformHealthPage() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md font-mono text-[12px]">
             <div className="p-3 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
               <div className="text-light-on-surface-variant dark:text-dark-on-surface-variant">Active Events</div>
-              <div className="text-title-md font-semibold mt-1">{events.length}</div>
+              <div className="text-title-md font-semibold mt-1">
+                {isScopeLoaded('dashboard_stats') ? dashboardStats.eventsActive : events.length}
+              </div>
             </div>
             <div className="p-3 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
               <div className="text-light-on-surface-variant dark:text-dark-on-surface-variant">Student Profiles</div>
-              <div className="text-title-md font-semibold mt-1">{studentsDirectory.length}</div>
+              <div className="text-title-md font-semibold mt-1">
+                {isScopeLoaded('dashboard_stats')
+                  ? dashboardStats.studentsTotal
+                  : studentsDirectory.length}
+              </div>
             </div>
             <div className="p-3 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
               <div className="text-light-on-surface-variant dark:text-dark-on-surface-variant">Submissions</div>
-              <div className="text-title-md font-semibold mt-1">{submissions.length}</div>
+              <div className="text-title-md font-semibold mt-1">
+                {isScopeLoaded('dashboard_stats')
+                  ? dashboardStats.submissionsTotal
+                  : submissions.length}
+              </div>
             </div>
             <div className="p-3 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
               <div className="text-light-on-surface-variant dark:text-dark-on-surface-variant">Issues Logged</div>
-              <div className="text-title-md font-semibold mt-1">{issues.length}</div>
+              <div className="text-title-md font-semibold mt-1">
+                {isScopeLoaded('dashboard_stats') ? dashboardStats.issuesTotal : issues.length}
+              </div>
             </div>
           </div>
         </section>

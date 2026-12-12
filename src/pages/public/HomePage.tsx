@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DesktopEventCard } from '../../components/common/DesktopEventCard';
 import { FeaturedCarousel } from '../../components/common/FeaturedCarousel';
@@ -21,7 +21,13 @@ export function HomePage() {
     categories,
     featuredConfig,
     orderedFeaturedEvents,
+    ensureCollectionLoaded,
   } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('events');
+    void ensureCollectionLoaded('categories');
+  }, [ensureCollectionLoaded]);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'All' | EventCategory>('All');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'upcoming'>('all');

@@ -40,7 +40,8 @@ const CATEGORY_OPTIONS: EventCategory[] = [
 ];
 
 export function AdminAiImportPage() {
-  const { events, pastEvents, addEvent, updateEvent, showToast } = useAppState();
+  const { events, pastEvents, addEvent, updateEvent, ensureCollectionLoaded, showToast } =
+    useAppState();
   const { routeBase } = usePortalShell();
   const navigate = useNavigate();
 
@@ -269,6 +270,12 @@ export function AdminAiImportPage() {
       candidates,
     );
   }, [draft, events, pastEvents, savedDraftId]);
+
+  useEffect(() => {
+    if (draft) {
+      void ensureCollectionLoaded('events');
+    }
+  }, [draft, ensureCollectionLoaded]);
 
   const updateDraftField = <K extends keyof AiExtractedEventFormPrefill>(
     key: K,

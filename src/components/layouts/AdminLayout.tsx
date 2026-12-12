@@ -64,8 +64,23 @@ export function AdminLayout({
     setHeaderMeta: setOuterHeaderMeta,
     actionsSlot: outerActionsSlot,
   } = usePortalShell();
-  const { events, clubs, orderedFeaturedEvents, submissions, issues, messages, showToast } =
-    useAppState();
+  const {
+    events,
+    clubs,
+    featuredConfig,
+    orderedFeaturedEvents,
+    submissions,
+    issues,
+    messages,
+    dashboardStats,
+    isScopeLoaded,
+    hasMoreEvents,
+    hasMoreClubs,
+    hasMoreSubmissions,
+    hasMoreIssues,
+    hasMoreMessages,
+    showToast,
+  } = useAppState();
   const { adminProfile, signOutAdmin } = useAdminAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -130,12 +145,40 @@ export function AdminLayout({
   const effectiveTitle = isOutletHost ? headerMeta.title ?? title : title;
   const effectiveBreadcrumb = isOutletHost ? headerMeta.breadcrumb ?? breadcrumb : breadcrumb;
 
-  const featuredCount = orderedFeaturedEvents.length;
-  const draftsCount = events.filter((e) => e.publishState === 'Draft').length;
+  const featuredCount = isScopeLoaded('events')
+    ? orderedFeaturedEvents.length
+    : featuredConfig.featuredEventOrder.length;
+  const draftsCount =
+    isScopeLoaded('events') && !hasMoreEvents
+      ? events.filter((e) => e.publishState === 'Draft').length
+      : isScopeLoaded('dashboard_stats')
+        ? dashboardStats.eventsDraft
+        : events.filter((e) => e.publishState === 'Draft').length;
+  const clubsBadgeCount =
+    isScopeLoaded('clubs') && !hasMoreClubs
+      ? clubs.length
+      : isScopeLoaded('dashboard_stats')
+        ? dashboardStats.clubsTotal
+        : clubs.length;
   const recruitingClubsCount = clubs.filter((c) => c.recruitmentStatus === 'Recruiting Now').length;
-  const pendingSubmissions = submissions.filter((s) => s.status === 'Pending Review').length;
-  const openIssues = issues.filter((i) => i.status !== 'Resolved').length;
-  const unreadMessages = messages.filter((m) => m.status === 'Unread').length;
+  const pendingSubmissions =
+    isScopeLoaded('submissions') && !hasMoreSubmissions
+      ? submissions.filter((s) => s.status === 'Pending Review').length
+      : isScopeLoaded('dashboard_stats')
+        ? dashboardStats.pendingSubmissions
+        : submissions.filter((s) => s.status === 'Pending Review').length;
+  const openIssues =
+    isScopeLoaded('issues') && !hasMoreIssues
+      ? issues.filter((i) => i.status !== 'Resolved').length
+      : isScopeLoaded('dashboard_stats')
+        ? dashboardStats.unresolvedIssues
+        : issues.filter((i) => i.status !== 'Resolved').length;
+  const unreadMessages =
+    isScopeLoaded('messages') && !hasMoreMessages
+      ? messages.filter((m) => m.status === 'Unread').length
+      : isScopeLoaded('dashboard_stats')
+        ? dashboardStats.unreadMessages
+        : messages.filter((m) => m.status === 'Unread').length;
 
   const groups: { heading: string; items: SidebarNavItem[] }[] = [
     {
@@ -179,7 +222,7 @@ export function AdminLayout({
           icon: 'groups',
           label: 'All Clubs',
           end: true,
-          badge: clubs.length,
+          badge: clubsBadgeCount,
           badgeTone: 'neutral',
         },
         { to: '/admin/clubs/new', icon: 'add_business', label: 'Add Club' },

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { OdBadge } from '../../components/common/OdBadge';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
@@ -30,7 +30,12 @@ function toIsoDate(year: number, monthIndex: number, day: number): string {
 }
 
 export function CalendarPage() {
-  const { events, eventsLoading, eventsError, categories } = useAppState();
+  const { events, eventsLoading, eventsError, categories, ensureCollectionLoaded } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('events');
+    void ensureCollectionLoaded('categories');
+  }, [ensureCollectionLoaded]);
   const istNow = useMemo(() => getNowIst(), []);
   const [istYear, istMonthNum, istDayNum] = istNow.todayIso.split('-').map(Number);
 

@@ -44,7 +44,15 @@ const CATEGORY_OPTIONS: EventCategory[] = [
 
 export function CreateEventPage() {
   const { id } = useParams<{ id: string }>();
-  const { events, pastEvents, addEvent, updateEvent, showToast } = useAppState();
+  const {
+    events,
+    pastEvents,
+    addEvent,
+    updateEvent,
+    loadEventById,
+    ensureCollectionLoaded,
+    showToast,
+  } = useAppState();
   const { isSuperAdminShell, routeBase } = usePortalShell();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -55,8 +63,27 @@ export function CreateEventPage() {
   } | null;
   const aiPrefill = !id ? importState?.aiPrefill : undefined;
 
-  const existing = id ? [...events, ...pastEvents].find((e) => e.id === id) : undefined;
-  const isEdit = Boolean(existing);
+  const existingInMemory = id ? [...events, ...pastEvents].find((e) => e.id === id) : undefined;
+  const [fetchedExisting, setFetchedExisting] = useState<CampusEvent | undefined>(undefined);
+  const existing = existingInMemory ?? (fetchedExisting?.id === id ? fetchedExisting : undefined);
+  const isEdit = Boolean(id);
+
+  useEffect(() => {
+    void ensureCollectionLoaded('categories');
+  }, [ensureCollectionLoaded]);
+
+  useEffect(() => {
+    if (!id || existingInMemory) return;
+    let active = true;
+    void loadEventById(id).then((ev) => {
+      if (active && ev) {
+        setFetchedExisting(ev);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [existingInMemory, id, loadEventById]);
 
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -186,6 +213,45 @@ export function CreateEventPage() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const hydratedEditIdRef = useRef<string | null>(existing?.id ?? null);
+
+  useEffect(() => {
+    if (!existing || hydratedEditIdRef.current === existing.id) return;
+    hydratedEditIdRef.current = existing.id;
+    setTitle(existing.title);
+    setCategory(existing.category);
+    setTagsInput(existing.tags?.join(', ') ?? '');
+    setShortDescription(existing.shortDescription ?? '');
+    setDescription(existing.description ?? '');
+    setPosterUrl(existing.posterUrl ?? '');
+    setPosterPublicId(existing.posterPublicId ?? '');
+    setStartDateTime(existing.startDateTime ?? '');
+    setEndDateTime(existing.endDateTime ?? '');
+    setPartialStartDate(!existing.startDateTime ? existing.isoDate ?? '' : '');
+    setMode(existing.mode ?? '');
+    setVenue(existing.venue ?? '');
+    setRegistrationUrl(
+      existing.registrationUrl && existing.registrationUrl !== '#register'
+        ? existing.registrationUrl
+        : '',
+    );
+    setRegistrationDeadlineIso(existing.registrationDeadlineIso ?? '');
+    setRegistrationFee(existing.registrationFee ?? '');
+    setCapacity(existing.capacity ? String(existing.capacity) : '');
+    setEligibility(existing.eligibility ?? '');
+    setPrizePool(existing.prizePool ?? '');
+    setMinTeamSize(existing.minTeamSize ? String(existing.minTeamSize) : '');
+    setMaxTeamSize(existing.maxTeamSize ? String(existing.maxTeamSize) : '');
+    setOdStatus(existing.odStatus ?? 'not-confirmed');
+    setOrganizer(existing.organizer ?? '');
+    setOrganizerContactName(existing.organizerContactName ?? '');
+    setOrganizerPhone(existing.organizerPhone ?? '');
+    setOrganizerEmail(existing.organizerEmail ?? '');
+    setOfficialAnnouncementUrl(existing.officialAnnouncementUrl ?? '');
+    setFeatured(Boolean(existing.featured));
+    setVisibility(existing.visibility ?? 'Public (All Visitors & Students)');
+    setScheduledPublishTime(existing.scheduledPublishTime ?? '');
+  }, [existing]);
 
   const formattedSchedule = useMemo(() => {
     const effectiveStart = startDateTime || partialStartDate;

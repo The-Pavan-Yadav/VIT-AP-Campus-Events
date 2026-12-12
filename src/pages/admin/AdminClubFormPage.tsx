@@ -14,15 +14,24 @@ import { ClubRecruitmentStatus } from '../../types';
 export function AdminClubFormPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { clubs, addClub, updateClub, ensureCollectionLoaded, showToast } = useAppState();
-
-  useEffect(() => {
-    void ensureCollectionLoaded('clubs');
-  }, [ensureCollectionLoaded]);
+  const { clubs, addClub, updateClub, loadClubById, showToast } = useAppState();
   const { routeBase } = usePortalShell();
 
-  const existing = id ? clubs.find((c) => c.id === id) : undefined;
+  const existingInMemory = id ? clubs.find((c) => c.id === id) : undefined;
+  const [fetchedExisting, setFetchedExisting] = useState<typeof existingInMemory>(undefined);
+  const existing = existingInMemory ?? (fetchedExisting?.id === id ? fetchedExisting : undefined);
   const isEdit = Boolean(id);
+
+  useEffect(() => {
+    if (!id || existingInMemory) return;
+    let active = true;
+    void loadClubById(id).then((club) => {
+      if (active && club) setFetchedExisting(club);
+    });
+    return () => {
+      active = false;
+    };
+  }, [existingInMemory, id, loadClubById]);
 
   const [name, setName] = useState(existing?.name ?? '');
   const [category, setCategory] = useState(existing?.category ?? '');

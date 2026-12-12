@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LifecycleBadge } from '../../components/common/LifecycleBadge';
 import { Modal } from '../../components/common/Modal';
@@ -41,10 +41,15 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
     events,
     pastEvents,
     eventsLoading,
+    pastEventsLoading,
     eventsError,
     hasMoreEvents,
     loadingMoreEvents,
     loadMoreEvents,
+    hasMorePastEvents,
+    loadingMorePastEvents,
+    loadMorePastEvents,
+    ensureCollectionLoaded,
     categories,
     updateEvent,
     cancelEvent,
@@ -52,6 +57,11 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
     refreshData,
     showToast,
   } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded(view === 'past' ? 'past_events' : 'events');
+    void ensureCollectionLoaded('categories');
+  }, [ensureCollectionLoaded, view]);
   const { isSuperAdminShell, routeBase } = usePortalShell();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -181,7 +191,7 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
           <div className="p-gutter-lg text-center font-body text-body-md text-light-error dark:text-dark-error">
             {eventsError}
           </div>
-        ) : eventsLoading && sourceList.length === 0 ? (
+        ) : (view === 'past' ? pastEventsLoading : eventsLoading) && sourceList.length === 0 ? (
           <div className="p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Loading events from Cloud Firestore...
           </div>
@@ -297,15 +307,19 @@ export function AdminEventsPage({ view }: AdminEventsPageProps) {
             </table>
           </div>
         )}
-        {hasMoreEvents && (
+        {(view === 'past' ? hasMorePastEvents : hasMoreEvents) && (
           <div className="p-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex justify-center">
             <button
               type="button"
-              disabled={loadingMoreEvents}
-              onClick={() => void loadMoreEvents()}
+              disabled={view === 'past' ? loadingMorePastEvents : loadingMoreEvents}
+              onClick={() => void (view === 'past' ? loadMorePastEvents() : loadMoreEvents())}
               className="px-4 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-primary dark:text-dark-primary disabled:opacity-50"
             >
-              {loadingMoreEvents ? 'Loading more events...' : 'Load More Events'}
+              {(view === 'past' ? loadingMorePastEvents : loadingMoreEvents)
+                ? 'Loading more events...'
+                : view === 'past'
+                  ? 'Load More Past Events'
+                  : 'Load More Events'}
             </button>
           </div>
         )}

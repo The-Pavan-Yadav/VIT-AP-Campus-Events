@@ -80,10 +80,17 @@ export function SuperAdminLayout({
   const {
     admins,
     clubs,
+    featuredConfig,
     orderedFeaturedEvents,
     submissions,
     issues,
     messages,
+    dashboardStats,
+    isScopeLoaded,
+    hasMoreClubs,
+    hasMoreSubmissions,
+    hasMoreIssues,
+    hasMoreMessages,
     showToast,
   } = useAppState();
   const { user, signOutSuperAdmin } = useSuperAdminAuth();
@@ -151,10 +158,33 @@ export function SuperAdminLayout({
   const effectiveBreadcrumb = isOutletHost ? headerMeta.breadcrumb ?? breadcrumb : breadcrumb;
 
   const suspendedAdmins = admins.filter((a) => a.status === 'Suspended').length;
-  const featuredCount = orderedFeaturedEvents.length;
-  const pendingSubmissions = submissions.filter((s) => s.status === 'Pending Review').length;
-  const openIssues = issues.filter((i) => i.status !== 'Resolved').length;
-  const unreadMessages = messages.filter((m) => m.status === 'Unread').length;
+  const featuredCount = isScopeLoaded('events')
+    ? orderedFeaturedEvents.length
+    : featuredConfig.featuredEventOrder.length;
+  const clubsBadgeCount =
+    isScopeLoaded('clubs') && !hasMoreClubs
+      ? clubs.length
+      : isScopeLoaded('dashboard_stats')
+        ? dashboardStats.clubsTotal
+        : clubs.length;
+  const pendingSubmissions =
+    isScopeLoaded('submissions') && !hasMoreSubmissions
+      ? submissions.filter((s) => s.status === 'Pending Review').length
+      : isScopeLoaded('dashboard_stats')
+        ? dashboardStats.pendingSubmissions
+        : submissions.filter((s) => s.status === 'Pending Review').length;
+  const openIssues =
+    isScopeLoaded('issues') && !hasMoreIssues
+      ? issues.filter((i) => i.status !== 'Resolved').length
+      : isScopeLoaded('dashboard_stats')
+        ? dashboardStats.unresolvedIssues
+        : issues.filter((i) => i.status !== 'Resolved').length;
+  const unreadMessages =
+    isScopeLoaded('messages') && !hasMoreMessages
+      ? messages.filter((m) => m.status === 'Unread').length
+      : isScopeLoaded('dashboard_stats')
+        ? dashboardStats.unreadMessages
+        : messages.filter((m) => m.status === 'Unread').length;
 
   const groups: { heading: string; items: SidebarItem[] }[] = [
     {
@@ -199,7 +229,7 @@ export function SuperAdminLayout({
           icon: 'groups',
           label: 'Club Management',
           end: true,
-          badge: clubs.length,
+          badge: clubsBadgeCount,
           badgeTone: 'neutral',
         },
         { to: '/super-admin/clubs/new', icon: 'add_business', label: 'Add Club' },

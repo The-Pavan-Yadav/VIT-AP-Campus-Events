@@ -43,6 +43,8 @@ import {
   claimSessionEventView,
   invalidateCache,
   isQuotaOrUnavailableError,
+  patchCacheEntry,
+  recordFirestoreRead,
   recordFirestoreWrite,
   setCacheEntry,
 } from '../lib/firestoreCache';
@@ -93,6 +95,9 @@ interface ToastState {
 }
 
 export type LazyCollectionScope =
+  | 'events'
+  | 'past_events'
+  | 'categories'
   | 'clubs'
   | 'students'
   | 'dashboard_stats'
@@ -105,9 +110,19 @@ export type LazyCollectionScope =
   | 'settings';
 
 export interface DashboardStatsSummary {
+  eventsActive: number;
+  eventsPast: number;
+  eventsPublished: number;
+  eventsScheduled: number;
+  eventsDraft: number;
+  eventsOdAvailable: number;
+  clubsTotal: number;
   studentsTotal: number;
   studentsActive: number;
+  studentsSuspended: number;
+  submissionsTotal: number;
   pendingSubmissions: number;
+  issuesTotal: number;
   unresolvedIssues: number;
   highIssues: number;
   unreadMessages: number;
@@ -117,10 +132,22 @@ interface AppStateContextValue {
   events: CampusEvent[];
   pastEvents: CampusEvent[];
   eventsLoading: boolean;
+  pastEventsLoading: boolean;
   eventsError: string | null;
   hasMoreEvents: boolean;
   loadingMoreEvents: boolean;
   loadMoreEvents: () => Promise<void>;
+  hasMorePastEvents: boolean;
+  loadingMorePastEvents: boolean;
+  loadMorePastEvents: () => Promise<void>;
+  loadEventById: (id: string) => Promise<CampusEvent | null>;
+  loadClubById: (id: string) => Promise<CampusClub | null>;
+  applyStudentStatusLocal: (uid: string, status: StudentProfileData['status']) => void;
+  applyAdminCreatedLocal: (created: AdminAccount) => void;
+  applyAdminPatchedLocal: (uid: string, patch: Partial<AdminAccount>) => void;
+  applyAdminDeletedLocal: (uid: string) => void;
+  applyPublicBannerLocal: (patch: Partial<PlatformSettings>) => void;
+  applyAnalyticsResetLocal: (resetEventCounters: boolean, resetAt?: string) => void;
   clubs: CampusClub[];
   clubsLoading: boolean;
   clubsError: string | null;
@@ -224,17 +251,19 @@ const PUBLIC_EVENTS_TTL_MS = 5 * 60_000;
 const PUBLIC_CONFIG_TTL_MS = 5 * 60_000;
 const CATEGORIES_TTL_MS = 15 * 60_000;
 const PRIVILEGED_COLLECTION_TTL_MS = 5 * 60_000;
+const FRESHNESS_CHECK_COOLDOWN_MS = 90_000;
 
-const EVENTS_ADMIN_PAGE_SIZE = 150;
+const EVENTS_ADMIN_PAGE_SIZE = 25;
+const PAST_EVENTS_ADMIN_PAGE_SIZE = 25;
 const EVENTS_PUBLIC_PAGE_SIZE = 100;
-const CLUBS_ADMIN_PAGE_SIZE = 150;
+const CLUBS_ADMIN_PAGE_SIZE = 25;
 const CLUBS_PUBLIC_PAGE_SIZE = 100;
-const STUDENTS_PAGE_SIZE = 150;
-const SUBMISSIONS_PAGE_SIZE = 100;
-const ISSUES_PAGE_SIZE = 100;
-const MESSAGES_PAGE_SIZE = 100;
-const ADMINS_PAGE_SIZE = 100;
-const AUDIT_LOGS_PAGE_SIZE = 150;
+const STUDENTS_PAGE_SIZE = 25;
+const SUBMISSIONS_PAGE_SIZE = 25;
+const ISSUES_PAGE_SIZE = 25;
+const MESSAGES_PAGE_SIZE = 25;
+const ADMINS_PAGE_SIZE = 25;
+const AUDIT_LOGS_PAGE_SIZE = 25;
 
 interface PaginatedCachePayload<T> {
   items: T[];
@@ -293,6 +322,7 @@ async function loadNextCollectionPage<T extends { id: string }>({
       setHasMore(false);
       return;
     }
+    recordFirestoreRead(cacheKey, Math.max(1, pageSize));
     const snap = await getDocs(buildQuery(cursor));
     const fetched = snap.docs.map(mapDoc);
     const nextCursor = snap.docs[snap.docs.length - 1] ?? null;
@@ -330,15 +360,24 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const promotedScheduledIdsRef = useRef<Set<string>>(new Set());
   const loadedScopesRef = useRef<Set<LazyCollectionScope>>(new Set());
   const trackedClickTimersRef = useRef<Map<string, number>>(new Map());
+  const lastFreshnessCheckMsRef = useRef<number>(0);
 
   const [rawEvents, setRawEvents] = useState<CampusEvent[]>([]);
   const rawEventsCountRef = useRef<number>(0);
   rawEventsCountRef.current = rawEvents.length;
-  const [eventsLoading, setEventsLoading] = useState<boolean>(true);
+  const [eventsLoading, setEventsLoading] = useState<boolean>(false);
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [hasMoreEvents, setHasMoreEvents] = useState<boolean>(false);
   const [loadingMoreEvents, setLoadingMoreEvents] = useState<boolean>(false);
   const eventsCursorRef = useRef<QueryDocumentSnapshot | null>(null);
+
+  const [rawPastEvents, setRawPastEvents] = useState<CampusEvent[]>([]);
+  const rawPastEventsCountRef = useRef<number>(0);
+  rawPastEventsCountRef.current = rawPastEvents.length;
+  const [pastEventsLoading, setPastEventsLoading] = useState<boolean>(false);
+  const [hasMorePastEvents, setHasMorePastEvents] = useState<boolean>(false);
+  const [loadingMorePastEvents, setLoadingMorePastEvents] = useState<boolean>(false);
+  const pastEventsCursorRef = useRef<QueryDocumentSnapshot | null>(null);
 
   const [clubs, setClubs] = useState<CampusClub[]>([]);
   const clubsCountRef = useRef<number>(0);
@@ -396,9 +435,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     uniqueVisitors: 0,
   });
   const [dashboardStats, setDashboardStats] = useState<DashboardStatsSummary>({
+    eventsActive: 0,
+    eventsPast: 0,
+    eventsPublished: 0,
+    eventsScheduled: 0,
+    eventsDraft: 0,
+    eventsOdAvailable: 0,
+    clubsTotal: 0,
     studentsTotal: 0,
     studentsActive: 0,
+    studentsSuspended: 0,
+    submissionsTotal: 0,
     pendingSubmissions: 0,
+    issuesTotal: 0,
     unresolvedIssues: 0,
     highIssues: 0,
     unreadMessages: 0,
@@ -491,7 +540,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             const eventsRef = collection(db, 'events');
             const runQuery = () => {
               const q = hasPrivilegedSession
-                ? query(eventsRef, limit(pageSize))
+                ? query(eventsRef, where('lifecycleStatus', '!=', 'Completed'), limit(pageSize))
                 : query(eventsRef, where('publishState', '==', 'Published'), limit(pageSize));
               return getDocs(q);
             };
@@ -527,7 +576,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           },
           {
             forceRefresh,
-            persistSession: !hasPrivilegedSession,
+            persistSession: true,
+            estimatedDocCount: pageSize,
           },
         );
 
@@ -537,6 +587,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setHasMoreEvents(pageHasMore);
         setEventsLoading(false);
         setEventsError(null);
+        loadedScopesRef.current.add('events');
 
         if (hasPrivilegedSession) {
           for (const ev of mapped) {
@@ -573,6 +624,58 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [hasPrivilegedSession, logAdminAction],
+  );
+
+  const loadPastEventsCollection = useCallback(
+    async (forceRefresh = false): Promise<QueryDocumentSnapshot | null> => {
+      if (!hasPrivilegedSession) return null;
+      if (rawPastEventsCountRef.current === 0 || forceRefresh) {
+        setPastEventsLoading(true);
+      }
+      try {
+        const page = await cachedFetch<PaginatedCachePayload<CampusEvent>>(
+          'events:past:admin',
+          PRIVILEGED_COLLECTION_TTL_MS,
+          async () => {
+            const snapshot = await withPrivilegedTokenRetry(auth.currentUser, () =>
+              getDocs(
+                query(
+                  collection(db, 'events'),
+                  where('lifecycleStatus', '==', 'Completed'),
+                  limit(PAST_EVENTS_ADMIN_PAGE_SIZE),
+                ),
+              ),
+            );
+            pastEventsCursorRef.current = snapshot.docs[snapshot.docs.length - 1] ?? null;
+            const items = snapshot.docs
+              .map((docSnap) =>
+                mapDocToCampusEvent(docSnap.id, docSnap.data() as Record<string, unknown>),
+              )
+              .sort((a, b) => b.isoDate.localeCompare(a.isoDate));
+            return { items, hasMore: snapshot.docs.length === PAST_EVENTS_ADMIN_PAGE_SIZE };
+          },
+          {
+            forceRefresh,
+            persistSession: true,
+            estimatedDocCount: PAST_EVENTS_ADMIN_PAGE_SIZE,
+          },
+        );
+        const mapped = Array.isArray(page) ? page : page.items;
+        const pageHasMore = Array.isArray(page) ? false : page.hasMore;
+        setRawPastEvents(mapped);
+        setHasMorePastEvents(pageHasMore);
+        loadedScopesRef.current.add('past_events');
+        return pastEventsCursorRef.current;
+      } catch (err) {
+        if (isQuotaOrUnavailableError(err) && rawPastEventsCountRef.current > 0) {
+          return pastEventsCursorRef.current;
+        }
+        return null;
+      } finally {
+        setPastEventsLoading(false);
+      }
+    },
+    [hasPrivilegedSession],
   );
 
   // Run rate-limited scheduled-event sync at most once per 30 minutes per browser session,
@@ -641,7 +744,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           },
           {
             forceRefresh,
-            persistSession: !hasPrivilegedSession,
+            persistSession: true,
+            estimatedDocCount: pageSize,
           },
         );
 
@@ -651,6 +755,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setHasMoreClubs(pageHasMore);
         setClubsLoading(false);
         setClubsError(null);
+        loadedScopesRef.current.add('clubs');
         return clubsCursorRef.current;
       } catch (err) {
         if (isQuotaOrUnavailableError(err) && clubsCountRef.current > 0) {
@@ -705,52 +810,65 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(timer);
   }, [hasPrivilegedSession]);
 
-  const loadPublicConfigAndCategories = useCallback(async (forceRefresh = false) => {
-    await Promise.allSettled([
-      cachedFetch(
-        'categories:list',
-        CATEGORIES_TTL_MS,
-        async () => {
-          const snapshot = await getDocs(query(collection(db, 'categories'), limit(50)));
-          return snapshot.docs
-            .map((d) => mapDocToCategory(d.id, d.data() as Record<string, unknown>))
-            .sort((a, b) => a.name.localeCompare(b.name));
-        },
-        { forceRefresh, persistSession: true },
-      ).then((list) => setCategories(list)),
-
-      cachedFetch(
-        'public_config:global',
-        PUBLIC_CONFIG_TTL_MS,
-        async () => {
-          const snap = await getDoc(doc(db, 'public_config', 'global'));
-          return snap.exists() ? (snap.data() as Partial<PlatformSettings>) : null;
-        },
-        { forceRefresh, persistSession: true },
-      ).then((data) => {
-        if (data) setPlatformSettings((prev) => ({ ...prev, ...data }));
-      }),
-
-      cachedFetch(
-        'public_config:featured',
-        PUBLIC_CONFIG_TTL_MS,
-        async () => {
-          const snap = await getDoc(doc(db, 'public_config', 'featured'));
-          if (!snap.exists()) return null;
-          const data = snap.data() as Record<string, unknown>;
-          return {
-            featuredEventOrder: Array.isArray(data.featuredEventOrder)
-              ? data.featuredEventOrder.filter((item): item is string => typeof item === 'string')
-              : [],
-            featuredAutoplayIntervalSec: clampAutoplaySeconds(data.featuredAutoplayIntervalSec),
-          };
-        },
-        { forceRefresh, persistSession: true },
-      ).then((cfg) => {
-        if (cfg) setFeaturedConfig(cfg);
-      }),
-    ]);
+  const loadCategoriesCollection = useCallback(async (forceRefresh = false) => {
+    const list = await cachedFetch(
+      'categories:list',
+      CATEGORIES_TTL_MS,
+      async () => {
+        const snapshot = await getDocs(query(collection(db, 'categories'), limit(50)));
+        return snapshot.docs
+          .map((d) => mapDocToCategory(d.id, d.data() as Record<string, unknown>))
+          .sort((a, b) => a.name.localeCompare(b.name));
+      },
+      { forceRefresh, persistSession: true, estimatedDocCount: 15 },
+    );
+    setCategories(list);
+    loadedScopesRef.current.add('categories');
   }, []);
+
+  const loadPublicConfigAndCategories = useCallback(
+    async (forceRefresh = false, includeCategories = true) => {
+      const tasks: Array<Promise<unknown>> = [
+        cachedFetch(
+          'public_config:global',
+          PUBLIC_CONFIG_TTL_MS,
+          async () => {
+            const snap = await getDoc(doc(db, 'public_config', 'global'));
+            return snap.exists() ? (snap.data() as Partial<PlatformSettings>) : null;
+          },
+          { forceRefresh, persistSession: true, estimatedDocCount: 1 },
+        ).then((data) => {
+          if (data) setPlatformSettings((prev) => ({ ...prev, ...data }));
+        }),
+
+        cachedFetch(
+          'public_config:featured',
+          PUBLIC_CONFIG_TTL_MS,
+          async () => {
+            const snap = await getDoc(doc(db, 'public_config', 'featured'));
+            if (!snap.exists()) return null;
+            const data = snap.data() as Record<string, unknown>;
+            return {
+              featuredEventOrder: Array.isArray(data.featuredEventOrder)
+                ? data.featuredEventOrder.filter((item): item is string => typeof item === 'string')
+                : [],
+              featuredAutoplayIntervalSec: clampAutoplaySeconds(data.featuredAutoplayIntervalSec),
+            };
+          },
+          { forceRefresh, persistSession: true, estimatedDocCount: 1 },
+        ).then((cfg) => {
+          if (cfg) setFeaturedConfig(cfg);
+        }),
+      ];
+
+      if (includeCategories) {
+        tasks.push(loadCategoriesCollection(forceRefresh));
+      }
+
+      await Promise.allSettled(tasks);
+    },
+    [loadCategoriesCollection],
+  );
 
   const loadPublicBootstrap = useCallback(
     async (forceRefresh = false) => {
@@ -819,20 +937,112 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [loadClubs, loadEvents, loadPublicConfigAndCategories],
   );
 
+  const checkMultiAdminFreshness = useCallback(async () => {
+    if (!hasPrivilegedSession) return;
+    const now = Date.now();
+    if (now - lastFreshnessCheckMsRef.current < FRESHNESS_CHECK_COOLDOWN_MS) {
+      return;
+    }
+    const current = auth.currentUser;
+    if (!current) return;
+    lastFreshnessCheckMsRef.current = now;
+
+    try {
+      const idToken = await current.getIdToken(false);
+      if (!idToken) return;
+      const res = await adminSessionApi.checkFreshness(idToken);
+      if (!res?.latestAuditId) return;
+
+      const prevId =
+        typeof sessionStorage !== 'undefined'
+          ? sessionStorage.getItem('vitap_last_audit_id')
+          : null;
+      if (typeof sessionStorage !== 'undefined') {
+        try {
+          sessionStorage.setItem('vitap_last_audit_id', res.latestAuditId);
+        } catch {
+          // ignore
+        }
+      }
+
+      if (!prevId || prevId === res.latestAuditId) {
+        return;
+      }
+
+      const scopes = Array.isArray(res.changedScopes) ? res.changedScopes : [];
+      if (scopes.includes('events')) {
+        invalidateCache('events:');
+        invalidateCache('public_config:featured');
+        invalidateCache('admin:dashboard_stats');
+        if (loadedScopesRef.current.has('events')) void loadEvents(true);
+        if (loadedScopesRef.current.has('past_events')) void loadPastEventsCollection(true);
+      }
+      if (scopes.includes('clubs')) {
+        invalidateCache('clubs:');
+        invalidateCache('admin:dashboard_stats');
+        if (loadedScopesRef.current.has('clubs')) void loadClubs(true);
+      }
+      if (scopes.includes('categories')) {
+        invalidateCache('categories:');
+        if (loadedScopesRef.current.has('categories')) void loadCategoriesCollection(true);
+      }
+      if (scopes.includes('students')) {
+        invalidateCache('admin:students');
+        invalidateCache('admin:dashboard_stats');
+      }
+      if (scopes.includes('submissions')) {
+        invalidateCache('admin:submissions');
+        invalidateCache('admin:dashboard_stats');
+      }
+      if (scopes.includes('issues')) {
+        invalidateCache('admin:issues');
+        invalidateCache('admin:dashboard_stats');
+      }
+      if (scopes.includes('admins')) {
+        invalidateCache('super_admin:admins');
+      }
+      if (scopes.includes('settings')) {
+        invalidateCache('public_config:global');
+        invalidateCache('admin:platform_settings');
+      }
+      if (scopes.includes('announcements')) {
+        invalidateCache('admin:announcements');
+      }
+      if (scopes.includes('notifications')) {
+        invalidateCache('admin:notifications_overview');
+      }
+      if (scopes.includes('app_updates')) {
+        invalidateCache('super_admin:app_updates');
+      }
+      if (scopes.includes('analytics')) {
+        invalidateCache('admin:platform_analytics');
+      }
+      invalidateCache('super_admin:logs');
+    } catch {
+      // Non-blocking freshness probe must never disrupt portal session
+    }
+  }, [hasPrivilegedSession, loadCategoriesCollection, loadClubs, loadEvents, loadPastEventsCollection]);
+
   // 1. Unified startup loader:
   //    - Public visitors & students use CDN-cached /api/public/bootstrap (0 direct Firestore reads on cache hits).
-  //    - Admins & Super Admins load CMS events + lightweight config only; other collections load lazily by route.
+  //    - Admins & Super Admins load lightweight config only on boot; events & operational collections load lazily per route.
   useEffect(() => {
     if (!authSettled) return;
     if (hasPrivilegedSession) {
       setClubsLoading(false);
-      void loadEvents(false);
-      void loadPublicConfigAndCategories(false);
+      const pathname = typeof window !== 'undefined' ? window.location.pathname : '/admin';
+      const isPortalRoute = pathname.startsWith('/admin') || pathname.startsWith('/super-admin');
+      void loadPublicConfigAndCategories(false, !isPortalRoute);
+      if (!isPortalRoute) {
+        void loadEvents(false);
+      }
+      void checkMultiAdminFreshness();
       return;
     }
     void loadPublicBootstrap(false);
   }, [
     authSettled,
+    checkMultiAdminFreshness,
     hasPrivilegedSession,
     loadEvents,
     loadPublicBootstrap,
@@ -847,13 +1057,20 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [rawEvents],
   );
 
-  const pastEvents = useMemo(
-    () =>
-      rawEvents
-        .filter((ev) => ev.publishState === 'Published' && ev.lifecycleStatus === 'Completed')
-        .sort((a, b) => b.isoDate.localeCompare(a.isoDate)),
-    [rawEvents],
-  );
+  const pastEvents = useMemo(() => {
+    const byId = new Map<string, CampusEvent>();
+    for (const ev of rawPastEvents) {
+      if (ev.publishState === 'Published' && ev.lifecycleStatus === 'Completed') {
+        byId.set(ev.id, ev);
+      }
+    }
+    for (const ev of rawEvents) {
+      if (ev.publishState === 'Published' && ev.lifecycleStatus === 'Completed') {
+        byId.set(ev.id, ev);
+      }
+    }
+    return Array.from(byId.values()).sort((a, b) => b.isoDate.localeCompare(a.isoDate));
+  }, [rawEvents, rawPastEvents]);
 
   const orderedFeaturedEvents = useMemo(
     () => orderFeaturedEvents(events, featuredConfig.featuredEventOrder),
@@ -888,7 +1105,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           });
           return { items, hasMore: snapshot.docs.length === ADMINS_PAGE_SIZE };
         },
-        { forceRefresh },
+        { forceRefresh, persistSession: true, estimatedDocCount: ADMINS_PAGE_SIZE },
       );
       const items = Array.isArray(page) ? page : page.items;
       setAdmins(items);
@@ -935,7 +1152,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           });
           return { items, hasMore: snapshot.docs.length === AUDIT_LOGS_PAGE_SIZE };
         },
-        { forceRefresh },
+        { forceRefresh, persistSession: true, estimatedDocCount: AUDIT_LOGS_PAGE_SIZE },
       );
       const logs = Array.isArray(page) ? page : page.items;
       setAuditLogs(logs);
@@ -967,7 +1184,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         const snap = await getDoc(doc(db, 'platform_settings', 'global'));
         return snap.exists() ? (snap.data() as Partial<PlatformSettings>) : null;
       },
-      { forceRefresh },
+      { forceRefresh, persistSession: true, estimatedDocCount: 1 },
     );
     if (data) setPlatformSettings((prev) => ({ ...prev, ...data }));
     loadedScopesRef.current.add('settings');
@@ -990,7 +1207,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           updatedAt: raw.updatedAt ? formatFirestoreTimestamp(raw.updatedAt) : undefined,
         } satisfies PlatformAnalyticsSummary;
       },
-      { forceRefresh },
+      { forceRefresh, persistSession: true, estimatedDocCount: 1 },
     );
     setPlatformAnalytics(summary);
     loadedScopesRef.current.add('analytics');
@@ -1034,7 +1251,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           list.sort((a, b) => a.regNo.localeCompare(b.regNo));
           return { items: list, hasMore: snapshot.docs.length === STUDENTS_PAGE_SIZE };
         },
-        { forceRefresh },
+        { forceRefresh, persistSession: true, estimatedDocCount: STUDENTS_PAGE_SIZE },
       );
       const list = Array.isArray(page) ? page : page.items;
       setStudentsDirectory(list);
@@ -1067,7 +1284,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           );
           return { items, hasMore: snapshot.docs.length === SUBMISSIONS_PAGE_SIZE };
         },
-        { forceRefresh },
+        { forceRefresh, persistSession: true, estimatedDocCount: SUBMISSIONS_PAGE_SIZE },
       );
       const list = Array.isArray(page) ? page : page.items;
       setSubmissions(list);
@@ -1100,7 +1317,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           );
           return { items, hasMore: snapshot.docs.length === ISSUES_PAGE_SIZE };
         },
-        { forceRefresh },
+        { forceRefresh, persistSession: true, estimatedDocCount: ISSUES_PAGE_SIZE },
       );
       const list = Array.isArray(page) ? page : page.items;
       setIssues(list);
@@ -1133,7 +1350,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           );
           return { items, hasMore: snapshot.docs.length === MESSAGES_PAGE_SIZE };
         },
-        { forceRefresh },
+        { forceRefresh, persistSession: true, estimatedDocCount: MESSAGES_PAGE_SIZE },
       );
       const list = Array.isArray(page) ? page : page.items;
       setMessages(list);
@@ -1150,37 +1367,67 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       PRIVILEGED_COLLECTION_TTL_MS,
       async () => {
         const [
+          eventsActiveSnap,
+          eventsPastSnap,
+          eventsPublishedSnap,
+          eventsScheduledSnap,
+          eventsDraftSnap,
+          eventsOdAvailableSnap,
+          clubsTotalSnap,
           studentsTotalSnap,
           studentsActiveSnap,
+          submissionsTotalSnap,
           pendingSubsSnap,
+          issuesTotalSnap,
           unresolvedIssuesSnap,
           unreadMessagesSnap,
           highIssuesSnap,
         ] = await Promise.all([
+          getCountFromServer(query(collection(db, 'events'), where('lifecycleStatus', '!=', 'Completed'))),
+          getCountFromServer(query(collection(db, 'events'), where('lifecycleStatus', '==', 'Completed'))),
+          getCountFromServer(query(collection(db, 'events'), where('publishState', '==', 'Published'))),
+          getCountFromServer(query(collection(db, 'events'), where('publishState', '==', 'Scheduled'))),
+          getCountFromServer(query(collection(db, 'events'), where('publishState', '==', 'Draft'))),
+          getCountFromServer(query(collection(db, 'events'), where('odStatus', '==', 'available'))),
+          getCountFromServer(collection(db, 'clubs')),
           getCountFromServer(collection(db, 'students')),
           getCountFromServer(query(collection(db, 'students'), where('status', '==', 'Active'))),
+          getCountFromServer(collection(db, 'event_submissions')),
           getCountFromServer(
             query(collection(db, 'event_submissions'), where('status', '==', 'Pending Review')),
           ),
+          getCountFromServer(collection(db, 'reported_issues')),
           getCountFromServer(query(collection(db, 'reported_issues'), where('status', '!=', 'Resolved'))),
           getCountFromServer(query(collection(db, 'contact_messages'), where('status', '==', 'Unread'))),
-          getDocs(query(collection(db, 'reported_issues'), where('priority', '==', 'High'), limit(50))),
+          getDocs(query(collection(db, 'reported_issues'), where('priority', '==', 'High'), limit(25))),
         ]);
 
         const highIssues = highIssuesSnap.docs.filter(
           (d) => String(d.data()?.status ?? '') !== 'Resolved',
         ).length;
+        const studentsTotal = studentsTotalSnap.data().count;
+        const studentsActive = studentsActiveSnap.data().count;
 
         return {
-          studentsTotal: studentsTotalSnap.data().count,
-          studentsActive: studentsActiveSnap.data().count,
+          eventsActive: eventsActiveSnap.data().count,
+          eventsPast: eventsPastSnap.data().count,
+          eventsPublished: eventsPublishedSnap.data().count,
+          eventsScheduled: eventsScheduledSnap.data().count,
+          eventsDraft: eventsDraftSnap.data().count,
+          eventsOdAvailable: eventsOdAvailableSnap.data().count,
+          clubsTotal: clubsTotalSnap.data().count,
+          studentsTotal,
+          studentsActive,
+          studentsSuspended: Math.max(0, studentsTotal - studentsActive),
+          submissionsTotal: submissionsTotalSnap.data().count,
           pendingSubmissions: pendingSubsSnap.data().count,
+          issuesTotal: issuesTotalSnap.data().count,
           unresolvedIssues: unresolvedIssuesSnap.data().count,
           highIssues,
           unreadMessages: unreadMessagesSnap.data().count,
         };
       },
-      { forceRefresh },
+      { forceRefresh, persistSession: true, estimatedDocCount: 15 },
     );
     setDashboardStats(summary);
     loadedScopesRef.current.add('dashboard_stats');
@@ -1190,6 +1437,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!authSettled) return;
     if (!hasPrivilegedSession) {
+      setRawPastEvents([]);
+      setPastEventsLoading(false);
+      setHasMorePastEvents(false);
       setStudentsDirectory([]);
       setStudentsLoading(false);
       setSubmissions([]);
@@ -1200,21 +1450,24 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setMessagesLoading(false);
       setPlatformAnalytics({ totalPageViews: 0, uniqueVisitors: 0 });
       setDashboardStats({
+        eventsActive: 0,
+        eventsPast: 0,
+        eventsPublished: 0,
+        eventsScheduled: 0,
+        eventsDraft: 0,
+        eventsOdAvailable: 0,
+        clubsTotal: 0,
         studentsTotal: 0,
         studentsActive: 0,
+        studentsSuspended: 0,
+        submissionsTotal: 0,
         pendingSubmissions: 0,
+        issuesTotal: 0,
         unresolvedIssues: 0,
         highIssues: 0,
         unreadMessages: 0,
       });
-      loadedScopesRef.current.delete('students');
-      loadedScopesRef.current.delete('dashboard_stats');
-      loadedScopesRef.current.delete('submissions');
-      loadedScopesRef.current.delete('issues');
-      loadedScopesRef.current.delete('messages');
-      loadedScopesRef.current.delete('analytics');
-      loadedScopesRef.current.delete('settings');
-      loadedScopesRef.current.delete('clubs');
+      loadedScopesRef.current.clear();
     }
   }, [authSettled, hasPrivilegedSession]);
 
@@ -1227,12 +1480,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     async (scope: LazyCollectionScope) => {
       if (!authSettled) return;
       if (!hasPrivilegedSession) return;
-      if (scope === 'clubs') {
-        await loadClubs(false);
-        loadedScopesRef.current.add('clubs');
-        return;
-      }
       switch (scope) {
+        case 'events':
+          await loadEvents(false);
+          break;
+        case 'past_events':
+          await loadPastEventsCollection(false);
+          break;
+        case 'categories':
+          await loadCategoriesCollection(false);
+          break;
+        case 'clubs':
+          await loadClubs(false);
+          break;
         case 'students':
           await loadStudentsCollection(false);
           break;
@@ -1268,15 +1528,88 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       isSuperAdmin,
       loadAdminsCollection,
       loadAuditLogsCollection,
+      loadCategoriesCollection,
       loadClubs,
       loadDashboardStatsCollection,
+      loadEvents,
       loadIssuesCollection,
       loadMessagesCollection,
+      loadPastEventsCollection,
       loadPlatformAnalyticsCollection,
       loadPlatformSettingsCollection,
       loadStudentsCollection,
       loadSubmissionsCollection,
     ],
+  );
+
+  const loadEventById = useCallback(
+    async (id: string): Promise<CampusEvent | null> => {
+      if (!id) return null;
+      const existingActive = rawEvents.find((e) => e.id === id);
+      if (existingActive) return existingActive;
+      const existingPast = rawPastEvents.find((e) => e.id === id);
+      if (existingPast) return existingPast;
+
+      try {
+        const fetched = await cachedFetch<CampusEvent | null>(
+          hasPrivilegedSession ? `events:single:admin:${id}` : `events:single:public:${id}`,
+          PRIVILEGED_COLLECTION_TTL_MS,
+          async () => {
+            const snap = await getDoc(doc(db, 'events', id));
+            if (!snap.exists()) return null;
+            return mapDocToCampusEvent(snap.id, snap.data() as Record<string, unknown>);
+          },
+          { persistSession: true, estimatedDocCount: 1 },
+        );
+        if (!fetched) return null;
+        if (fetched.publishState === 'Published' && fetched.lifecycleStatus === 'Completed') {
+          setRawPastEvents((prev) =>
+            prev.some((e) => e.id === fetched.id) ? prev : [fetched, ...prev],
+          );
+        } else {
+          setRawEvents((prev) =>
+            prev.some((e) => e.id === fetched.id)
+              ? prev
+              : [...prev, fetched].sort((a, b) => a.isoDate.localeCompare(b.isoDate)),
+          );
+        }
+        return fetched;
+      } catch {
+        return null;
+      }
+    },
+    [hasPrivilegedSession, rawEvents, rawPastEvents],
+  );
+
+  const loadClubById = useCallback(
+    async (id: string): Promise<CampusClub | null> => {
+      if (!id) return null;
+      const existing = clubs.find((c) => c.id === id);
+      if (existing) return existing;
+
+      try {
+        const fetched = await cachedFetch<CampusClub | null>(
+          hasPrivilegedSession ? `clubs:single:admin:${id}` : `clubs:single:public:${id}`,
+          PRIVILEGED_COLLECTION_TTL_MS,
+          async () => {
+            const snap = await getDoc(doc(db, 'clubs', id));
+            if (!snap.exists()) return null;
+            return mapDocToClub(snap.id, snap.data() as Record<string, unknown>);
+          },
+          { persistSession: true, estimatedDocCount: 1 },
+        );
+        if (!fetched) return null;
+        setClubs((prev) =>
+          prev.some((c) => c.id === fetched.id)
+            ? prev
+            : [...prev, fetched].sort((a, b) => a.name.localeCompare(b.name)),
+        );
+        return fetched;
+      } catch {
+        return null;
+      }
+    },
+    [clubs, hasPrivilegedSession],
   );
 
   const refreshData = useCallback(
@@ -1291,10 +1624,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         | 'public'
         | 'analytics' = 'all',
     ) => {
-      if (scope === 'events' || scope === 'analytics' || scope === 'all') {
+      if (scope === 'events' || scope === 'all') {
         invalidateCache('events:');
         invalidateCache('public:bootstrap');
         await loadEvents(true);
+        if (loadedScopesRef.current.has('past_events')) {
+          await loadPastEventsCollection(true);
+        }
       }
       if (scope === 'clubs' || scope === 'all') {
         invalidateCache('clubs:');
@@ -1307,7 +1643,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         invalidateCache('categories:');
         if (hasPrivilegedSession) {
           invalidateCache('admin:platform_settings');
-          await loadPublicConfigAndCategories(true);
+          await loadPublicConfigAndCategories(true, loadedScopesRef.current.has('categories'));
         } else {
           await loadPublicBootstrap(true);
         }
@@ -1355,6 +1691,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       loadEvents,
       loadIssuesCollection,
       loadMessagesCollection,
+      loadPastEventsCollection,
       loadPlatformAnalyticsCollection,
       loadPlatformSettingsCollection,
       loadPublicBootstrap,
@@ -1376,7 +1713,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setItems: setClubs,
       pageSize,
       cacheKey,
-      persistSession: !hasPrivilegedSession,
+      persistSession: true,
       buildQuery: (cursor) =>
         hasPrivilegedSession
           ? query(collection(db, 'clubs'), startAfter(cursor), limit(pageSize))
@@ -1404,10 +1741,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setItems: setRawEvents,
       pageSize,
       cacheKey,
-      persistSession: !hasPrivilegedSession,
+      persistSession: true,
       buildQuery: (cursor) =>
         hasPrivilegedSession
-          ? query(collection(db, 'events'), startAfter(cursor), limit(pageSize))
+          ? query(
+              collection(db, 'events'),
+              where('lifecycleStatus', '!=', 'Completed'),
+              startAfter(cursor),
+              limit(pageSize),
+            )
           : query(
               collection(db, 'events'),
               where('publishState', '==', 'Published'),
@@ -1420,6 +1762,31 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     });
   }, [hasMoreEvents, hasPrivilegedSession, loadEvents, loadingMoreEvents]);
 
+  const loadMorePastEvents = useCallback(async () => {
+    if (!hasPrivilegedSession) return;
+    await loadNextCollectionPage<CampusEvent>({
+      hasMore: hasMorePastEvents,
+      isLoadingMore: loadingMorePastEvents,
+      cursorRef: pastEventsCursorRef,
+      setLoadingMore: setLoadingMorePastEvents,
+      setHasMore: setHasMorePastEvents,
+      setItems: setRawPastEvents,
+      pageSize: PAST_EVENTS_ADMIN_PAGE_SIZE,
+      cacheKey: 'events:past:admin',
+      persistSession: true,
+      buildQuery: (cursor) =>
+        query(
+          collection(db, 'events'),
+          where('lifecycleStatus', '==', 'Completed'),
+          startAfter(cursor),
+          limit(PAST_EVENTS_ADMIN_PAGE_SIZE),
+        ),
+      mapDoc: (snap) => mapDocToCampusEvent(snap.id, snap.data() as Record<string, unknown>),
+      reloadFirstPage: () => loadPastEventsCollection(true),
+      sortItems: (list) => [...list].sort((a, b) => b.isoDate.localeCompare(a.isoDate)),
+    });
+  }, [hasMorePastEvents, hasPrivilegedSession, loadPastEventsCollection, loadingMorePastEvents]);
+
   const loadMoreStudents = useCallback(async () => {
     if (!hasPrivilegedSession) return;
     await loadNextCollectionPage<StudentProfileData>({
@@ -1431,6 +1798,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setItems: setStudentsDirectory,
       pageSize: STUDENTS_PAGE_SIZE,
       cacheKey: 'admin:students',
+      persistSession: true,
       buildQuery: (cursor) =>
         query(collection(db, 'students'), startAfter(cursor), limit(STUDENTS_PAGE_SIZE)),
       mapDoc: (docSnap) => {
@@ -1472,6 +1840,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setItems: setSubmissions,
       pageSize: SUBMISSIONS_PAGE_SIZE,
       cacheKey: 'admin:submissions',
+      persistSession: true,
       buildQuery: (cursor) =>
         query(
           collection(db, 'event_submissions'),
@@ -1498,6 +1867,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setItems: setIssues,
       pageSize: ISSUES_PAGE_SIZE,
       cacheKey: 'admin:issues',
+      persistSession: true,
       buildQuery: (cursor) =>
         query(
           collection(db, 'reported_issues'),
@@ -1524,6 +1894,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setItems: setMessages,
       pageSize: MESSAGES_PAGE_SIZE,
       cacheKey: 'admin:messages',
+      persistSession: true,
       buildQuery: (cursor) =>
         query(
           collection(db, 'contact_messages'),
@@ -1550,6 +1921,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setItems: setAdmins,
       pageSize: ADMINS_PAGE_SIZE,
       cacheKey: 'super_admin:admins',
+      persistSession: true,
       buildQuery: (cursor) =>
         query(
           collection(db, 'admins'),
@@ -1588,6 +1960,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setItems: setAuditLogs,
       pageSize: AUDIT_LOGS_PAGE_SIZE,
       cacheKey: 'super_admin:logs',
+      persistSession: true,
       buildQuery: (cursor) =>
         query(
           collection(db, 'admin_logs'),
@@ -1704,6 +2077,138 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [hasPrivilegedSession],
   );
 
+  const patchAdminEventCache = useCallback(
+    (updater: (items: CampusEvent[]) => CampusEvent[], singleEvent?: CampusEvent | null, deletedId?: string) => {
+      patchCacheEntry<PaginatedCachePayload<CampusEvent>>(
+        'events:admin',
+        (cur) => ({ ...cur, items: updater(cur.items) }),
+        true,
+      );
+      patchCacheEntry<PaginatedCachePayload<CampusEvent>>(
+        'events:past:admin',
+        (cur) => ({ ...cur, items: updater(cur.items) }),
+        true,
+      );
+      if (singleEvent) {
+        setCacheEntry(`events:single:admin:${singleEvent.id}`, singleEvent, true);
+      } else if (deletedId) {
+        invalidateCache(`events:single:admin:${deletedId}`);
+      }
+      invalidateCache('events:public');
+      invalidateCache('public:bootstrap');
+    },
+    [],
+  );
+
+  const applyStudentStatusLocal = useCallback((uid: string, status: StudentProfileData['status']) => {
+    let deltaActive = 0;
+    setStudentsDirectory((prev) => {
+      const next = prev.map((s) => {
+        if (s.id !== uid) return s;
+        if (s.status !== status) {
+          deltaActive = status === 'Active' ? 1 : -1;
+        }
+        return { ...s, status };
+      });
+      patchCacheEntry<PaginatedCachePayload<StudentProfileData>>(
+        'admin:students',
+        (cur) => ({
+          ...cur,
+          items: cur.items.map((s) => (s.id === uid ? { ...s, status } : s)),
+        }),
+        true,
+      );
+      return next;
+    });
+    if (deltaActive !== 0) {
+      setDashboardStats((prev) => {
+        const nextActive = Math.max(0, prev.studentsActive + deltaActive);
+        const nextSuspended = Math.max(0, prev.studentsTotal - nextActive);
+        const updated = { ...prev, studentsActive: nextActive, studentsSuspended: nextSuspended };
+        setCacheEntry('admin:dashboard_stats', updated, true);
+        return updated;
+      });
+    }
+  }, []);
+
+  const applyAdminCreatedLocal = useCallback((created: AdminAccount) => {
+    setAdmins((prev) => {
+      const next = [created, ...prev.filter((a) => (a.uid ?? a.id) !== (created.uid ?? created.id))];
+      patchCacheEntry<PaginatedCachePayload<AdminAccount>>(
+        'super_admin:admins',
+        (cur) => ({ ...cur, items: [created, ...cur.items.filter((a) => (a.uid ?? a.id) !== (created.uid ?? created.id))] }),
+        true,
+      );
+      return next;
+    });
+  }, []);
+
+  const applyAdminPatchedLocal = useCallback((uid: string, patch: Partial<AdminAccount>) => {
+    setAdmins((prev) => {
+      const next = prev.map((a) => ((a.uid ?? a.id) === uid ? { ...a, ...patch } : a));
+      patchCacheEntry<PaginatedCachePayload<AdminAccount>>(
+        'super_admin:admins',
+        (cur) => ({
+          ...cur,
+          items: cur.items.map((a) => ((a.uid ?? a.id) === uid ? { ...a, ...patch } : a)),
+        }),
+        true,
+      );
+      return next;
+    });
+  }, []);
+
+  const applyAdminDeletedLocal = useCallback((uid: string) => {
+    setAdmins((prev) => {
+      const next = prev.filter((a) => (a.uid ?? a.id) !== uid);
+      patchCacheEntry<PaginatedCachePayload<AdminAccount>>(
+        'super_admin:admins',
+        (cur) => ({
+          ...cur,
+          items: cur.items.filter((a) => (a.uid ?? a.id) !== uid),
+        }),
+        true,
+      );
+      return next;
+    });
+  }, []);
+
+  const applyPublicBannerLocal = useCallback((patch: Partial<PlatformSettings>) => {
+    setPlatformSettings((prev) => {
+      const next = { ...prev, ...patch };
+      setCacheEntry('admin:platform_settings', next, true);
+      setCacheEntry('public_config:global', next, true);
+      return next;
+    });
+    invalidateCache('public:bootstrap');
+  }, []);
+
+  const applyAnalyticsResetLocal = useCallback((resetEventCounters: boolean, resetAt?: string) => {
+    const nextAnalytics: PlatformAnalyticsSummary = {
+      totalPageViews: 0,
+      uniqueVisitors: 0,
+      resetAt: resetAt || new Date().toISOString(),
+    };
+    setPlatformAnalytics(nextAnalytics);
+    setCacheEntry('admin:platform_analytics', nextAnalytics, true);
+    if (resetEventCounters) {
+      setRawEvents((prev) => prev.map((ev) => ({ ...ev, views: 0, clicks: 0 })));
+      setRawPastEvents((prev) => prev.map((ev) => ({ ...ev, views: 0, clicks: 0 })));
+      patchCacheEntry<PaginatedCachePayload<CampusEvent>>(
+        'events:admin',
+        (cur) => ({ ...cur, items: cur.items.map((ev) => ({ ...ev, views: 0, clicks: 0 })) }),
+        true,
+      );
+      patchCacheEntry<PaginatedCachePayload<CampusEvent>>(
+        'events:past:admin',
+        (cur) => ({ ...cur, items: cur.items.map((ev) => ({ ...ev, views: 0, clicks: 0 })) }),
+        true,
+      );
+      invalidateCache('events:single:');
+    }
+    invalidateCache('public:bootstrap');
+  }, []);
+
   const syncFeaturedOrderDoc = async (
     nextOrder: string[],
     intervalSec = featuredConfig.featuredAutoplayIntervalSec,
@@ -1721,11 +2226,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         { merge: true },
       ),
     );
-    setFeaturedConfig({
+    const nextCfg = {
       featuredEventOrder: cleanOrder,
       featuredAutoplayIntervalSec: cleanInterval,
-    });
-    invalidateCache('public_config:featured');
+    };
+    setFeaturedConfig(nextCfg);
+    setCacheEntry('public_config:featured', nextCfg, true);
     invalidateCache('public:bootstrap');
     const idToken = await auth.currentUser?.getIdToken(false).catch(() => '');
     if (idToken) {
@@ -1767,7 +2273,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         (a.isoDate || '9999-99-99').localeCompare(b.isoDate || '9999-99-99'),
       ),
     );
-    invalidateCache('events:');
+    patchAdminEventCache(
+      (items) =>
+        [...items.filter((e) => e.id !== ref.id), createdEvent].sort((a, b) =>
+          (a.isoDate || '9999-99-99').localeCompare(b.isoDate || '9999-99-99'),
+        ),
+      createdEvent,
+    );
+    invalidateCache('admin:dashboard_stats');
     if (isEligibleForFeaturedCarousel(createdEvent)) {
       await syncFeaturedOrderDoc([...featuredConfig.featuredEventOrder, ref.id]);
     }
@@ -1804,7 +2317,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateEvent = async (id: string, patch: Partial<CampusEvent>) => {
-    const previous = rawEvents.find((e) => e.id === id);
+    const previous = rawEvents.find((e) => e.id === id) ?? rawPastEvents.find((e) => e.id === id);
     const cleanPatch: Partial<CampusEvent> = { ...patch };
     if (typeof cleanPatch.posterUrl === 'string' && cleanPatch.posterUrl && !cleanPatch.posterUrl.startsWith('http')) {
       cleanPatch.posterUrl = '';
@@ -1840,8 +2353,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             (a.isoDate || '9999-99-99').localeCompare(b.isoDate || '9999-99-99'),
           ),
       );
+      setRawPastEvents((prev) => prev.map((ev) => (ev.id === id ? nextEv : ev)));
+      patchAdminEventCache((items) => items.map((ev) => (ev.id === id ? nextEv : ev)), nextEv);
+    } else {
+      invalidateCache('events:');
+      invalidateCache('public:bootstrap');
     }
-    invalidateCache('events:');
+    invalidateCache('admin:dashboard_stats');
 
     if (mergedNext) {
       const stillEligible = isEligibleForFeaturedCarousel({
@@ -1900,7 +2418,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         ev.id === id ? { ...ev, lifecycleStatus: 'Cancelled', featured: false } : ev,
       ),
     );
-    invalidateCache('events:');
+    patchAdminEventCache(
+      (items) =>
+        items.map((ev) =>
+          ev.id === id ? { ...ev, lifecycleStatus: 'Cancelled', featured: false } : ev,
+        ),
+      target ? { ...target, lifecycleStatus: 'Cancelled', featured: false } : null,
+    );
     if (featuredConfig.featuredEventOrder.includes(id)) {
       await syncFeaturedOrderDoc(featuredConfig.featuredEventOrder.filter((fid) => fid !== id));
     }
@@ -1912,14 +2436,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteEvent = async (id: string) => {
-    const target = rawEvents.find((e) => e.id === id);
+    const target = rawEvents.find((e) => e.id === id) ?? rawPastEvents.find((e) => e.id === id);
     const resolvedPublicId =
       target?.posterPublicId?.trim() || extractCloudinaryPublicId(target?.posterUrl);
 
     await withPrivilegedTokenRetry(auth.currentUser, () => deleteDoc(doc(db, 'events', id)));
     setRawEvents((prev) => prev.filter((ev) => ev.id !== id));
-    invalidateCache('events:');
-    invalidateCache('public:bootstrap');
+    setRawPastEvents((prev) => prev.filter((ev) => ev.id !== id));
+    patchAdminEventCache((items) => items.filter((ev) => ev.id !== id), null, id);
+    invalidateCache('admin:dashboard_stats');
 
     if (featuredConfig.featuredEventOrder.includes(id)) {
       await syncFeaturedOrderDoc(featuredConfig.featuredEventOrder.filter((fid) => fid !== id));
@@ -1991,14 +2516,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       return batch.commit();
     });
     setRawEvents((prev) => prev.map((ev) => (ev.id === id ? { ...ev, featured } : ev)));
-    invalidateCache('events:');
-    invalidateCache('public_config:featured');
-    invalidateCache('public:bootstrap');
+    patchAdminEventCache(
+      (items) => items.map((ev) => (ev.id === id ? { ...ev, featured } : ev)),
+      target ? { ...target, featured } : null,
+    );
 
-    setFeaturedConfig({
+    const nextCfg = {
       featuredEventOrder: cleanOrder,
       featuredAutoplayIntervalSec: intervalSec,
-    });
+    };
+    setFeaturedConfig(nextCfg);
+    setCacheEntry('public_config:featured', nextCfg, true);
 
     const idToken = await auth.currentUser?.getIdToken(false).catch(() => '');
     if (idToken) {
@@ -2060,8 +2588,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setRawEvents((prev) =>
       prev.map((ev) => (ev.id === id ? { ...ev, odStatus } : ev)),
     );
-    invalidateCache('events:');
-    invalidateCache('public:bootstrap');
+    patchAdminEventCache(
+      (items) => items.map((ev) => (ev.id === id ? { ...ev, odStatus } : ev)),
+      target ? { ...target, odStatus } : null,
+    );
+    invalidateCache('admin:dashboard_stats');
     await logAdminAction(
       `Updated OD Status -> ${odStatus} (${target?.title ?? id})`,
       `${target?.title ?? id} (${id})`,
@@ -2108,7 +2639,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setSubmissions((prev) =>
       prev.map((s) => (s.id === id ? { ...s, status: decision } : s)),
     );
-    invalidateCache('admin:submissions');
+    patchCacheEntry<PaginatedCachePayload<EventSubmission>>(
+      'admin:submissions',
+      (cur) => ({
+        ...cur,
+        items: cur.items.map((s) => (s.id === id ? { ...s, status: decision } : s)),
+      }),
+      true,
+    );
     invalidateCache('admin:dashboard_stats');
 
     if (decision === 'Approved' && target) {
@@ -2185,7 +2723,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
     await updateDoc(doc(db, 'reported_issues', id), { status });
     setIssues((prev) => prev.map((i) => (i.id === id ? { ...i, status } : i)));
-    invalidateCache('admin:issues');
+    patchCacheEntry<PaginatedCachePayload<ReportedIssue>>(
+      'admin:issues',
+      (cur) => ({
+        ...cur,
+        items: cur.items.map((i) => (i.id === id ? { ...i, status } : i)),
+      }),
+      true,
+    );
     invalidateCache('admin:dashboard_stats');
     await logAdminAction(`Updated Issue ${id} -> ${status}`, `Issue (${id})`);
     showToast(`Issue marked ${status}`, 'success');
@@ -2215,7 +2760,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
     await updateDoc(doc(db, 'contact_messages', id), { status });
     setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, status } : m)));
-    invalidateCache('admin:messages');
+    patchCacheEntry<PaginatedCachePayload<ContactMessage>>(
+      'admin:messages',
+      (cur) => ({
+        ...cur,
+        items: cur.items.map((m) => (m.id === id ? { ...m, status } : m)),
+      }),
+      true,
+    );
     invalidateCache('admin:dashboard_stats');
   };
 
@@ -2226,10 +2778,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       enabled: !target.enabled,
       updatedAt: serverTimestamp(),
     });
-    setCategories((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, enabled: !target.enabled } : c)),
-    );
-    invalidateCache('categories:');
+    setCategories((prev) => {
+      const next = prev.map((c) => (c.id === id ? { ...c, enabled: !target.enabled } : c));
+      setCacheEntry('categories:list', next, true);
+      return next;
+    });
+    invalidateCache('public:bootstrap');
     await logAdminAction(
       `${!target.enabled ? 'Enabled' : 'Disabled'} category: ${target.name}`,
       `${target.name} (${id})`,
@@ -2250,12 +2804,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    setCategories((prev) =>
-      [...prev, { id: ref.id, name: trimmed, description: desc, enabled: true }].sort((a, b) =>
-        a.name.localeCompare(b.name),
-      ),
-    );
-    invalidateCache('categories:');
+    setCategories((prev) => {
+      const next = [...prev, { id: ref.id, name: trimmed, description: desc, enabled: true }].sort(
+        (a, b) => a.name.localeCompare(b.name),
+      );
+      setCacheEntry('categories:list', next, true);
+      return next;
+    });
+    invalidateCache('public:bootstrap');
     await logAdminAction(`Added category: ${trimmed}`, `${trimmed} (${ref.id})`);
     showToast(`Added category "${trimmed}"`, 'success');
   };
@@ -2280,7 +2836,20 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       id: ref.id,
     };
     setClubs((prev) => [...prev, createdClub].sort((a, b) => a.name.localeCompare(b.name)));
-    invalidateCache('clubs:');
+    patchCacheEntry<PaginatedCachePayload<CampusClub>>(
+      'clubs:admin',
+      (cur) => ({
+        ...cur,
+        items: [...cur.items.filter((c) => c.id !== ref.id), createdClub].sort((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
+      }),
+      true,
+    );
+    setCacheEntry(`clubs:single:admin:${ref.id}`, createdClub, true);
+    invalidateCache('clubs:public');
+    invalidateCache('public:bootstrap');
+    invalidateCache('admin:dashboard_stats');
     await logAdminAction(
       `${clean.publishState === 'Published' ? 'Published' : 'Saved Draft'} Club: ${clean.name}`,
       `${clean.name} (${ref.id})`,
@@ -2315,12 +2884,25 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       firestorePayload[k] = v === undefined ? deleteField() : v;
     }
     await setDoc(doc(db, 'clubs', id), firestorePayload, { merge: true });
+    const updatedClub = { ...clean, id } as CampusClub;
     setClubs((prev) =>
       prev
         .map((c) => (c.id === id ? { ...c, ...clean, id } : c))
         .sort((a, b) => a.name.localeCompare(b.name)),
     );
-    invalidateCache('clubs:');
+    patchCacheEntry<PaginatedCachePayload<CampusClub>>(
+      'clubs:admin',
+      (cur) => ({
+        ...cur,
+        items: cur.items
+          .map((c) => (c.id === id ? { ...c, ...clean, id } : c))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      }),
+      true,
+    );
+    setCacheEntry(`clubs:single:admin:${id}`, updatedClub, true);
+    invalidateCache('clubs:public');
+    invalidateCache('public:bootstrap');
     await logAdminAction(`Updated Club: ${clean.name}`, `${clean.name} (${id})`);
     if (clean.publishState === 'Published' && clean.recruitmentStatus === 'Recruiting Now') {
       triggerAutoPush({ triggerType: 'club_recruitment', clubId: id });
@@ -2332,7 +2914,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const target = clubs.find((c) => c.id === id);
     await deleteDoc(doc(db, 'clubs', id));
     setClubs((prev) => prev.filter((c) => c.id !== id));
-    invalidateCache('clubs:');
+    patchCacheEntry<PaginatedCachePayload<CampusClub>>(
+      'clubs:admin',
+      (cur) => ({ ...cur, items: cur.items.filter((c) => c.id !== id) }),
+      true,
+    );
+    invalidateCache(`clubs:single:admin:${id}`);
+    invalidateCache('clubs:public');
+    invalidateCache('public:bootstrap');
+    invalidateCache('admin:dashboard_stats');
     await logAdminAction(
       `Deleted Club: ${target?.name ?? id}`,
       `${target?.name ?? id} (${id})`,
@@ -2388,8 +2978,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
 
     setPlatformSettings(merged);
-    invalidateCache('public_config:');
-    invalidateCache('admin:platform_settings');
+    setCacheEntry('admin:platform_settings', merged, true);
+    setCacheEntry('public_config:global', merged, true);
+    invalidateCache('public:bootstrap');
     showToast('Platform settings saved', 'success');
   };
 
@@ -2399,10 +2990,22 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         events,
         pastEvents,
         eventsLoading,
+        pastEventsLoading,
         eventsError,
         hasMoreEvents,
         loadingMoreEvents,
         loadMoreEvents,
+        hasMorePastEvents,
+        loadingMorePastEvents,
+        loadMorePastEvents,
+        loadEventById,
+        loadClubById,
+        applyStudentStatusLocal,
+        applyAdminCreatedLocal,
+        applyAdminPatchedLocal,
+        applyAdminDeletedLocal,
+        applyPublicBannerLocal,
+        applyAnalyticsResetLocal,
         clubs,
         clubsLoading,
         clubsError,

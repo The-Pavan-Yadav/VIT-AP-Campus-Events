@@ -7,17 +7,27 @@ import { detectCorruptedHistoricalViews } from '../../lib/analyticsTracker';
 import { superAdminApi } from '../../lib/superAdminApi';
 
 export function AdminAnalyticsPage() {
-  const { events, pastEvents, platformAnalytics, ensureCollectionLoaded, refreshData, showToast } =
-    useAppState();
+  const {
+    events,
+    pastEvents,
+    platformAnalytics,
+    ensureCollectionLoaded,
+    applyAnalyticsResetLocal,
+    showToast,
+  } = useAppState();
   const { isSuperAdmin, getVerifiedIdToken } = useSuperAdminAuth();
-
-  useEffect(() => {
-    void ensureCollectionLoaded('analytics');
-  }, [ensureCollectionLoaded]);
 
   const [range, setRange] = useState<'All Live Events' | 'Active & Upcoming' | 'Completed Events'>(
     'All Live Events',
   );
+
+  useEffect(() => {
+    void ensureCollectionLoaded('analytics');
+    void ensureCollectionLoaded('events');
+    if (range !== 'Active & Upcoming') {
+      void ensureCollectionLoaded('past_events');
+    }
+  }, [ensureCollectionLoaded, range]);
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [resetEventCounters, setResetEventCounters] = useState(true);
   const [confirmText, setConfirmText] = useState('');
@@ -65,8 +75,8 @@ export function AdminAnalyticsPage() {
     setResetting(true);
     try {
       const token = await getVerifiedIdToken();
-      await superAdminApi.resetAnalytics(token, { resetEventCounters });
-      await refreshData('analytics');
+      const res = await superAdminApi.resetAnalytics(token, { resetEventCounters });
+      applyAnalyticsResetLocal(resetEventCounters, res?.resetAt);
       showToast(
         resetEventCounters
           ? 'Platform analytics and event view counters have been reset.'

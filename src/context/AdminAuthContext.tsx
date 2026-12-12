@@ -16,7 +16,12 @@ import {
   shouldRefreshIdToken,
 } from '../lib/authSession';
 import { auth, authPersistenceReady, db } from '../lib/firebase';
-import { cachedFetch, invalidateCache, setCacheEntry } from '../lib/firestoreCache';
+import {
+  cachedFetch,
+  invalidatePrivilegedCaches,
+  setCacheActiveUid,
+  setCacheEntry,
+} from '../lib/firestoreCache';
 import { adminSessionApi } from '../lib/superAdminApi';
 import { AdminAccount } from '../types';
 
@@ -100,7 +105,8 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
 
     const revokeSession = async (message: string) => {
       clearProfileState();
-      invalidateCache('auth:admin_profile:');
+      invalidatePrivilegedCaches();
+      setCacheActiveUid(null);
       if (!active) return;
       setAuthError(message);
       setUser(null);
@@ -223,6 +229,8 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       if (!firebaseUser) {
         signingOutRef.current = false;
         clearProfileState();
+        invalidatePrivilegedCaches();
+        setCacheActiveUid(null);
         setUser(null);
         setIsAdmin(false);
         setAdminProfile(null);
@@ -255,12 +263,16 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
 
         if (!authorized) {
           clearProfileState();
+          invalidatePrivilegedCaches();
+          setCacheActiveUid(null);
           setUser(firebaseUser);
           setIsAdmin(false);
           setAdminProfile(null);
           setLoading(false);
           return;
         }
+
+        setCacheActiveUid(firebaseUser.uid);
 
         if (isSuper) {
           clearProfileState();
@@ -390,6 +402,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (isSuper) {
+        setCacheActiveUid(cred.user.uid);
         const idToken = await cred.user.getIdToken(false);
         await recordAdminLoginAudit(idToken);
         const displayName = cred.user.displayName || 'Super Admin';
@@ -409,29 +422,47 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         return true;
       }
 
+      setCacheActiveUid(cred.user.uid);
+      checkedProfileUidRef.current = cred.user.uid;
       let data: Partial<AdminAccount> | null = null;
-      const readAdminProfileWithTokenSync = async () => {
-        try {
-          return await getDoc(doc(db, 'admins', cred.user.uid));
-        } catch (err) {
-          const code =
-            typeof err === 'object' && err !== null && 'code' in err
-              ? String((err as { code?: unknown }).code)
-              : '';
-          if (code === 'permission-denied') {
-            await cred.user.getIdToken(true);
-            await new Promise((r) => window.setTimeout(r, 250));
-            return await getDoc(doc(db, 'admins', cred.user.uid));
-          }
-          throw err;
-        }
-      };
+      const readAdminProfileCached = () =>
+        cachedFetch(
+          `auth:admin_profile:${cred.user.uid}`,
+          5 * 60_000,
+          async () => {
+            const doFetch = async () => {
+              const snap = await getDoc(doc(db, 'admins', cred.user.uid));
+              return {
+                exists: snap.exists(),
+                fromCache: snap.metadata.fromCache,
+                data: snap.exists() ? (snap.data() as Partial<AdminAccount>) : undefined,
+              };
+            };
+            try {
+              return await doFetch();
+            } catch (err) {
+              const code =
+                typeof err === 'object' && err !== null && 'code' in err
+                  ? String((err as { code?: unknown }).code)
+                  : '';
+              if (code === 'permission-denied') {
+                await cred.user.getIdToken(true);
+                await new Promise((r) => window.setTimeout(r, 250));
+                return await doFetch();
+              }
+              throw err;
+            }
+          },
+          { forceRefresh: false },
+        );
 
       try {
-        const snap = await readAdminProfileWithTokenSync();
-        if (!snap.exists()) {
-          if (!snap.metadata.fromCache) {
+        const result = await readAdminProfileCached();
+        if (!result.exists) {
+          if (!result.fromCache) {
             await signOut(auth);
+            invalidatePrivilegedCaches();
+            setCacheActiveUid(null);
             setUser(null);
             setIsAdmin(false);
             setAdminProfile(null);
@@ -441,14 +472,16 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
             return false;
           }
         } else {
-          data = snap.data() as Partial<AdminAccount>;
+          data = (result.data ?? {}) as Partial<AdminAccount>;
           setCacheEntry(`auth:admin_profile:${cred.user.uid}`, {
             exists: true,
-            fromCache: snap.metadata.fromCache,
+            fromCache: result.fromCache,
             data,
           });
           if (data.status !== 'Active') {
             await signOut(auth);
+            invalidatePrivilegedCaches();
+            setCacheActiveUid(null);
             setUser(null);
             setIsAdmin(false);
             setAdminProfile(null);
@@ -511,7 +544,8 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
           .catch(() => undefined);
       }
 
-      invalidateCache('auth:admin_profile:');
+      invalidatePrivilegedCaches();
+      setCacheActiveUid(null);
       setAuthError(null);
       setUser(null);
       setIsAdmin(false);

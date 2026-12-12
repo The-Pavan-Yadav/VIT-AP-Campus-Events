@@ -190,6 +190,14 @@ export const adminSessionApi = {
       { event, targetRecord },
       { keepalive: true },
     ),
+
+  checkFreshness: (idToken: string) =>
+    callBackendEndpoint<{
+      ok: true;
+      latestAuditId: string | null;
+      latestAuditTimestamp: string | null;
+      changedScopes: string[];
+    }>('/api/admin/freshness', 'GET', idToken),
 };
 
 export interface StudentOnboardingPayload {
@@ -248,9 +256,9 @@ export interface AnnouncementPatchPayload {
 }
 
 export const adminAnnouncementsApi = {
-  list: (idToken: string) =>
+  list: (idToken: string, fresh = false) =>
     callBackendEndpoint<{ announcements: CampusAnnouncement[] }>(
-      '/api/admin/announcements',
+      `/api/admin/announcements${fresh ? '?fresh=1' : ''}`,
       'GET',
       idToken,
     ),
@@ -539,9 +547,9 @@ export interface NotificationOverviewResponse {
 }
 
 export const adminNotificationsApi = {
-  getOverview: (idToken: string) =>
+  getOverview: (idToken: string, fresh = false) =>
     callBackendEndpoint<NotificationOverviewResponse>(
-      '/api/admin/notifications/overview',
+      `/api/admin/notifications/overview${fresh ? '?fresh=1' : ''}`,
       'GET',
       idToken,
     ),
@@ -662,9 +670,9 @@ export interface AppReleaseMutationResponse {
 }
 
 export const appUpdatesApi = {
-  list: (idToken: string) =>
+  list: (idToken: string, fresh = false) =>
     callBackendEndpoint<{ releases: AppRelease[]; latestPublished: AppRelease | null }>(
-      '/api/super-admin/app-updates',
+      `/api/super-admin/app-updates${fresh ? '?fresh=1' : ''}`,
       'GET',
       idToken,
     ),

@@ -277,6 +277,7 @@ function getServerDbCache(adminDb) {
   if (!entry) {
     entry = {
       adminActors: new Map(),
+      adminDirectoryLookup: null,
       notificationSettings: null,
       announcements: null,
       notificationOverview: null,
@@ -292,6 +293,40 @@ function invalidateAdminActorCache(adminDb, uid) {
   if (!cache) return;
   if (uid) cache.adminActors.delete(uid);
   else cache.adminActors.clear();
+  cache.adminDirectoryLookup = null;
+}
+
+function inferMutationScopesFromAuditEvent(eventText = '') {
+  const text = String(eventText || '').toLowerCase();
+  const scopes = new Set();
+  if (/event|od status|featured|auto-published|cleanup|poster/.test(text)) scopes.add('events');
+  if (/club|recruitment/.test(text)) scopes.add('clubs');
+  if (/categor/.test(text)) scopes.add('categories');
+  if (/submission/.test(text)) {
+    scopes.add('submissions');
+    scopes.add('events');
+    scopes.add('dashboard_stats');
+  }
+  if (/issue/.test(text)) {
+    scopes.add('issues');
+    scopes.add('dashboard_stats');
+  }
+  if (/student/.test(text)) {
+    scopes.add('students');
+    scopes.add('dashboard_stats');
+  }
+  if (/admin\s|created admin|suspended admin|reactivated admin|deleted admin|password reset/.test(text)) {
+    scopes.add('admins');
+  }
+  if (/announcement|banner/.test(text)) {
+    scopes.add('announcements');
+    scopes.add('settings');
+  }
+  if (/setting|legal|maintenance/.test(text)) scopes.add('settings');
+  if (/notification/.test(text)) scopes.add('notifications');
+  if (/android app|app update|release/.test(text)) scopes.add('app_updates');
+  if (/analytics/.test(text)) scopes.add('analytics');
+  return Array.from(scopes);
 }
 
 function invalidateNotificationServerCaches(adminDb, { includeSettings = false } = {}) {
@@ -879,15 +914,8 @@ async function resolveMediaUploader(req, adminDb, purpose, adminAuth = getAuth()
     decoded.admin === true;
 
   if (looksLikePrivileged) {
-    const { isSuper } = assertAdminClaims(decoded);
-    if (!isSuper) {
-      const adminSnap = await adminDb.collection('admins').doc(decoded.uid).get();
-      if (!adminSnap.exists || adminSnap.data().status !== 'Active') {
-        const err = new Error('Forbidden: Active administrator account required.');
-        err.statusCode = 403;
-        throw err;
-      }
-    }
+    const { decodedToken, isSuper } = assertAdminClaims(decoded);
+    await resolveAdminActor(adminDb, decodedToken, isSuper);
     return {
       uid: decoded.uid,
       role: isSuper ? 'super_admin' : 'admin',
@@ -1006,8 +1034,16 @@ function buildCorsHeaders(req) {
 }
 
 function sendJson(res, req, statusCode, payload, extraHeaders = {}) {
+  const reqUrl = String(req?.url ?? '');
+  const isPrivateRoute =
+    reqUrl.includes('/api/admin/') ||
+    reqUrl.includes('/api/super-admin/') ||
+    reqUrl.includes('/api/student/') ||
+    reqUrl.includes('/api/media/');
+  const defaultCacheHeaders = isPrivateRoute ? { 'Cache-Control': 'private, no-store' } : {};
   res.writeHead(statusCode, {
     'Content-Type': 'application/json',
+    ...defaultCacheHeaders,
     ...buildCorsHeaders(req),
     ...extraHeaders,
   });
@@ -1702,14 +1738,18 @@ export async function handleApiRequest(req, res, deps = {}) {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/admin/session/logout') {
-      const { decodedToken, isSuper } = await verifyAdminRequest(req);
+      const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
       let adminCode = 'SUPER-ADMIN';
-      let adminName = 'Super Admin';
+      let adminName = decodedToken.name || 'Super Admin';
       if (!isSuper) {
-        const snap = await adminDb.collection('admins').doc(decodedToken.uid).get();
-        const data = snap.exists ? snap.data() : {};
-        adminCode = data.id || decodedToken.uid;
-        adminName = data.name || decodedToken.email || adminCode;
+        try {
+          const actor = await resolveAdminActor(adminDb, decodedToken, false);
+          adminCode = actor.adminId;
+          adminName = actor.adminName;
+        } catch {
+          adminCode = decodedToken.uid;
+          adminName = decodedToken.email || adminCode;
+        }
       }
       await recordAuditLog(adminDb, {
         adminId: adminCode,
@@ -1720,6 +1760,29 @@ export async function handleApiRequest(req, res, deps = {}) {
         targetIp: clientIp,
       });
       send(200, { ok: true });
+      return;
+    }
+
+    // Shared 1-doc multi-admin / multi-isolate cache freshness check (0 extra writes, zero PII)
+    if (req.method === 'GET' && url.pathname === '/api/admin/freshness') {
+      const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
+      await resolveAdminActor(adminDb, decodedToken, isSuper);
+      const latestSnap = await adminDb
+        .collection('admin_logs')
+        .orderBy('timestamp', 'desc')
+        .limit(1)
+        .get();
+      const latestDoc = latestSnap.docs[0];
+      const latestData = latestDoc ? latestDoc.data() || {} : null;
+      send(200, {
+        ok: true,
+        latestAuditId: latestDoc ? latestDoc.id : null,
+        latestAuditTimestamp:
+          latestData && typeof latestData.timestamp === 'string'
+            ? latestData.timestamp
+            : null,
+        changedScopes: latestData ? inferMutationScopesFromAuditEvent(latestData.event) : [],
+      });
       return;
     }
 
@@ -1818,8 +1881,9 @@ export async function handleApiRequest(req, res, deps = {}) {
     if (req.method === 'GET' && url.pathname === '/api/admin/announcements') {
       const { decodedToken } = await requireActiveAdminContext();
       const dbCache = getServerDbCache(adminDb);
+      const forceFresh = url.searchParams.get('fresh') === '1';
       const nowMs = Date.now();
-      if (dbCache?.announcements && nowMs < dbCache.announcements.expiresAt) {
+      if (!forceFresh && dbCache?.announcements && nowMs < dbCache.announcements.expiresAt) {
         send(200, { announcements: dbCache.announcements.items });
         return;
       }
@@ -2163,28 +2227,29 @@ export async function handleApiRequest(req, res, deps = {}) {
     if (req.method === 'GET' && url.pathname === '/api/admin/notifications/overview') {
       const ctx = await requireActiveAdminContext();
       const dbCache = getServerDbCache(adminDb);
+      const forceFresh = url.searchParams.get('fresh') === '1';
       const nowMs = Date.now();
       let sharedOverview =
-        dbCache?.notificationOverview && nowMs < dbCache.notificationOverview.expiresAt
+        !forceFresh && dbCache?.notificationOverview && nowMs < dbCache.notificationOverview.expiresAt
           ? dbCache.notificationOverview.value
           : null;
 
       if (!sharedOverview) {
         const [settings, scheduledSnap, historySnap, devicesSnap] = await Promise.all([
-          getCachedNotificationSettingsServer(adminDb),
+          getCachedNotificationSettingsServer(adminDb, forceFresh),
           adminDb
             .collection('scheduled_notifications')
             .orderBy('scheduledAtIso', 'asc')
-            .limit(100)
+            .limit(40)
             .get(),
           adminDb
             .collection('notification_logs')
             .orderBy('sentAt', 'desc')
-            .limit(100)
+            .limit(30)
             .get(),
           typeof adminDb.collection('student_device_tokens').count === 'function'
             ? adminDb.collection('student_device_tokens').count().get()
-            : adminDb.collection('student_device_tokens').limit(500).get(),
+            : adminDb.collection('student_device_tokens').limit(200).get(),
         ]);
 
         const scheduled = scheduledSnap.docs.map((d) => ({ id: d.id, ...(d.data() || {}) }));
@@ -2194,6 +2259,18 @@ export async function handleApiRequest(req, res, deps = {}) {
           delete raw.tokens;
           return { id: d.id, ...raw };
         });
+
+        let totalSent = history.length;
+        if (
+          historySnap.docs.length === 30 &&
+          typeof adminDb.collection('notification_logs').count === 'function'
+        ) {
+          const cntSnap = await adminDb.collection('notification_logs').count().get().catch(() => null);
+          const counted = Number(cntSnap?.data?.()?.count ?? NaN);
+          if (Number.isFinite(counted) && counted >= history.length) {
+            totalSent = counted;
+          }
+        }
 
         const registeredDevicesCount =
           typeof devicesSnap?.data === 'function'
@@ -2220,7 +2297,7 @@ export async function handleApiRequest(req, res, deps = {}) {
           scheduled,
           history,
           stats: {
-            totalSent: history.length,
+            totalSent,
             sent24h,
             scheduledCount: scheduled.filter((s) => s.status === 'Scheduled').length,
             topicBroadcasts,
@@ -2999,10 +3076,10 @@ export async function handleApiRequest(req, res, deps = {}) {
     const superAdmin = await verifySuperAdminRequest(req, adminAuth);
 
     if (req.method === 'GET' && url.pathname === '/api/super-admin/audit-logs') {
-      const requestedLimit = Number(url.searchParams.get('limit') || 100);
+      const requestedLimit = Number(url.searchParams.get('limit') || 30);
       const safeLimit = Number.isFinite(requestedLimit)
         ? Math.min(200, Math.max(1, Math.round(requestedLimit)))
-        : 100;
+        : 30;
       const beforeCursor = url.searchParams.get('before')?.trim() || '';
 
       let logsQuery = adminDb.collection('admin_logs').orderBy('timestamp', 'desc');
@@ -3020,18 +3097,35 @@ export async function handleApiRequest(req, res, deps = {}) {
         );
       });
 
-      const adminNameByUid = new Map();
-      const adminNameById = new Map();
+      const dbCache = getServerDbCache(adminDb);
+      const nowMs = Date.now();
+      let adminNameByUid = new Map();
+      let adminNameById = new Map();
       if (needsAdminDirectoryLookup) {
-        const adminsSnap = await adminDb.collection('admins').limit(100).get();
-        for (const docSnap of adminsSnap.docs) {
-          const d = docSnap.data();
-          const name = typeof d.name === 'string' && d.name ? d.name : '';
-          if (name) {
-            adminNameByUid.set(docSnap.id, name);
-            if (typeof d.id === 'string' && d.id) {
-              adminNameById.set(d.id, name);
+        if (
+          dbCache?.adminDirectoryLookup &&
+          nowMs < dbCache.adminDirectoryLookup.expiresAt
+        ) {
+          adminNameByUid = dbCache.adminDirectoryLookup.byUid;
+          adminNameById = dbCache.adminDirectoryLookup.byId;
+        } else {
+          const adminsSnap = await adminDb.collection('admins').limit(100).get();
+          for (const docSnap of adminsSnap.docs) {
+            const d = docSnap.data();
+            const name = typeof d.name === 'string' && d.name ? d.name : '';
+            if (name) {
+              adminNameByUid.set(docSnap.id, name);
+              if (typeof d.id === 'string' && d.id) {
+                adminNameById.set(d.id, name);
+              }
             }
+          }
+          if (dbCache) {
+            dbCache.adminDirectoryLookup = {
+              byUid: adminNameByUid,
+              byId: adminNameById,
+              expiresAt: Date.now() + ADMIN_ACTOR_TTL_MS,
+            };
           }
         }
       }
@@ -3525,7 +3619,8 @@ export async function handleApiRequest(req, res, deps = {}) {
 
     // App Updates Management (Exclusive to authenticated Super Admin)
     if (req.method === 'GET' && url.pathname === '/api/super-admin/app-updates') {
-      const releases = await listAppReleasesDesc(adminDb);
+      const forceFresh = url.searchParams.get('fresh') === '1';
+      const releases = await listAppReleasesDesc(adminDb, { forceRefresh: forceFresh });
       const latestPublished = selectLatestPublishedRelease(releases);
       send(200, { releases, latestPublished });
       return;

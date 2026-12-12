@@ -9,9 +9,14 @@ import { FALLBACK_PUBLIC_FILTER_CATEGORIES } from '../../lib/firestoreData';
 import { EventCategory, OdStatus } from '../../types';
 
 export function SubmitEventPage() {
-  const { submitPublicEvent, platformSettings, categories } = useAppState();
+  const { submitPublicEvent, platformSettings, categories, ensureCollectionLoaded } =
+    useAppState();
   const { isStudent, emailVerified, studentProfile } = useStudentAuth();
   const { isAdmin, adminProfile } = useAdminAuth();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('categories');
+  }, [ensureCollectionLoaded]);
 
   const canSubmit =
     isAdmin ||

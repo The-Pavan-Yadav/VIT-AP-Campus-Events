@@ -36,8 +36,15 @@ export function SuperAdminDashboardPage() {
   const metrics = useMemo(() => {
     const activeAdmins = admins.filter((a) => a.status === 'Active').length;
     const suspendedAdmins = admins.filter((a) => a.status === 'Suspended').length;
-    const publishedEvents = events.filter((e) => e.publishState === 'Published').length;
-    const scheduledEvents = events.filter((e) => e.publishState === 'Scheduled').length;
+    const publishedEvents = isScopeLoaded('dashboard_stats')
+      ? dashboardStats.eventsPublished
+      : events.filter((e) => e.publishState === 'Published').length;
+    const scheduledEvents = isScopeLoaded('dashboard_stats')
+      ? dashboardStats.eventsScheduled
+      : events.filter((e) => e.publishState === 'Scheduled').length;
+    const totalEvents = isScopeLoaded('dashboard_stats')
+      ? dashboardStats.eventsActive + dashboardStats.eventsPast
+      : events.length + pastEvents.length;
     const totalStudents = isScopeLoaded('students')
       ? studentsDirectory.length
       : dashboardStats.studentsTotal;
@@ -57,7 +64,7 @@ export function SuperAdminDashboardPage() {
     return {
       activeAdmins,
       suspendedAdmins,
-      totalEvents: events.length + pastEvents.length,
+      totalEvents,
       publishedEvents,
       scheduledEvents,
       totalStudents,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DesktopEventCard } from '../../components/common/DesktopEventCard';
 import { MobileEventCard } from '../../components/common/MobileEventCard';
@@ -7,7 +7,18 @@ import { useAppState } from '../../context/AppStateContext';
 import { OdStatus } from '../../types';
 
 export function SavedEventsPage() {
-  const { events, pastEvents, eventsLoading, eventsError, savedEventIds } = useAppState();
+  const {
+    events,
+    pastEvents,
+    eventsLoading,
+    eventsError,
+    savedEventIds,
+    ensureCollectionLoaded,
+  } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('events');
+  }, [ensureCollectionLoaded]);
   const [odFilter, setOdFilter] = useState<'all' | OdStatus>('all');
 
   const allPublished = [...events, ...pastEvents].filter(

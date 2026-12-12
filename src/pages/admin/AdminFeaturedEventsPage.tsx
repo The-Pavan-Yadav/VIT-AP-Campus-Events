@@ -19,11 +19,16 @@ export function AdminFeaturedEventsPage() {
     eventsError,
     featuredConfig,
     orderedFeaturedEvents,
+    ensureCollectionLoaded,
     toggleEventFeatured,
     reorderFeaturedEvents,
     updateFeaturedAutoplayInterval,
     showToast,
   } = useAppState();
+
+  useEffect(() => {
+    void ensureCollectionLoaded('events');
+  }, [ensureCollectionLoaded]);
 
   const [intervalInput, setIntervalInput] = useState<number>(
     featuredConfig.featuredAutoplayIntervalSec,

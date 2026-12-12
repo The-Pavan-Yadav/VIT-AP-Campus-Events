@@ -17,7 +17,7 @@ export function CreateAdminAccountForm({
   onCreated?: () => void;
   onCancel?: () => void;
 }) {
-  const { showToast, refreshData } = useAppState();
+  const { showToast, applyAdminCreatedLocal } = useAppState();
   const { getVerifiedIdToken } = useSuperAdminAuth();
 
   const [formName, setFormName] = useState('');
@@ -45,7 +45,16 @@ export function CreateAdminAccountForm({
         initialPassword: formPassword,
       });
       showToast(`Created admin account ${created.name} (${created.id})`, 'success');
-      void refreshData('admins');
+      applyAdminCreatedLocal({
+        uid: created.uid,
+        id: created.id,
+        name: created.name,
+        email: created.email,
+        role: created.role,
+        department: created.department,
+        status: created.status,
+        lastLogin: created.lastLogin,
+      });
       setFormName('');
       setFormEmail('');
       setFormRole('Events Moderator');
@@ -158,7 +167,8 @@ export function AdminDirectoryPanel({
     loadMoreAdmins,
     ensureCollectionLoaded,
     showToast,
-    refreshData,
+    applyAdminPatchedLocal,
+    applyAdminDeletedLocal,
   } = useAppState();
   const { getVerifiedIdToken } = useSuperAdminAuth();
 
@@ -233,7 +243,6 @@ export function AdminDirectoryPanel({
         newPassword: resetPassword,
       });
       showToast(`New password assigned & sessions revoked for ${resetTarget.name}`, 'success');
-      void refreshData('admins');
       closeReset();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Password reset failed', 'error');
@@ -259,7 +268,12 @@ export function AdminDirectoryPanel({
         },
       });
       showToast(`Updated administrator ${editTarget.id}`, 'success');
-      void refreshData('admins');
+      applyAdminPatchedLocal(targetUid, {
+        name: formName.trim(),
+        email: formEmail.trim().toLowerCase(),
+        role: formRole,
+        department: formDept.trim(),
+      });
       setEditTarget(null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Update failed', 'error');
@@ -286,7 +300,7 @@ export function AdminDirectoryPanel({
           : `Reactivated ${adm.name}`,
         'success',
       );
-      void refreshData('admins');
+      applyAdminPatchedLocal(targetUid, { status: nextStatus });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Status update failed', 'error');
     } finally {
@@ -302,7 +316,7 @@ export function AdminDirectoryPanel({
       const idToken = await getVerifiedIdToken(true);
       await superAdminApi.deleteAdmin(idToken, targetUid);
       showToast(`Deleted administrator ${deleteTarget.name}`);
-      void refreshData('admins');
+      applyAdminDeletedLocal(targetUid);
       setDeleteTarget(null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Delete failed', 'error');

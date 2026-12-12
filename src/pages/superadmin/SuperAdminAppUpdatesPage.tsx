@@ -127,8 +127,8 @@ export function SuperAdminAppUpdatesPage() {
       const data = await cachedFetch(
         'super_admin:app_updates',
         60_000,
-        () => appUpdatesApi.list(idToken),
-        { forceRefresh },
+        () => appUpdatesApi.list(idToken, forceRefresh),
+        { forceRefresh, persistSession: true, estimatedDocCount: 10 },
       );
       setReleases(data.releases ?? []);
       setLatestPublished(data.latestPublished ?? null);

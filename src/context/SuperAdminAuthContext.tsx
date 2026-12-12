@@ -10,6 +10,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { AUTHORIZED_SUPER_ADMIN_UID, isAuthorizedSuperAdmin } from '../lib/authRoles';
 import { isPermanentAuthError, shouldRefreshIdToken } from '../lib/authSession';
 import { auth, authPersistenceReady } from '../lib/firebase';
+import { invalidatePrivilegedCaches, setCacheActiveUid } from '../lib/firestoreCache';
 import { adminSessionApi } from '../lib/superAdminApi';
 
 interface SuperAdminAuthContextValue {
@@ -65,6 +66,8 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
 
       if (!firebaseUser) {
         signingOutRef.current = false;
+        invalidatePrivilegedCaches();
+        setCacheActiveUid(null);
         setUser(null);
         setIsSuperAdmin(false);
         setLoading(false);
@@ -100,6 +103,12 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
           tokenResult.claims as Record<string, unknown>,
         );
 
+        if (authorized) {
+          setCacheActiveUid(firebaseUser.uid);
+        } else {
+          invalidatePrivilegedCaches();
+          setCacheActiveUid(null);
+        }
         setUser(firebaseUser);
         setIsSuperAdmin(authorized);
       } catch (err) {
@@ -187,6 +196,7 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
         return false;
       }
 
+      setCacheActiveUid(cred.user.uid);
       setUser(cred.user);
       setIsSuperAdmin(true);
       return true;
@@ -217,6 +227,8 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
           .catch(() => undefined);
       }
 
+      invalidatePrivilegedCaches();
+      setCacheActiveUid(null);
       setAuthError(null);
       setUser(null);
       setIsSuperAdmin(false);
