@@ -13,9 +13,10 @@ import {
   signOut,
   updateProfile,
   User,
+  verifyBeforeUpdateEmail,
 } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   isAuthorizedAdmin,
   isAuthorizedSuperAdmin,
@@ -23,6 +24,12 @@ import {
 } from '../lib/authRoles';
 import { auth, db } from '../lib/firebase';
 import { cachedFetch, invalidateCache } from '../lib/firestoreCache';
+import {
+  buildStudentActionCodeSettings,
+  getPendingChangeEmailTarget,
+  markVerificationEmailSent,
+  setPendingChangeEmailTarget,
+} from '../lib/studentAuthActions';
 import {
   studentApi,
   StudentOnboardingPayload,
@@ -51,7 +58,10 @@ interface StudentAuthContextValue {
     password: string,
   ) => Promise<'verify-sent' | 'error'>;
   resendVerificationEmail: () => Promise<boolean>;
-  refreshVerificationStatus: () => Promise<'ok' | 'onboarding' | 'pending' | 'error'>;
+  changeVerificationEmail: (
+    newEmail: string,
+  ) => Promise<'sent' | 'requires-recent-login' | 'error'>;
+  checkVerificationSilently: () => Promise<'ok' | 'onboarding' | 'pending' | 'signed-out'>;
   sendStudentPasswordReset: (email: string) => Promise<boolean>;
   completeStudentOnboarding: (payload: StudentOnboardingPayload) => Promise<boolean>;
   updateStudentProfile: (patch: StudentProfilePatchPayload) => Promise<boolean>;
@@ -100,6 +110,10 @@ function mapStudentAuthError(err: unknown): string {
       return 'An account already exists with this email under another sign-in method.';
     case 'auth/too-many-requests':
       return 'Too many attempts. Please wait a few minutes before trying again.';
+    case 'auth/requires-recent-login':
+      return 'For security, sign in again before changing your email address.';
+    case 'auth/operation-not-allowed':
+      return 'Direct email change is disabled by Firebase until your initial email is verified. Sign out to register with a different email.';
     case 'auth/network-request-failed':
       return 'Network error while contacting Firebase Authentication.';
     default:
@@ -132,6 +146,8 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [verificationPendingEmail, setVerificationPendingEmail] = useState<string | null>(null);
+  const registerInFlightRef = useRef(false);
+  const verificationReloadInFlightRef = useRef<Promise<'ok' | 'onboarding' | 'pending' | 'signed-out'> | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -205,16 +221,18 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         }
 
         if (!firebaseUser.emailVerified) {
+          const pendingTarget = getPendingChangeEmailTarget(firebaseUser.uid);
           setUser(firebaseUser);
           setIsStudent(true);
           setEmailVerified(false);
           setNeedsOnboarding(false);
           setStudentProfile(null);
-          setVerificationPendingEmail(firebaseUser.email);
+          setVerificationPendingEmail(pendingTarget || firebaseUser.email);
           setLoading(false);
           return;
         }
 
+        setPendingChangeEmailTarget(firebaseUser.uid, null);
         setVerificationPendingEmail(null);
 
         // Fetch student profile via deduplicated 5-minute TTL cache (0 permanent onSnapshot listeners)
@@ -387,10 +405,8 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       }
 
       if (!cred.user.emailVerified) {
-        setVerificationPendingEmail(cred.user.email ?? trimmedEmail);
-        setAuthError(
-          'Your email is not verified yet. Check your inbox or resend the verification link.',
-        );
+        const pendingTarget = getPendingChangeEmailTarget(cred.user.uid);
+        setVerificationPendingEmail(pendingTarget || cred.user.email || trimmedEmail);
         return 'unverified';
       }
 
@@ -419,6 +435,9 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     email: string,
     password: string,
   ): Promise<'verify-sent' | 'error'> => {
+    if (registerInFlightRef.current) {
+      return 'error';
+    }
     setAuthError(null);
     const trimmedName = name.trim();
     const trimmedEmail = email.trim().toLowerCase();
@@ -436,18 +455,24 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       return 'error';
     }
 
+    registerInFlightRef.current = true;
     setLoading(true);
     try {
       await setPersistence(auth, browserLocalPersistence);
       const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
       await updateProfile(cred.user, { displayName: trimmedName });
-      await sendEmailVerification(cred.user);
+      const actionSettings = buildStudentActionCodeSettings(undefined, '/auth/action?flow=verify');
+      await sendEmailVerification(cred.user, actionSettings);
+      markVerificationEmailSent(cred.user.uid);
+      markVerificationEmailSent(trimmedEmail);
+      setPendingChangeEmailTarget(cred.user.uid, null);
       setVerificationPendingEmail(trimmedEmail);
       return 'verify-sent';
     } catch (err) {
       setAuthError(mapStudentAuthError(err));
       return 'error';
     } finally {
+      registerInFlightRef.current = false;
       setLoading(false);
     }
   };
@@ -456,11 +481,21 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     setAuthError(null);
     const current = auth.currentUser;
     if (!current) {
-      setAuthError('Sign in first so we can resend your verification link.');
+      setAuthError('Session expired. Sign in again so we can resend your verification link.');
       return false;
     }
     try {
-      await sendEmailVerification(current);
+      const actionSettings = buildStudentActionCodeSettings(undefined, '/auth/action?flow=verify');
+      const pendingTarget = getPendingChangeEmailTarget(current.uid);
+      if (pendingTarget && pendingTarget !== (current.email ?? '').trim().toLowerCase()) {
+        await verifyBeforeUpdateEmail(current, pendingTarget, actionSettings);
+        markVerificationEmailSent(current.uid);
+        markVerificationEmailSent(pendingTarget);
+      } else {
+        await sendEmailVerification(current, actionSettings);
+        markVerificationEmailSent(current.uid);
+        if (current.email) markVerificationEmailSent(current.email);
+      }
       return true;
     } catch (err) {
       setAuthError(mapStudentAuthError(err));
@@ -468,35 +503,118 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     }
   };
 
-  const refreshVerificationStatus = async (): Promise<
-    'ok' | 'onboarding' | 'pending' | 'error'
-  > => {
+  const changeVerificationEmail = async (
+    newEmail: string,
+  ): Promise<'sent' | 'requires-recent-login' | 'error'> => {
     setAuthError(null);
     const current = auth.currentUser;
     if (!current) {
       setAuthError('Session expired. Please sign in again.');
       return 'error';
     }
-    try {
-      await current.reload();
-      await current.getIdToken(true);
-      if (!current.emailVerified) {
-        setAuthError('Email is still unverified. Open the link sent to your VIT-AP inbox first.');
-        return 'pending';
-      }
-      setEmailVerified(true);
-      setVerificationPendingEmail(null);
-      const result = await fetchStudentProfileCached(current.uid);
-      if (!result.exists) {
-        setNeedsOnboarding(true);
-        return 'onboarding';
-      }
-      return 'ok';
-    } catch (err) {
-      setAuthError(mapStudentAuthError(err));
+    const trimmed = newEmail.trim().toLowerCase();
+    if (!isValidStudentEmail(trimmed)) {
+      setAuthError('Enter a valid email address.');
       return 'error';
     }
+    const activeAddress = (
+      getPendingChangeEmailTarget(current.uid) ||
+      current.email ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
+    if (trimmed === activeAddress) {
+      setAuthError('Enter a different email address from your current one.');
+      return 'error';
+    }
+
+    try {
+      const actionSettings = buildStudentActionCodeSettings(undefined, '/auth/action?flow=verify');
+      await verifyBeforeUpdateEmail(current, trimmed, actionSettings);
+      setPendingChangeEmailTarget(current.uid, trimmed);
+      setVerificationPendingEmail(trimmed);
+      markVerificationEmailSent(current.uid);
+      markVerificationEmailSent(trimmed);
+      return 'sent';
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      setAuthError(mapStudentAuthError(err));
+      return code === 'auth/requires-recent-login' ? 'requires-recent-login' : 'error';
+    }
   };
+
+  const checkVerificationSilently = useCallback(async (): Promise<
+    'ok' | 'onboarding' | 'pending' | 'signed-out'
+  > => {
+    if (verificationReloadInFlightRef.current) {
+      return verificationReloadInFlightRef.current;
+    }
+    const runner = (async (): Promise<'ok' | 'onboarding' | 'pending' | 'signed-out'> => {
+      const current = auth.currentUser;
+      if (!current) {
+        return 'signed-out';
+      }
+      try {
+        // Pure Firebase Authentication check: zero Firestore queries while waiting.
+        await current.reload();
+        if (!current.emailVerified) {
+          return 'pending';
+        }
+        await current.getIdToken(true);
+        setPendingChangeEmailTarget(current.uid, null);
+        setUser(current);
+        setIsStudent(true);
+        setEmailVerified(true);
+        setVerificationPendingEmail(null);
+
+        const result = await fetchStudentProfileCached(current.uid);
+        if (!result.exists || !result.data) {
+          setNeedsOnboarding(true);
+          return 'onboarding';
+        }
+        const data = result.data;
+        if (data.status === 'Suspended') {
+          invalidateCache('auth:student_profile:');
+          setAuthError(
+            'Your student account has been suspended. Contact Student Welfare or an administrator.',
+          );
+          await signOut(auth).catch(() => undefined);
+          return 'signed-out';
+        }
+        const name = data.name || current.displayName || 'VIT-AP Student';
+        setNeedsOnboarding(false);
+        setStudentProfile({
+          id: data.id || result.id,
+          name,
+          initials: data.initials || computeInitials(name),
+          email: data.email || current.email || '',
+          regNo: data.regNo || '',
+          branch: data.branch || '',
+          year: data.year || '',
+          interests: Array.isArray(data.interests) ? (data.interests as EventCategory[]) : [],
+          emailNotifications: data.emailNotifications ?? true,
+          odAlerts: data.odAlerts ?? true,
+          status: 'Active',
+          savedCount: typeof data.savedCount === 'number' ? data.savedCount : 0,
+          savedEventIds: Array.isArray(data.savedEventIds) ? data.savedEventIds.map(String) : [],
+        });
+        return 'ok';
+      } catch {
+        return auth.currentUser ? 'pending' : 'signed-out';
+      }
+    })();
+
+    verificationReloadInFlightRef.current = runner;
+    try {
+      return await runner;
+    } finally {
+      verificationReloadInFlightRef.current = null;
+    }
+  }, []);
 
   const sendStudentPasswordReset = async (email: string): Promise<boolean> => {
     setAuthError(null);
@@ -506,7 +624,11 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       return false;
     }
     try {
-      await sendPasswordResetEmail(auth, trimmed);
+      await sendPasswordResetEmail(
+        auth,
+        trimmed,
+        buildStudentActionCodeSettings(undefined, '/student/login'),
+      );
       return true;
     } catch (err) {
       setAuthError(mapStudentAuthError(err));
@@ -596,6 +718,8 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
   };
 
   const signOutStudent = async () => {
+    const uid = auth.currentUser?.uid;
+    if (uid) setPendingChangeEmailTarget(uid, null);
     setAuthError(null);
     setVerificationPendingEmail(null);
     invalidateCache('auth:student_profile:');
@@ -623,7 +747,8 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         signInWithEmail,
         registerWithEmail,
         resendVerificationEmail,
-        refreshVerificationStatus,
+        changeVerificationEmail,
+        checkVerificationSilently,
         sendStudentPasswordReset,
         completeStudentOnboarding,
         updateStudentProfile,

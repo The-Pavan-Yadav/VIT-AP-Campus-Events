@@ -14,14 +14,10 @@ export function StudentLoginPage() {
     needsOnboarding,
     loading,
     authError,
-    verificationPendingEmail,
     clearAuthError,
     signInWithGoogle,
     signInWithEmail,
-    resendVerificationEmail,
-    refreshVerificationStatus,
     sendStudentPasswordReset,
-    signOutStudent,
   } = useStudentAuth();
   const { showToast } = useAppState();
   const { theme, toggleTheme } = useTheme();
@@ -32,8 +28,6 @@ export function StudentLoginPage() {
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [verifyBusy, setVerifyBusy] = useState(false);
-  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
 
   const [resetOpen, setResetOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
@@ -43,7 +37,12 @@ export function StudentLoginPage() {
   const fromPath = (location.state as { from?: string } | null)?.from || '/';
 
   useEffect(() => {
-    if (!loading && user && isStudent && emailVerified) {
+    if (loading) return;
+    if (user && isStudent && !emailVerified) {
+      navigate('/student/verify-email', { replace: true, state: { from: fromPath } });
+      return;
+    }
+    if (user && isStudent && emailVerified) {
       if (needsOnboarding) {
         navigate('/student/onboarding', { replace: true });
       } else {
@@ -54,7 +53,6 @@ export function StudentLoginPage() {
 
   const handleGoogleSignIn = async () => {
     if (submitting) return;
-    setVerifyNotice(null);
     setSubmitting(true);
     const outcome = await signInWithGoogle();
     setSubmitting(false);
@@ -69,40 +67,19 @@ export function StudentLoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    setVerifyNotice(null);
     setSubmitting(true);
     const outcome = await signInWithEmail(email, password);
     setSubmitting(false);
-    if (outcome === 'onboarding') {
+    if (outcome === 'unverified') {
+      setPassword('');
+      navigate('/student/verify-email', { replace: true, state: { from: fromPath } });
+    } else if (outcome === 'onboarding') {
       setPassword('');
       navigate('/student/onboarding', { replace: true });
     } else if (outcome === 'ok') {
       setPassword('');
       showToast('Signed in to Student Portal', 'success');
       navigate(fromPath.startsWith('/student/login') ? '/' : fromPath, { replace: true });
-    }
-  };
-
-  const handleResend = async () => {
-    setVerifyBusy(true);
-    setVerifyNotice(null);
-    const ok = await resendVerificationEmail();
-    setVerifyBusy(false);
-    if (ok) {
-      setVerifyNotice('Verification email sent. Check your inbox.');
-    }
-  };
-
-  const handleCheckVerified = async () => {
-    setVerifyBusy(true);
-    setVerifyNotice(null);
-    const res = await refreshVerificationStatus();
-    setVerifyBusy(false);
-    if (res === 'onboarding') {
-      navigate('/student/onboarding', { replace: true });
-    } else if (res === 'ok') {
-      showToast('Email verified and signed in', 'success');
-      navigate('/', { replace: true });
     }
   };
 
@@ -123,10 +100,6 @@ export function StudentLoginPage() {
       setResetSentMsg(`Password reset email sent to ${resetEmail.trim().toLowerCase()}.`);
     }
   };
-
-  const showVerifyPanel = Boolean(
-    (user && isStudent && !emailVerified) || verificationPendingEmail,
-  );
 
   return (
     <div className="min-h-screen flex flex-col bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
@@ -177,47 +150,6 @@ export function StudentLoginPage() {
                 error
               </span>
               <span>{authError}</span>
-            </div>
-          )}
-
-          {showVerifyPanel && (
-            <div className="p-gutter-md rounded border border-light-primary/40 dark:border-dark-primary/40 bg-light-primary-container/40 dark:bg-dark-primary-container/30 flex flex-col gap-2">
-              <div className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                Verify your VIT-AP email ({verificationPendingEmail ?? user?.email})
-              </div>
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Open the verification link sent to your inbox, then continue.
-              </p>
-              {verifyNotice && (
-                <p className="font-body text-body-sm text-light-primary dark:text-dark-primary">
-                  {verifyNotice}
-                </p>
-              )}
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={verifyBusy}
-                  onClick={() => void handleCheckVerified()}
-                  className="px-3 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm disabled:opacity-50"
-                >
-                  {verifyBusy ? 'Checking...' : "I've Verified — Continue"}
-                </button>
-                <button
-                  type="button"
-                  disabled={verifyBusy}
-                  onClick={() => void handleResend()}
-                  className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm disabled:opacity-50"
-                >
-                  Resend Link
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void signOutStudent()}
-                  className="px-3 py-1.5 rounded font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline"
-                >
-                  Use another account
-                </button>
-              </div>
             </div>
           )}
 

@@ -40,6 +40,8 @@ const StudentLoginPage = lazyNamed(() => import('./pages/student/StudentLoginPag
 const StudentOnboardingPage = lazyNamed(() => import('./pages/student/StudentOnboardingPage'), 'StudentOnboardingPage');
 const StudentProfilePage = lazyNamed(() => import('./pages/student/StudentProfilePage'), 'StudentProfilePage');
 const StudentSignUpPage = lazyNamed(() => import('./pages/student/StudentSignUpPage'), 'StudentSignUpPage');
+const StudentVerifyEmailPage = lazyNamed(() => import('./pages/student/StudentVerifyEmailPage'), 'StudentVerifyEmailPage');
+const StudentAuthActionPage = lazyNamed(() => import('./pages/student/StudentAuthActionPage'), 'StudentAuthActionPage');
 
 const AdminAnalyticsPage = lazyNamed(() => import('./pages/admin/AdminAnalyticsPage'), 'AdminAnalyticsPage');
 const AdminAnnouncementsPage = lazyNamed(() => import('./pages/admin/AdminAnnouncementsPage'), 'AdminAnnouncementsPage');
@@ -139,6 +141,8 @@ export function App() {
             {/* Student Auth & Profile */}
             <Route path="/student/login" element={<StudentLoginPage />} />
             <Route path="/student/signup" element={<StudentSignUpPage />} />
+            <Route path="/student/verify-email" element={<StudentVerifyEmailPage />} />
+            <Route path="/auth/action" element={<StudentAuthActionPage />} />
             <Route
               path="/student/onboarding"
               element={

@@ -25,15 +25,22 @@ export function RequireStudent({
     );
   }
 
-  if (!user || !isStudent || !emailVerified) {
+  if (user && isStudent && !emailVerified) {
+    return (
+      <Navigate
+        to="/student/verify-email"
+        replace
+        state={{ from: location.pathname }}
+      />
+    );
+  }
+
+  if (!user || !isStudent) {
     return (
       <Navigate
         to="/student/login"
         replace
-        state={{
-          from: location.pathname,
-          needsVerification: Boolean(user && isStudent && !emailVerified),
-        }}
+        state={{ from: location.pathname }}
       />
     );
   }
