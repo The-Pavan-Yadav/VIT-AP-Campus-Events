@@ -7,7 +7,6 @@ import { AUTHORIZED_SUPER_ADMIN_UID } from '../../lib/authRoles';
 import { formatFirestoreTimestamp } from '../../lib/firestoreData';
 import { FirebaseConnectivityReport, verifyFirebaseConnectivity } from '../../lib/firebase';
 import { superAdminApi } from '../../lib/superAdminApi';
-import { AdminAuditLog } from '../../types';
 
 function useEnrichedAuditLogs() {
   const {
@@ -17,6 +16,7 @@ function useEnrichedAuditLogs() {
     hasMoreAuditLogs,
     loadingMoreAuditLogs,
     loadMoreAuditLogs,
+    applyAuditLogsLocal,
     ensureCollectionLoaded,
     showToast,
   } = useAppState();
@@ -28,10 +28,6 @@ function useEnrichedAuditLogs() {
       ensureCollectionLoaded('logs'),
     ]);
   }, [ensureCollectionLoaded]);
-  const [apiLogs, setApiLogs] = useState<AdminAuditLog[] | null>(null);
-  const [apiHasMore, setApiHasMore] = useState<boolean>(false);
-  const [apiCursor, setApiCursor] = useState<string | null>(null);
-  const [apiLoadingMore, setApiLoadingMore] = useState<boolean>(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const enriched = useMemo(() => {
@@ -44,7 +40,7 @@ function useEnrichedAuditLogs() {
       }
     }
 
-    return (apiLogs ?? auditLogs).map((log) => {
+    return auditLogs.map((log) => {
       const resolvedName =
         log.adminName ||
         (log.adminId === 'SUPER-ADMIN'
@@ -60,22 +56,23 @@ function useEnrichedAuditLogs() {
         targetRecord: log.targetRecord || '—',
       };
     });
-  }, [admins, apiLogs, auditLogs]);
+  }, [admins, auditLogs]);
 
   const refreshFromServer = async () => {
     if (refreshing) return;
     setRefreshing(true);
     try {
       const idToken = await getVerifiedIdToken(false);
-      const res = await superAdminApi.listAuditLogs(idToken, 50);
-      setApiLogs(
+      const res = await superAdminApi.listAuditLogs(idToken, 20);
+      applyAuditLogsLocal(
         res.logs.map((l) => ({
           ...l,
+          rawTimestamp: typeof l.timestamp === 'string' ? l.timestamp : undefined,
           timestamp: formatFirestoreTimestamp(l.timestamp),
         })),
+        Boolean(res.hasMore),
+        false,
       );
-      setApiHasMore(Boolean(res.hasMore));
-      setApiCursor(res.nextCursor ?? null);
       showToast('Audit records synced from server', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to fetch audit logs', 'error');
@@ -85,31 +82,6 @@ function useEnrichedAuditLogs() {
   };
 
   const loadMore = async () => {
-    if (apiLogs !== null) {
-      if (!apiHasMore || !apiCursor || apiLoadingMore) return;
-      setApiLoadingMore(true);
-      try {
-        const idToken = await getVerifiedIdToken(false);
-        const res = await superAdminApi.listAuditLogs(idToken, 50, apiCursor);
-        const nextItems = res.logs.map((l) => ({
-          ...l,
-          timestamp: formatFirestoreTimestamp(l.timestamp),
-        }));
-        setApiLogs((prev) => {
-          const byId = new Map<string, AdminAuditLog>();
-          for (const item of prev ?? []) byId.set(item.id, item);
-          for (const item of nextItems) byId.set(item.id, item);
-          return Array.from(byId.values());
-        });
-        setApiHasMore(Boolean(res.hasMore));
-        setApiCursor(res.nextCursor ?? null);
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Unable to load more logs', 'error');
-      } finally {
-        setApiLoadingMore(false);
-      }
-      return;
-    }
     await loadMoreAuditLogs();
   };
 
@@ -118,8 +90,8 @@ function useEnrichedAuditLogs() {
     loading: auditLogsLoading,
     refreshing,
     refreshFromServer,
-    hasMore: apiLogs !== null ? apiHasMore : hasMoreAuditLogs,
-    loadingMore: apiLogs !== null ? apiLoadingMore : loadingMoreAuditLogs,
+    hasMore: hasMoreAuditLogs,
+    loadingMore: loadingMoreAuditLogs,
     loadMore,
   };
 }

@@ -6,7 +6,14 @@ import { useAppState } from '../../context/AppStateContext';
 import { usePortalShell } from '../../context/PortalShellContext';
 
 export function AdminFutureEventsPage() {
-  const { events, eventsLoading, ensureCollectionLoaded } = useAppState();
+  const {
+    events,
+    eventsLoading,
+    hasMoreEvents,
+    loadingMoreEvents,
+    loadMoreEvents,
+    ensureCollectionLoaded,
+  } = useAppState();
 
   useEffect(() => {
     void ensureCollectionLoaded('events');
@@ -79,6 +86,18 @@ export function AdminFutureEventsPage() {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+          {hasMoreEvents && (
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMoreEvents}
+                onClick={() => void loadMoreEvents()}
+                className="px-gutter-md py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm hover:border-light-primary dark:hover:border-dark-primary disabled:opacity-50"
+              >
+                {loadingMoreEvents ? 'Loading...' : 'Load More Scheduled & Future Events'}
+              </button>
             </div>
           )}
         </section>

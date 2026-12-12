@@ -40,8 +40,17 @@ const CATEGORY_OPTIONS: EventCategory[] = [
 ];
 
 export function AdminAiImportPage() {
-  const { events, pastEvents, addEvent, updateEvent, ensureCollectionLoaded, showToast } =
-    useAppState();
+  const {
+    events,
+    pastEvents,
+    hasMoreEvents,
+    loadingMoreEvents,
+    loadMoreEvents,
+    addEvent,
+    updateEvent,
+    ensureCollectionLoaded,
+    showToast,
+  } = useAppState();
   const { routeBase } = usePortalShell();
   const navigate = useNavigate();
 
@@ -945,6 +954,22 @@ export function AdminAiImportPage() {
                     </li>
                   ))}
                 </ul>
+              </div>
+            )}
+
+            {hasMoreEvents && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low/60 dark:bg-dark-surface-container-low/60 text-body-sm">
+                <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Duplicate check scanned {events.length} loaded active event(s).
+                </span>
+                <button
+                  type="button"
+                  disabled={loadingMoreEvents}
+                  onClick={() => void loadMoreEvents()}
+                  className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline disabled:opacity-50"
+                >
+                  {loadingMoreEvents ? 'Loading...' : 'Load more events to verify'}
+                </button>
               </div>
             )}
 

@@ -17,6 +17,9 @@ export function AdminFeaturedEventsPage() {
     pastEvents,
     eventsLoading,
     eventsError,
+    hasMoreEvents,
+    loadingMoreEvents,
+    loadMoreEvents,
     featuredConfig,
     orderedFeaturedEvents,
     ensureCollectionLoaded,
@@ -461,6 +464,18 @@ export function AdminFeaturedEventsPage() {
                   </div>
                 );
               })}
+            </div>
+          )}
+          {hasMoreEvents && (
+            <div className="pt-3 flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMoreEvents}
+                onClick={() => void loadMoreEvents()}
+                className="px-gutter-md py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm hover:border-light-primary dark:hover:border-dark-primary disabled:opacity-50"
+              >
+                {loadingMoreEvents ? 'Loading...' : 'Load More Published Events'}
+              </button>
             </div>
           )}
         </section>

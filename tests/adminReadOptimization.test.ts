@@ -150,6 +150,10 @@ function createBenchmarkFirestore() {
             if (!k.startsWith(`${col}/`)) continue;
             const ok = filters.every((f) => {
               if (f.op === '!=') return v[f.field] !== f.val;
+              if (f.op === '<') return String(v[f.field] ?? '') < String(f.val ?? '');
+              if (f.op === '<=') return String(v[f.field] ?? '') <= String(f.val ?? '');
+              if (f.op === '>') return String(v[f.field] ?? '') > String(f.val ?? '');
+              if (f.op === '>=') return String(v[f.field] ?? '') >= String(f.val ?? '');
               return v[f.field] === f.val;
             });
             if (!ok) continue;
@@ -413,26 +417,97 @@ test('Backend APIs optimize audit-logs, notifications overview, private headers,
   db._counts.reads = 0;
   db._counts.writes = 0;
 
-  // 1. Audit logs default limit is 30 (down from 100-200) and admins directory lookup is cached across requests
+  // 1. Audit logs default limit is standardized to 20 (cursor-paginated) and admins directory lookup is cached
   const logs1 = await invokeServer(db, 'GET', '/api/super-admin/audit-logs', 'super-token');
   assert.equal(logs1.statusCode, 200);
-  assert.equal(logs1.json.logs.length, 30);
+  assert.equal(logs1.json.logs.length, 20);
+  assert.equal(logs1.json.hasMore, true);
+  assert.ok(logs1.json.nextCursor);
+  assert.equal(logs1.json.logs[0].rawTimestamp, logs1.json.logs[0].timestamp);
   assert.equal(logs1.headers['Cache-Control'], 'private, no-store');
   const readsAfterFirstLog = db._counts.reads;
 
-  const logs2 = await invokeServer(db, 'GET', '/api/super-admin/audit-logs', 'super-token');
+  const logs2 = await invokeServer(
+    db,
+    'GET',
+    `/api/super-admin/audit-logs?before=${encodeURIComponent(logs1.json.nextCursor)}`,
+    'super-token',
+  );
   assert.equal(logs2.statusCode, 200);
-  // Second request reads ONLY 30 logs and skips the 3-doc admins scan because adminDirectoryLookup is cached
-  assert.equal(db._counts.reads - readsAfterFirstLog, 30);
+  assert.equal(logs2.json.logs.length, 20);
+  assert.equal(logs2.json.hasMore, true);
+  assert.equal(logs2.headers['Cache-Control'], 'private, no-store');
+  // Cursor request reads strictly the next page (+1 hasMore probe) and skips the 3-doc admins scan
+  assert.ok(db._counts.reads - readsAfterFirstLog <= 21);
 
-  // 2. Notification overview caps initial logs fetch to 30 & rejects unprivileged private cache
+  // Page 3 has remaining 10 of 50 logs and reports hasMore = false accurately
+  const logs3 = await invokeServer(
+    db,
+    'GET',
+    `/api/super-admin/audit-logs?before=${encodeURIComponent(logs2.json.nextCursor)}`,
+    'super-token',
+  );
+  assert.equal(logs3.statusCode, 200);
+  assert.equal(logs3.json.logs.length, 10);
+  assert.equal(logs3.json.hasMore, false);
+  assert.equal(logs3.json.nextCursor, null);
+
+  // 2. Dashboard stats in-place cache patching avoids re-running collection count queries after mutations
+  setCacheActiveUid('admin-1');
+  const mockDashboardStats = {
+    eventsActive: 10,
+    eventsPast: 5,
+    eventsPublished: 8,
+    eventsScheduled: 1,
+    eventsDraft: 1,
+    eventsOdAvailable: 4,
+    clubsTotal: 3,
+    studentsTotal: 25,
+    studentsActive: 24,
+    studentsSuspended: 1,
+    submissionsTotal: 4,
+    pendingSubmissions: 2,
+    issuesTotal: 3,
+    unresolvedIssues: 2,
+    highIssues: 1,
+    unreadMessages: 2,
+  };
+  let statsCountQueries = 0;
+  await cachedFetch(
+    'admin:dashboard_stats',
+    15 * 60_000,
+    async () => {
+      statsCountQueries += 1;
+      return mockDashboardStats;
+    },
+    { persistSession: true, estimatedDocCount: 15 },
+  );
+  patchCacheEntry<typeof mockDashboardStats>(
+    'admin:dashboard_stats',
+    (cur) => ({ ...cur, eventsOdAvailable: cur.eventsOdAvailable + 1, unreadMessages: cur.unreadMessages - 1 }),
+    true,
+  );
+  const patchedStats = await cachedFetch(
+    'admin:dashboard_stats',
+    15 * 60_000,
+    async () => {
+      statsCountQueries += 1;
+      return mockDashboardStats;
+    },
+    { persistSession: true, estimatedDocCount: 15 },
+  );
+  assert.equal(statsCountQueries, 1);
+  assert.equal(patchedStats.eventsOdAvailable, 5);
+  assert.equal(patchedStats.unreadMessages, 1);
+
+  // 3. Notification overview caps initial logs fetch to 30 & rejects unprivileged private cache
   db._counts.reads = 0;
   const ov1 = await invokeServer(db, 'GET', '/api/admin/notifications/overview', 'admin-token-1');
   assert.equal(ov1.statusCode, 200);
   assert.equal(ov1.json.history.length, 30);
   assert.equal(ov1.headers['Cache-Control'], 'private, no-store');
 
-  // 3. Multi-admin freshness endpoint performs strictly 1 audit doc read + cached actor check, exposes 0 PII
+  // 4. Multi-admin freshness endpoint performs strictly 1 audit doc read + cached actor check, exposes 0 PII
   db._counts.reads = 0;
   db._counts.writes = 0;
   const fresh1 = await invokeServer(db, 'GET', '/api/admin/freshness', 'admin-token-1');

@@ -41,6 +41,7 @@ import { auth, db } from '../lib/firebase';
 import {
   cachedFetch,
   claimSessionEventView,
+  getCacheEntry,
   invalidateCache,
   isQuotaOrUnavailableError,
   patchCacheEntry,
@@ -148,6 +149,7 @@ interface AppStateContextValue {
   applyAdminDeletedLocal: (uid: string) => void;
   applyPublicBannerLocal: (patch: Partial<PlatformSettings>) => void;
   applyAnalyticsResetLocal: (resetEventCounters: boolean, resetAt?: string) => void;
+  applyAuditLogsLocal: (items: AdminAuditLog[], hasMore: boolean, append?: boolean) => void;
   clubs: CampusClub[];
   clubsLoading: boolean;
   clubsError: string | null;
@@ -251,6 +253,7 @@ const PUBLIC_EVENTS_TTL_MS = 5 * 60_000;
 const PUBLIC_CONFIG_TTL_MS = 5 * 60_000;
 const CATEGORIES_TTL_MS = 15 * 60_000;
 const PRIVILEGED_COLLECTION_TTL_MS = 5 * 60_000;
+const DASHBOARD_STATS_TTL_MS = 15 * 60_000;
 const FRESHNESS_CHECK_COOLDOWN_MS = 90_000;
 
 const EVENTS_ADMIN_PAGE_SIZE = 25;
@@ -263,7 +266,7 @@ const SUBMISSIONS_PAGE_SIZE = 25;
 const ISSUES_PAGE_SIZE = 25;
 const MESSAGES_PAGE_SIZE = 25;
 const ADMINS_PAGE_SIZE = 25;
-const AUDIT_LOGS_PAGE_SIZE = 25;
+const AUDIT_LOGS_PAGE_SIZE = 20;
 
 interface PaginatedCachePayload<T> {
   items: T[];
@@ -998,6 +1001,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         invalidateCache('admin:issues');
         invalidateCache('admin:dashboard_stats');
       }
+      if (scopes.includes('messages')) {
+        invalidateCache('admin:messages');
+        invalidateCache('admin:dashboard_stats');
+      }
       if (scopes.includes('admins')) {
         invalidateCache('super_admin:admins');
       }
@@ -1135,9 +1142,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           auditLogsCursorRef.current = snapshot.docs[snapshot.docs.length - 1] ?? null;
           const items = snapshot.docs.map((docSnap) => {
             const data = docSnap.data();
+            const rawTimestamp = typeof data.timestamp === 'string' ? data.timestamp : undefined;
             return {
               id: docSnap.id,
               timestamp: formatFirestoreTimestamp(data.timestamp),
+              rawTimestamp,
               adminId: String(data.adminId ?? 'SYSTEM'),
               adminName:
                 typeof data.adminName === 'string' && data.adminName ? data.adminName : undefined,
@@ -1364,7 +1373,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const loadDashboardStatsCollection = useCallback(async (forceRefresh = false) => {
     const summary = await cachedFetch<DashboardStatsSummary>(
       'admin:dashboard_stats',
-      PRIVILEGED_COLLECTION_TTL_MS,
+      DASHBOARD_STATS_TTL_MS,
       async () => {
         const [
           eventsActiveSnap,
@@ -1381,7 +1390,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           issuesTotalSnap,
           unresolvedIssuesSnap,
           unreadMessagesSnap,
-          highIssuesSnap,
         ] = await Promise.all([
           getCountFromServer(query(collection(db, 'events'), where('lifecycleStatus', '!=', 'Completed'))),
           getCountFromServer(query(collection(db, 'events'), where('lifecycleStatus', '==', 'Completed'))),
@@ -1399,12 +1407,27 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           getCountFromServer(collection(db, 'reported_issues')),
           getCountFromServer(query(collection(db, 'reported_issues'), where('status', '!=', 'Resolved'))),
           getCountFromServer(query(collection(db, 'contact_messages'), where('status', '==', 'Unread'))),
-          getDocs(query(collection(db, 'reported_issues'), where('priority', '==', 'High'), limit(25))),
         ]);
 
-        const highIssues = highIssuesSnap.docs.filter(
-          (d) => String(d.data()?.status ?? '') !== 'Resolved',
-        ).length;
+        const unresolvedCount = unresolvedIssuesSnap.data().count;
+        let highIssues = 0;
+        if (unresolvedCount > 0) {
+          const cachedIssues = loadedScopesRef.current.has('issues')
+            ? getCacheEntry<PaginatedCachePayload<ReportedIssue>>('admin:issues')
+            : null;
+          if (cachedIssues && !cachedIssues.data.hasMore) {
+            highIssues = cachedIssues.data.items.filter(
+              (i) => i.status !== 'Resolved' && i.priority === 'High',
+            ).length;
+          } else {
+            const highIssuesSnap = await getDocs(
+              query(collection(db, 'reported_issues'), where('priority', '==', 'High'), limit(25)),
+            );
+            highIssues = highIssuesSnap.docs.filter(
+              (d) => String(d.data()?.status ?? '') !== 'Resolved',
+            ).length;
+          }
+        }
         const studentsTotal = studentsTotalSnap.data().count;
         const studentsActive = studentsActiveSnap.data().count;
 
@@ -1422,7 +1445,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           submissionsTotal: submissionsTotalSnap.data().count,
           pendingSubmissions: pendingSubsSnap.data().count,
           issuesTotal: issuesTotalSnap.data().count,
-          unresolvedIssues: unresolvedIssuesSnap.data().count,
+          unresolvedIssues: unresolvedCount,
           highIssues,
           unreadMessages: unreadMessagesSnap.data().count,
         };
@@ -1950,7 +1973,57 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [hasMoreAdmins, isSuperAdmin, loadAdminsCollection, loadingMoreAdmins]);
 
   const loadMoreAuditLogs = useCallback(async () => {
-    if (!isSuperAdmin) return;
+    if (!isSuperAdmin || !hasMoreAuditLogs || loadingMoreAuditLogs) return;
+    const lastRawTs = auditLogs[auditLogs.length - 1]?.rawTimestamp;
+    if (!auditLogsCursorRef.current && lastRawTs) {
+      setLoadingMoreAuditLogs(true);
+      try {
+        recordFirestoreRead('super_admin:logs', AUDIT_LOGS_PAGE_SIZE);
+        const snap = await getDocs(
+          query(
+            collection(db, 'admin_logs'),
+            orderBy('timestamp', 'desc'),
+            startAfter(lastRawTs),
+            limit(AUDIT_LOGS_PAGE_SIZE),
+          ),
+        );
+        auditLogsCursorRef.current = snap.docs[snap.docs.length - 1] ?? null;
+        const fetched = snap.docs.map((docSnap) => {
+          const data = docSnap.data();
+          const rawTimestamp = typeof data.timestamp === 'string' ? data.timestamp : undefined;
+          return {
+            id: docSnap.id,
+            timestamp: formatFirestoreTimestamp(data.timestamp),
+            rawTimestamp,
+            adminId: String(data.adminId ?? 'SYSTEM'),
+            adminName:
+              typeof data.adminName === 'string' && data.adminName ? data.adminName : undefined,
+            actorUid: typeof data.actorUid === 'string' ? data.actorUid : undefined,
+            event: String(data.event ?? ''),
+            targetRecord:
+              typeof data.targetRecord === 'string' && data.targetRecord
+                ? data.targetRecord
+                : undefined,
+            targetIp: String(data.targetIp ?? 'unknown'),
+          } as AdminAuditLog;
+        });
+        const nextHasMore = snap.docs.length === AUDIT_LOGS_PAGE_SIZE;
+        setHasMoreAuditLogs(nextHasMore);
+        setAuditLogs((prev) => {
+          const merged = mergePaginatedUnique(prev, fetched);
+          setCacheEntry<PaginatedCachePayload<AdminAuditLog>>(
+            'super_admin:logs',
+            { items: merged, hasMore: nextHasMore },
+            true,
+          );
+          return merged;
+        });
+      } finally {
+        setLoadingMoreAuditLogs(false);
+      }
+      return;
+    }
+
     await loadNextCollectionPage<AdminAuditLog>({
       hasMore: hasMoreAuditLogs,
       isLoadingMore: loadingMoreAuditLogs,
@@ -1970,9 +2043,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         ),
       mapDoc: (docSnap) => {
         const data = docSnap.data();
+        const rawTimestamp = typeof data.timestamp === 'string' ? data.timestamp : undefined;
         return {
           id: docSnap.id,
           timestamp: formatFirestoreTimestamp(data.timestamp),
+          rawTimestamp,
           adminId: String(data.adminId ?? 'SYSTEM'),
           adminName:
             typeof data.adminName === 'string' && data.adminName ? data.adminName : undefined,
@@ -1990,7 +2065,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         return auditLogsCursorRef.current;
       },
     });
-  }, [hasMoreAuditLogs, isSuperAdmin, loadAuditLogsCollection, loadingMoreAuditLogs]);
+  }, [auditLogs, hasMoreAuditLogs, isSuperAdmin, loadAuditLogsCollection, loadingMoreAuditLogs]);
 
   const savedEventIds = useMemo(() => {
     if (studentUser && isStudent && emailVerified && studentProfile) {
@@ -2075,6 +2150,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       );
     },
     [hasPrivilegedSession],
+  );
+
+  const patchDashboardStatsLocal = useCallback(
+    (updater: (prev: DashboardStatsSummary) => DashboardStatsSummary) => {
+      if (!loadedScopesRef.current.has('dashboard_stats')) return;
+      setDashboardStats((prev) => {
+        const next = updater(prev);
+        if (next === prev) return prev;
+        setCacheEntry('admin:dashboard_stats', next, true);
+        return next;
+      });
+    },
+    [],
   );
 
   const patchAdminEventCache = useCallback(
@@ -2209,6 +2297,23 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     invalidateCache('public:bootstrap');
   }, []);
 
+  const applyAuditLogsLocal = useCallback(
+    (items: AdminAuditLog[], hasMore: boolean, append = false) => {
+      setAuditLogs((prev) => {
+        const next = append ? mergePaginatedUnique(prev, items) : items;
+        setCacheEntry<PaginatedCachePayload<AdminAuditLog>>(
+          'super_admin:logs',
+          { items: next, hasMore },
+          true,
+        );
+        return next;
+      });
+      setHasMoreAuditLogs(hasMore);
+      loadedScopesRef.current.add('logs');
+    },
+    [],
+  );
+
   const syncFeaturedOrderDoc = async (
     nextOrder: string[],
     intervalSec = featuredConfig.featuredAutoplayIntervalSec,
@@ -2280,7 +2385,18 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         ),
       createdEvent,
     );
-    invalidateCache('admin:dashboard_stats');
+    patchDashboardStatsLocal((prev) => {
+      const isCompleted = createdEvent.lifecycleStatus === 'Completed';
+      return {
+        ...prev,
+        eventsActive: prev.eventsActive + (isCompleted ? 0 : 1),
+        eventsPast: prev.eventsPast + (isCompleted ? 1 : 0),
+        eventsPublished: prev.eventsPublished + (createdEvent.publishState === 'Published' ? 1 : 0),
+        eventsScheduled: prev.eventsScheduled + (createdEvent.publishState === 'Scheduled' ? 1 : 0),
+        eventsDraft: prev.eventsDraft + (createdEvent.publishState === 'Draft' ? 1 : 0),
+        eventsOdAvailable: prev.eventsOdAvailable + (createdEvent.odStatus === 'available' ? 1 : 0),
+      };
+    });
     if (isEligibleForFeaturedCarousel(createdEvent)) {
       await syncFeaturedOrderDoc([...featuredConfig.featuredEventOrder, ref.id]);
     }
@@ -2359,7 +2475,48 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       invalidateCache('events:');
       invalidateCache('public:bootstrap');
     }
-    invalidateCache('admin:dashboard_stats');
+    if (mergedNext && previous) {
+      const nextEv = { ...mergedNext, ...cleanPatch } as CampusEvent;
+      const wasCompleted = previous.lifecycleStatus === 'Completed';
+      const isCompleted = nextEv.lifecycleStatus === 'Completed';
+      patchDashboardStatsLocal((prevStats) => ({
+        ...prevStats,
+        eventsActive: Math.max(
+          0,
+          prevStats.eventsActive + (wasCompleted && !isCompleted ? 1 : !wasCompleted && isCompleted ? -1 : 0),
+        ),
+        eventsPast: Math.max(
+          0,
+          prevStats.eventsPast + (!wasCompleted && isCompleted ? 1 : wasCompleted && !isCompleted ? -1 : 0),
+        ),
+        eventsPublished: Math.max(
+          0,
+          prevStats.eventsPublished +
+            (nextEv.publishState === 'Published' ? 1 : 0) -
+            (previous.publishState === 'Published' ? 1 : 0),
+        ),
+        eventsScheduled: Math.max(
+          0,
+          prevStats.eventsScheduled +
+            (nextEv.publishState === 'Scheduled' ? 1 : 0) -
+            (previous.publishState === 'Scheduled' ? 1 : 0),
+        ),
+        eventsDraft: Math.max(
+          0,
+          prevStats.eventsDraft +
+            (nextEv.publishState === 'Draft' ? 1 : 0) -
+            (previous.publishState === 'Draft' ? 1 : 0),
+        ),
+        eventsOdAvailable: Math.max(
+          0,
+          prevStats.eventsOdAvailable +
+            (nextEv.odStatus === 'available' ? 1 : 0) -
+            (previous.odStatus === 'available' ? 1 : 0),
+        ),
+      }));
+    } else if (!mergedNext) {
+      invalidateCache('admin:dashboard_stats');
+    }
 
     if (mergedNext) {
       const stillEligible = isEligibleForFeaturedCarousel({
@@ -2444,7 +2601,29 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setRawEvents((prev) => prev.filter((ev) => ev.id !== id));
     setRawPastEvents((prev) => prev.filter((ev) => ev.id !== id));
     patchAdminEventCache((items) => items.filter((ev) => ev.id !== id), null, id);
-    invalidateCache('admin:dashboard_stats');
+    if (target) {
+      const wasCompleted = target.lifecycleStatus === 'Completed';
+      patchDashboardStatsLocal((prevStats) => ({
+        ...prevStats,
+        eventsActive: Math.max(0, prevStats.eventsActive - (wasCompleted ? 0 : 1)),
+        eventsPast: Math.max(0, prevStats.eventsPast - (wasCompleted ? 1 : 0)),
+        eventsPublished: Math.max(
+          0,
+          prevStats.eventsPublished - (target.publishState === 'Published' ? 1 : 0),
+        ),
+        eventsScheduled: Math.max(
+          0,
+          prevStats.eventsScheduled - (target.publishState === 'Scheduled' ? 1 : 0),
+        ),
+        eventsDraft: Math.max(0, prevStats.eventsDraft - (target.publishState === 'Draft' ? 1 : 0)),
+        eventsOdAvailable: Math.max(
+          0,
+          prevStats.eventsOdAvailable - (target.odStatus === 'available' ? 1 : 0),
+        ),
+      }));
+    } else {
+      invalidateCache('admin:dashboard_stats');
+    }
 
     if (featuredConfig.featuredEventOrder.includes(id)) {
       await syncFeaturedOrderDoc(featuredConfig.featuredEventOrder.filter((fid) => fid !== id));
@@ -2592,7 +2771,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       (items) => items.map((ev) => (ev.id === id ? { ...ev, odStatus } : ev)),
       target ? { ...target, odStatus } : null,
     );
-    invalidateCache('admin:dashboard_stats');
+    if (target) {
+      const delta = (odStatus === 'available' ? 1 : 0) - (target.odStatus === 'available' ? 1 : 0);
+      if (delta !== 0) {
+        patchDashboardStatsLocal((prevStats) => ({
+          ...prevStats,
+          eventsOdAvailable: Math.max(0, prevStats.eventsOdAvailable + delta),
+        }));
+      }
+    }
     await logAdminAction(
       `Updated OD Status -> ${odStatus} (${target?.title ?? id})`,
       `${target?.title ?? id} (${id})`,
@@ -2647,7 +2834,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }),
       true,
     );
-    invalidateCache('admin:dashboard_stats');
+    if (target?.status === 'Pending Review') {
+      patchDashboardStatsLocal((prevStats) => ({
+        ...prevStats,
+        pendingSubmissions: Math.max(0, prevStats.pendingSubmissions - 1),
+      }));
+    }
 
     if (decision === 'Approved' && target) {
       const initials = target.organizer
@@ -2731,7 +2923,21 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }),
       true,
     );
-    invalidateCache('admin:dashboard_stats');
+    if (currentIssue) {
+      const wasResolved = currentIssue.status === 'Resolved';
+      const isResolved = status === 'Resolved';
+      if (wasResolved !== isResolved) {
+        const delta = isResolved ? -1 : 1;
+        patchDashboardStatsLocal((prevStats) => ({
+          ...prevStats,
+          unresolvedIssues: Math.max(0, prevStats.unresolvedIssues + delta),
+          highIssues:
+            currentIssue.priority === 'High'
+              ? Math.max(0, prevStats.highIssues + delta)
+              : prevStats.highIssues,
+        }));
+      }
+    }
     await logAdminAction(`Updated Issue ${id} -> ${status}`, `Issue (${id})`);
     showToast(`Issue marked ${status}`, 'success');
   };
@@ -2768,7 +2974,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }),
       true,
     );
-    invalidateCache('admin:dashboard_stats');
+    if (currentMessage) {
+      const delta = (status === 'Unread' ? 1 : 0) - (currentMessage.status === 'Unread' ? 1 : 0);
+      if (delta !== 0) {
+        patchDashboardStatsLocal((prevStats) => ({
+          ...prevStats,
+          unreadMessages: Math.max(0, prevStats.unreadMessages + delta),
+        }));
+      }
+    }
   };
 
   const toggleCategory = async (id: string) => {
@@ -2849,7 +3063,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setCacheEntry(`clubs:single:admin:${ref.id}`, createdClub, true);
     invalidateCache('clubs:public');
     invalidateCache('public:bootstrap');
-    invalidateCache('admin:dashboard_stats');
+    patchDashboardStatsLocal((prevStats) => ({
+      ...prevStats,
+      clubsTotal: prevStats.clubsTotal + 1,
+    }));
     await logAdminAction(
       `${clean.publishState === 'Published' ? 'Published' : 'Saved Draft'} Club: ${clean.name}`,
       `${clean.name} (${ref.id})`,
@@ -2922,7 +3139,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     invalidateCache(`clubs:single:admin:${id}`);
     invalidateCache('clubs:public');
     invalidateCache('public:bootstrap');
-    invalidateCache('admin:dashboard_stats');
+    patchDashboardStatsLocal((prevStats) => ({
+      ...prevStats,
+      clubsTotal: Math.max(0, prevStats.clubsTotal - 1),
+    }));
     await logAdminAction(
       `Deleted Club: ${target?.name ?? id}`,
       `${target?.name ?? id} (${id})`,
@@ -3006,6 +3226,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         applyAdminDeletedLocal,
         applyPublicBannerLocal,
         applyAnalyticsResetLocal,
+        applyAuditLogsLocal,
         clubs,
         clubsLoading,
         clubsError,

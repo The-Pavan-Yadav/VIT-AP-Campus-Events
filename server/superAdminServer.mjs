@@ -311,6 +311,10 @@ function inferMutationScopesFromAuditEvent(eventText = '') {
     scopes.add('issues');
     scopes.add('dashboard_stats');
   }
+  if (/message|contact/.test(text)) {
+    scopes.add('messages');
+    scopes.add('dashboard_stats');
+  }
   if (/student/.test(text)) {
     scopes.add('students');
     scopes.add('dashboard_stats');
@@ -565,8 +569,8 @@ async function runScheduledAutomationCycle(
   };
 }
 
-const PUBLIC_BOOTSTRAP_TTL_MS = 120_000;
-const PUBLISHED_EVENT_EXISTENCE_TTL_MS = 120_000;
+const PUBLIC_BOOTSTRAP_TTL_MS = 300_000;
+const PUBLISHED_EVENT_EXISTENCE_TTL_MS = 300_000;
 let publicBootstrapCache = null;
 let publicBootstrapInFlight = null;
 const publishedEventExistsCache = new Map();
@@ -1020,7 +1024,16 @@ function getAllowedCorsOrigin(req) {
   return first ?? '';
 }
 
-function buildCorsHeaders(req) {
+function buildCorsHeaders(req, { publicUncredentialed = false } = {}) {
+  if (publicUncredentialed) {
+    // Public read-only endpoints do not read cookies or Authorization headers; omitting Vary: Origin
+    // prevents CDN cache fragmentation across web, Android, and SSR requests.
+    return {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    };
+  }
   const origin = getAllowedCorsOrigin(req);
   const headers = {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
@@ -1031,6 +1044,18 @@ function buildCorsHeaders(req) {
     headers['Access-Control-Allow-Origin'] = origin;
   }
   return headers;
+}
+
+function isPublicReadCacheableRequest(req) {
+  const method = String(req?.method ?? '').toUpperCase();
+  const reqUrl = String(req?.url ?? '');
+  return (
+    method === 'GET' &&
+    (reqUrl.startsWith('/api/public/bootstrap') ||
+      reqUrl.startsWith('/api/public/events') ||
+      reqUrl.startsWith('/api/public/clubs') ||
+      reqUrl.startsWith('/api/public/app-update'))
+  );
 }
 
 function sendJson(res, req, statusCode, payload, extraHeaders = {}) {
@@ -1044,7 +1069,7 @@ function sendJson(res, req, statusCode, payload, extraHeaders = {}) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json',
     ...defaultCacheHeaders,
-    ...buildCorsHeaders(req),
+    ...buildCorsHeaders(req, { publicUncredentialed: isPublicReadCacheableRequest(req) }),
     ...extraHeaders,
   });
   res.end(payload === null ? '' : JSON.stringify(payload));
@@ -1259,12 +1284,12 @@ export async function handleApiRequest(req, res, deps = {}) {
     ) {
       const entry = await getCachedPublicBootstrap(adminDb, false);
       const cacheHeaders = {
-        'Cache-Control': 'public, max-age=15, s-maxage=60, stale-while-revalidate=120',
+        'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
         ETag: entry.etag,
       };
       if (req.headers['if-none-match'] === entry.etag) {
         res.writeHead(304, {
-          ...buildCorsHeaders(req),
+          ...buildCorsHeaders(req, { publicUncredentialed: true }),
           ...cacheHeaders,
         });
         res.end();
@@ -1302,12 +1327,12 @@ export async function handleApiRequest(req, res, deps = {}) {
     if (req.method === 'GET' && url.pathname === '/api/public/app-update') {
       const entry = await getCachedPublicAppUpdate(adminDb, false);
       const cacheHeaders = {
-        'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=120',
+        'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
         ETag: entry.etag,
       };
       if (req.headers['if-none-match'] === entry.etag) {
         res.writeHead(304, {
-          ...buildCorsHeaders(req),
+          ...buildCorsHeaders(req, { publicUncredentialed: true }),
           ...cacheHeaders,
         });
         res.end();
@@ -3076,19 +3101,21 @@ export async function handleApiRequest(req, res, deps = {}) {
     const superAdmin = await verifySuperAdminRequest(req, adminAuth);
 
     if (req.method === 'GET' && url.pathname === '/api/super-admin/audit-logs') {
-      const requestedLimit = Number(url.searchParams.get('limit') || 30);
+      const requestedLimit = Number(url.searchParams.get('limit') || 20);
       const safeLimit = Number.isFinite(requestedLimit)
         ? Math.min(200, Math.max(1, Math.round(requestedLimit)))
-        : 30;
+        : 20;
       const beforeCursor = url.searchParams.get('before')?.trim() || '';
 
       let logsQuery = adminDb.collection('admin_logs').orderBy('timestamp', 'desc');
       if (beforeCursor) {
         logsQuery = logsQuery.where('timestamp', '<', beforeCursor);
       }
-      const logsSnap = await logsQuery.limit(safeLimit).get();
+      const logsSnap = await logsQuery.limit(safeLimit + 1).get();
+      const pageDocs = logsSnap.docs.slice(0, safeLimit);
+      const hasMore = logsSnap.docs.length > safeLimit;
 
-      const needsAdminDirectoryLookup = logsSnap.docs.some((docSnap) => {
+      const needsAdminDirectoryLookup = pageDocs.some((docSnap) => {
         const d = docSnap.data();
         return (
           !d.adminName &&
@@ -3130,7 +3157,7 @@ export async function handleApiRequest(req, res, deps = {}) {
         }
       }
 
-      const logs = logsSnap.docs.map((docSnap) => {
+      const logs = pageDocs.map((docSnap) => {
         const data = docSnap.data();
         const adminId = String(data.adminId ?? 'SYSTEM');
         const actorUid = typeof data.actorUid === 'string' ? data.actorUid : undefined;
@@ -3141,9 +3168,11 @@ export async function handleApiRequest(req, res, deps = {}) {
           else if (actorUid && adminNameByUid.has(actorUid)) resolvedName = adminNameByUid.get(actorUid);
           else if (adminNameById.has(adminId)) resolvedName = adminNameById.get(adminId);
         }
+        const isoTs = typeof data.timestamp === 'string' ? data.timestamp : new Date().toISOString();
         return {
           id: docSnap.id,
-          timestamp: typeof data.timestamp === 'string' ? data.timestamp : new Date().toISOString(),
+          timestamp: isoTs,
+          rawTimestamp: isoTs,
           adminId,
           adminName: resolvedName || adminId,
           actorUid,
@@ -3153,12 +3182,14 @@ export async function handleApiRequest(req, res, deps = {}) {
         };
       });
 
-      const lastDoc = logsSnap.docs[logsSnap.docs.length - 1];
+      const lastDoc = pageDocs[pageDocs.length - 1];
       const nextCursor =
-        lastDoc && typeof lastDoc.data()?.timestamp === 'string' ? lastDoc.data().timestamp : null;
+        hasMore && lastDoc && typeof lastDoc.data()?.timestamp === 'string'
+          ? lastDoc.data().timestamp
+          : null;
       send(200, {
         logs,
-        hasMore: logsSnap.docs.length === safeLimit,
+        hasMore,
         nextCursor,
       });
       return;

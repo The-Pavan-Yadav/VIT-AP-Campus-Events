@@ -6,8 +6,16 @@ import { useAppState } from '../../context/AppStateContext';
 import { CampusEvent, OdStatus } from '../../types';
 
 export function AdminOdPage() {
-  const { events, eventsLoading, ensureCollectionLoaded, updateEventOdStatus, showToast } =
-    useAppState();
+  const {
+    events,
+    eventsLoading,
+    hasMoreEvents,
+    loadingMoreEvents,
+    loadMoreEvents,
+    ensureCollectionLoaded,
+    updateEventOdStatus,
+    showToast,
+  } = useAppState();
 
   useEffect(() => {
     void ensureCollectionLoaded('events');
@@ -96,6 +104,21 @@ export function AdminOdPage() {
             </tbody>
           </table>
         </div>
+        {hasMoreEvents && (
+          <div className="px-gutter-md py-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2 bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/50">
+            <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Showing {events.length} active events
+            </span>
+            <button
+              type="button"
+              disabled={loadingMoreEvents}
+              onClick={() => void loadMoreEvents()}
+              className="px-gutter-md py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm hover:border-light-primary dark:hover:border-dark-primary disabled:opacity-50"
+            >
+              {loadingMoreEvents ? 'Loading...' : 'Load More Events'}
+            </button>
+          </div>
+        )}
       </div>
 
       <Modal

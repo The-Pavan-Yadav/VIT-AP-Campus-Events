@@ -149,6 +149,7 @@ export interface AdminAccount {
 export interface AdminAuditLog {
   id: string;
   timestamp: string;
+  rawTimestamp?: string;
   adminId: string;
   adminName?: string;
   actorUid?: string;
