@@ -156,6 +156,10 @@ interface AppStateContextValue {
   hasMoreClubs: boolean;
   loadingMoreClubs: boolean;
   loadMoreClubs: () => Promise<void>;
+  publicClubs: CampusClub[];
+  publicClubsLoading: boolean;
+  publicClubsError: string | null;
+  ensurePublicClubsLoaded: (forceRefresh?: boolean) => Promise<void>;
   categories: AdminCategoryConfig[];
   savedEventIds: string[];
   studentsDirectory: StudentProfileData[];
@@ -233,6 +237,9 @@ interface AppStateContextValue {
     scope?: 'all' | 'events' | 'clubs' | 'admins' | 'students' | 'logs' | 'public' | 'analytics',
   ) => Promise<void>;
 }
+
+const PUBLIC_BOOTSTRAP_CACHE_KEY = 'public:bootstrap:v2';
+const PUBLIC_CLUBS_CACHE_KEY = 'clubs:public:v2';
 
 const AppStateContext = createContext<AppStateContextValue | undefined>(undefined);
 
@@ -390,6 +397,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [hasMoreClubs, setHasMoreClubs] = useState<boolean>(false);
   const [loadingMoreClubs, setLoadingMoreClubs] = useState<boolean>(false);
   const clubsCursorRef = useRef<QueryDocumentSnapshot | null>(null);
+
+  const [publicClubs, setPublicClubs] = useState<CampusClub[]>([]);
+  const publicClubsCountRef = useRef<number>(0);
+  publicClubsCountRef.current = publicClubs.length;
+  const [publicClubsLoading, setPublicClubsLoading] = useState<boolean>(false);
+  const [publicClubsError, setPublicClubsError] = useState<string | null>(null);
+  const publicClubsLoadedRef = useRef<boolean>(false);
+  const publicClubsInFlightRef = useRef<Promise<void> | null>(null);
 
   const [categories, setCategories] = useState<AdminCategoryConfig[]>([]);
   const [visitorSavedIds, setVisitorSavedIds] = useState<string[]>([]);
@@ -694,7 +709,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const loadClubs = useCallback(
     async (forceRefresh = false): Promise<QueryDocumentSnapshot | null> => {
-      const cacheKey = hasPrivilegedSession ? 'clubs:admin' : 'clubs:public';
+      const cacheKey = hasPrivilegedSession ? 'clubs:admin' : PUBLIC_CLUBS_CACHE_KEY;
       const ttl = hasPrivilegedSession ? PRIVILEGED_COLLECTION_TTL_MS : PUBLIC_EVENTS_TTL_MS;
       const pageSize = hasPrivilegedSession ? CLUBS_ADMIN_PAGE_SIZE : CLUBS_PUBLIC_PAGE_SIZE;
 
@@ -759,6 +774,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setClubsLoading(false);
         setClubsError(null);
         loadedScopesRef.current.add('clubs');
+        if (!hasPrivilegedSession) {
+          setPublicClubs(mapped.filter((c) => c.publishState === 'Published'));
+          setPublicClubsLoading(false);
+          setPublicClubsError(null);
+          publicClubsLoadedRef.current = true;
+        }
         return clubsCursorRef.current;
       } catch (err) {
         if (isQuotaOrUnavailableError(err) && clubsCountRef.current > 0) {
@@ -877,12 +898,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     async (forceRefresh = false) => {
       if (rawEventsCountRef.current === 0) setEventsLoading(true);
       if (clubsCountRef.current === 0) setClubsLoading(true);
+      if (publicClubsCountRef.current === 0) setPublicClubsLoading(true);
       setEventsError(null);
       setClubsError(null);
+      setPublicClubsError(null);
 
       try {
         const payload = await cachedFetch<PublicBootstrapResponse>(
-          'public:bootstrap',
+          PUBLIC_BOOTSTRAP_CACHE_KEY,
           PUBLIC_EVENTS_TTL_MS,
           () => publicMetricsApi.fetchPublicBootstrap(forceRefresh),
           { forceRefresh, persistSession: true },
@@ -907,6 +930,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         setHasMoreClubs(false);
         setClubsLoading(false);
         setClubsError(null);
+
+        setPublicClubs(mappedClubs.filter((c) => c.publishState === 'Published'));
+        setPublicClubsLoading(false);
+        setPublicClubsError(null);
+        publicClubsLoadedRef.current = true;
 
         setCategories(mappedCategories);
 
@@ -939,6 +967,82 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     },
     [loadClubs, loadEvents, loadPublicConfigAndCategories],
   );
+
+  const ensurePublicClubsLoaded = useCallback(async (forceRefresh = false) => {
+    if (!forceRefresh && publicClubsLoadedRef.current && publicClubsCountRef.current > 0) {
+      return;
+    }
+    if (!forceRefresh && publicClubsInFlightRef.current) {
+      return publicClubsInFlightRef.current;
+    }
+
+    const task = (async () => {
+      if (publicClubsCountRef.current === 0) {
+        setPublicClubsLoading(true);
+      }
+      setPublicClubsError(null);
+
+      try {
+        const payload = await cachedFetch<PublicBootstrapResponse>(
+          PUBLIC_BOOTSTRAP_CACHE_KEY,
+          PUBLIC_EVENTS_TTL_MS,
+          () => publicMetricsApi.fetchPublicBootstrap(forceRefresh),
+          { forceRefresh, persistSession: true },
+        );
+        const mappedPublished = (Array.isArray(payload.clubs) ? payload.clubs : [])
+          .map((item) => mapDocToClub(String(item.id ?? ''), item))
+          .filter((clubItem) => clubItem.publishState === 'Published')
+          .sort((a, b) => a.name.localeCompare(b.name));
+        setPublicClubs(mappedPublished);
+        setPublicClubsLoading(false);
+        setPublicClubsError(null);
+        publicClubsLoadedRef.current = true;
+      } catch (bootstrapErr) {
+        try {
+          const fallbackPage = await cachedFetch<PaginatedCachePayload<CampusClub>>(
+            PUBLIC_CLUBS_CACHE_KEY,
+            PUBLIC_EVENTS_TTL_MS,
+            async () => {
+              const clubsRef = collection(db, 'clubs');
+              const snapshot = await getDocs(
+                query(
+                  clubsRef,
+                  where('publishState', '==', 'Published'),
+                  limit(CLUBS_PUBLIC_PAGE_SIZE),
+                ),
+              );
+              const list = snapshot.docs
+                .map((docSnap) =>
+                  mapDocToClub(docSnap.id, docSnap.data() as Record<string, unknown>),
+                )
+                .sort((a, b) => a.name.localeCompare(b.name));
+              return { items: list, hasMore: false };
+            },
+            { forceRefresh, persistSession: true, estimatedDocCount: CLUBS_PUBLIC_PAGE_SIZE },
+          );
+          const mapped = Array.isArray(fallbackPage) ? fallbackPage : fallbackPage.items;
+          setPublicClubs(mapped);
+          setPublicClubsLoading(false);
+          setPublicClubsError(null);
+          publicClubsLoadedRef.current = true;
+        } catch (fallbackErr) {
+          setPublicClubsError(
+            fallbackErr instanceof Error
+              ? fallbackErr.message
+              : bootstrapErr instanceof Error
+                ? bootstrapErr.message
+                : 'Unable to load clubs right now. Please try again.',
+          );
+          setPublicClubsLoading(false);
+        }
+      } finally {
+        publicClubsInFlightRef.current = null;
+      }
+    })();
+
+    publicClubsInFlightRef.current = task;
+    return task;
+  }, []);
 
   const checkMultiAdminFreshness = useCallback(async () => {
     if (!hasPrivilegedSession) return;
@@ -1607,7 +1711,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const loadClubById = useCallback(
     async (id: string): Promise<CampusClub | null> => {
       if (!id) return null;
-      const existing = clubs.find((c) => c.id === id);
+      const existing = clubs.find((c) => c.id === id) ?? publicClubs.find((c) => c.id === id);
       if (existing) return existing;
 
       try {
@@ -1627,12 +1731,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             ? prev
             : [...prev, fetched].sort((a, b) => a.name.localeCompare(b.name)),
         );
+        if (fetched.publishState === 'Published') {
+          setPublicClubs((prev) =>
+            prev.some((c) => c.id === fetched.id)
+              ? prev
+              : [...prev, fetched].sort((a, b) => a.name.localeCompare(b.name)),
+          );
+        }
         return fetched;
       } catch {
         return null;
       }
     },
-    [clubs, hasPrivilegedSession],
+    [clubs, hasPrivilegedSession, publicClubs],
   );
 
   const refreshData = useCallback(
@@ -1658,15 +1769,23 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       if (scope === 'clubs' || scope === 'all') {
         invalidateCache('clubs:');
         invalidateCache('public:bootstrap');
+        publicClubsLoadedRef.current = false;
         await loadClubs(true);
+        if (publicClubsCountRef.current > 0) {
+          await ensurePublicClubsLoaded(true);
+        }
       }
       if (scope === 'public' || scope === 'all') {
         invalidateCache('public:bootstrap');
         invalidateCache('public_config:');
         invalidateCache('categories:');
+        publicClubsLoadedRef.current = false;
         if (hasPrivilegedSession) {
           invalidateCache('admin:platform_settings');
           await loadPublicConfigAndCategories(true, loadedScopesRef.current.has('categories'));
+          if (publicClubsCountRef.current > 0) {
+            await ensurePublicClubsLoaded(true);
+          }
         } else {
           await loadPublicBootstrap(true);
         }
@@ -1706,6 +1825,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [
+      ensurePublicClubsLoaded,
       hasPrivilegedSession,
       isSuperAdmin,
       loadAdminsCollection,
@@ -1725,7 +1845,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   );
 
   const loadMoreClubs = useCallback(async () => {
-    const cacheKey = hasPrivilegedSession ? 'clubs:admin' : 'clubs:public';
+    const cacheKey = hasPrivilegedSession ? 'clubs:admin' : PUBLIC_CLUBS_CACHE_KEY;
     const pageSize = hasPrivilegedSession ? CLUBS_ADMIN_PAGE_SIZE : CLUBS_PUBLIC_PAGE_SIZE;
     await loadNextCollectionPage<CampusClub>({
       hasMore: hasMoreClubs,
@@ -3050,6 +3170,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       id: ref.id,
     };
     setClubs((prev) => [...prev, createdClub].sort((a, b) => a.name.localeCompare(b.name)));
+    if (createdClub.publishState === 'Published') {
+      setPublicClubs((prev) =>
+        [...prev.filter((c) => c.id !== ref.id), createdClub].sort((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
+      );
+    }
     patchCacheEntry<PaginatedCachePayload<CampusClub>>(
       'clubs:admin',
       (cur) => ({
@@ -3063,6 +3190,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setCacheEntry(`clubs:single:admin:${ref.id}`, createdClub, true);
     invalidateCache('clubs:public');
     invalidateCache('public:bootstrap');
+    void auth.currentUser
+      ?.getIdToken()
+      .then((token) => publicMetricsApi.invalidatePublicCache(token))
+      .catch(() => undefined);
     patchDashboardStatsLocal((prevStats) => ({
       ...prevStats,
       clubsTotal: prevStats.clubsTotal + 1,
@@ -3107,6 +3238,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         .map((c) => (c.id === id ? { ...c, ...clean, id } : c))
         .sort((a, b) => a.name.localeCompare(b.name)),
     );
+    setPublicClubs((prev) => {
+      if (clean.publishState !== 'Published') {
+        return prev.filter((c) => c.id !== id);
+      }
+      const nextList = prev.some((c) => c.id === id)
+        ? prev.map((c) => (c.id === id ? { ...c, ...clean, id } : c))
+        : [...prev, updatedClub];
+      return nextList.sort((a, b) => a.name.localeCompare(b.name));
+    });
     patchCacheEntry<PaginatedCachePayload<CampusClub>>(
       'clubs:admin',
       (cur) => ({
@@ -3120,6 +3260,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setCacheEntry(`clubs:single:admin:${id}`, updatedClub, true);
     invalidateCache('clubs:public');
     invalidateCache('public:bootstrap');
+    void auth.currentUser
+      ?.getIdToken()
+      .then((token) => publicMetricsApi.invalidatePublicCache(token))
+      .catch(() => undefined);
     await logAdminAction(`Updated Club: ${clean.name}`, `${clean.name} (${id})`);
     if (clean.publishState === 'Published' && clean.recruitmentStatus === 'Recruiting Now') {
       triggerAutoPush({ triggerType: 'club_recruitment', clubId: id });
@@ -3131,6 +3275,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     const target = clubs.find((c) => c.id === id);
     await deleteDoc(doc(db, 'clubs', id));
     setClubs((prev) => prev.filter((c) => c.id !== id));
+    setPublicClubs((prev) => prev.filter((c) => c.id !== id));
     patchCacheEntry<PaginatedCachePayload<CampusClub>>(
       'clubs:admin',
       (cur) => ({ ...cur, items: cur.items.filter((c) => c.id !== id) }),
@@ -3139,6 +3284,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     invalidateCache(`clubs:single:admin:${id}`);
     invalidateCache('clubs:public');
     invalidateCache('public:bootstrap');
+    void auth.currentUser
+      ?.getIdToken()
+      .then((token) => publicMetricsApi.invalidatePublicCache(token))
+      .catch(() => undefined);
     patchDashboardStatsLocal((prevStats) => ({
       ...prevStats,
       clubsTotal: Math.max(0, prevStats.clubsTotal - 1),
@@ -3233,6 +3382,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         hasMoreClubs,
         loadingMoreClubs,
         loadMoreClubs,
+        publicClubs,
+        publicClubsLoading,
+        publicClubsError,
+        ensurePublicClubsLoaded,
         categories,
         savedEventIds,
         studentsDirectory,

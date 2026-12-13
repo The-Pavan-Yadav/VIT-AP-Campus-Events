@@ -7,27 +7,47 @@ import { useSuperAdminAuth } from '../../context/SuperAdminAuthContext';
 import {
   formatClubDateLabel,
   getClubCategoryIcon,
+  getPublicRecruitmentLabel,
   getRecruitmentBadgeClasses,
   isClubApplyAvailable,
 } from '../../lib/clubHelpers';
 
 export function ClubDetailsPage() {
   const { id } = useParams<{ id: string }>();
-  const { clubs, clubsLoading, clubsError, events, ensureCollectionLoaded } = useAppState();
+  const {
+    clubs,
+    clubsLoading,
+    clubsError,
+    publicClubs,
+    publicClubsLoading,
+    publicClubsError,
+    events,
+    ensureCollectionLoaded,
+    ensurePublicClubsLoaded,
+    loadClubById,
+  } = useAppState();
   const { isAdmin } = useAdminAuth();
   const { isSuperAdmin } = useSuperAdminAuth();
   const isPrivileged = isAdmin || isSuperAdmin;
 
   useEffect(() => {
+    void ensurePublicClubsLoaded();
     if (isPrivileged) {
       void ensureCollectionLoaded('clubs');
     }
-  }, [ensureCollectionLoaded, isPrivileged]);
+    if (id) {
+      void loadClubById(id);
+    }
+  }, [ensureCollectionLoaded, ensurePublicClubsLoaded, id, isPrivileged, loadClubById]);
 
   const club = useMemo(
     () =>
+      (isPrivileged
+        ? clubs.find((c) => c.id === id)
+        : undefined) ??
+      publicClubs.find((c) => c.id === id && c.publishState === 'Published') ??
       clubs.find((c) => c.id === id && (c.publishState === 'Published' || isPrivileged)),
-    [clubs, id, isPrivileged],
+    [clubs, id, isPrivileged, publicClubs],
   );
 
   const upcomingClubEvents = useMemo(() => {
@@ -43,24 +63,26 @@ export function ClubDetailsPage() {
   }, [club, events]);
 
   if (!club) {
+    const stillLoading = publicClubsLoading || (isPrivileged && clubsLoading);
+    const activeError = publicClubsError || clubsError;
     return (
       <PublicLayout>
         <div className="max-w-3xl mx-auto px-4 md:px-gutter-lg py-gutter-xl">
           <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
             <span className="material-symbols-outlined text-[36px] text-light-outline dark:text-dark-outline">
-              {clubsLoading ? 'hourglass_top' : clubsError ? 'cloud_off' : 'groups'}
+              {stillLoading ? 'hourglass_top' : activeError ? 'cloud_off' : 'groups'}
             </span>
-            {clubsLoading ? (
+            {stillLoading ? (
               <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Loading...
               </p>
             ) : (
               <>
                 <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                  {clubsError ? 'Unable to load club' : 'Club not found'}
+                  {activeError ? 'Unable to load club' : 'Club not found'}
                 </h1>
                 <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
-                  {clubsError || 'This club profile may have been removed or is not yet published.'}
+                  {activeError || 'This club profile may have been removed or is not yet published.'}
                 </p>
               </>
             )}
@@ -136,7 +158,7 @@ export function ClubDetailsPage() {
             <span
               className={`px-2.5 py-0.5 rounded-full font-label text-label-sm ${getRecruitmentBadgeClasses(club.recruitmentStatus)}`}
             >
-              {club.recruitmentStatus}
+              {getPublicRecruitmentLabel(club.recruitmentStatus)}
             </span>
           </div>
 
@@ -315,7 +337,7 @@ export function ClubDetailsPage() {
               <span
                 className={`px-2.5 py-0.5 rounded-full font-label text-label-sm ${getRecruitmentBadgeClasses(club.recruitmentStatus)}`}
               >
-                {club.recruitmentStatus}
+                {getPublicRecruitmentLabel(club.recruitmentStatus)}
               </span>
             </div>
 
@@ -399,7 +421,7 @@ export function ClubDetailsPage() {
                     ? `Applications are scheduled to open soon${openDateLabel ? ` (${openDateLabel})` : ''}.`
                     : club.recruitmentStatus === 'Recruitment Closed'
                       ? 'This recruitment cycle has closed.'
-                      : 'This club is not currently accepting new applications.'}
+                      : 'Recruitment details have not been announced for this cycle yet.'}
               </div>
             )}
           </aside>

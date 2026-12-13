@@ -69,7 +69,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
       )}
 
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 h-12 md:h-16 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <header className="sticky top-0 z-40 h-12 md:h-16 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
         <div className="max-w-7xl mx-auto h-full px-2.5 sm:px-3 md:px-gutter-lg flex items-center justify-between gap-1.5 md:gap-gutter-md">
           <div className="flex items-center gap-gutter-md lg:gap-gutter-xl min-w-0 flex-1 md:flex-initial">
             <Link to="/" className="flex items-center gap-1.5 md:gap-gutter-sm min-w-0">
@@ -169,7 +169,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
 
         {/* Mobile Dropdown Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-4 py-3 flex flex-col gap-1">
+          <div className="md:hidden relative z-50 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-4 py-3 flex flex-col gap-1 shadow-md max-h-[calc(100dvh-3rem)] overflow-y-auto">
             {[
               { to: '/', label: 'Discover Events', end: true },
               { to: '/calendar', label: 'Calendar' },
@@ -221,13 +221,15 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 pb-16 md:pb-0">{children}</main>
+      <main className="flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0 scroll-pt-14 md:scroll-pt-20">
+        {children}
+      </main>
 
       {/* Desktop / Tablet Footer with Discreet Admin Shield */}
       <footer
         className={`${
           hideFooterOnMobile ? 'hidden md:block' : 'block'
-        } border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface pb-20 md:pb-0`}
+        } border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-0`}
       >
         <div className="max-w-7xl mx-auto px-4 md:px-gutter-lg py-gutter-xl">
           <div className="grid grid-cols-2 lg:grid-cols-12 gap-gutter-lg pb-gutter-lg border-b border-light-outline-variant dark:border-dark-outline-variant">

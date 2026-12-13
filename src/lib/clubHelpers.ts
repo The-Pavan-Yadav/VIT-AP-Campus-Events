@@ -32,6 +32,13 @@ export function getClubCategoryIcon(category?: string): string {
   return CATEGORY_ICON_MAP[category] ?? 'groups';
 }
 
+export function getPublicRecruitmentLabel(status?: ClubRecruitmentStatus): string {
+  if (!status || status === 'Not Recruiting') {
+    return 'Not Announced';
+  }
+  return status;
+}
+
 export function getRecruitmentBadgeClasses(status?: ClubRecruitmentStatus): string {
   switch (status) {
     case 'Recruiting Now':

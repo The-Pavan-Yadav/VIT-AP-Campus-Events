@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
   formatClubDateLabel,
   getClubCategoryIcon,
+  getPublicRecruitmentLabel,
   getRecruitmentBadgeClasses,
   isClubApplyAvailable,
   sanitizeClubInput,
@@ -103,4 +106,32 @@ test('Public analytics trackers recognize /clubs routes while excluding admin cl
   assert.equal(isPublicTrafficPathServer('/clubs'), true);
   assert.equal(isPublicTrafficPathServer('/clubs/gdg-vitap'), true);
   assert.equal(isPublicTrafficPathServer('/admin/clubs/recruitment'), false);
+});
+
+test('getPublicRecruitmentLabel displays "Not Announced" for unknown statuses while preserving confirmed statuses', () => {
+  assert.equal(getPublicRecruitmentLabel('Not Recruiting'), 'Not Announced');
+  assert.equal(getPublicRecruitmentLabel(undefined), 'Not Announced');
+  assert.equal(getPublicRecruitmentLabel('Recruiting Now'), 'Recruiting Now');
+  assert.equal(getPublicRecruitmentLabel('Opening Soon'), 'Opening Soon');
+  assert.equal(getPublicRecruitmentLabel('Recruitment Closed'), 'Recruitment Closed');
+});
+
+test('Public Clubs directory uses compact 2-column mobile grid and full publicClubs directory loader', () => {
+  const clubsPageSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/public/ClubsPage.tsx'),
+    'utf8',
+  );
+  const appStateSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/context/AppStateContext.tsx'),
+    'utf8',
+  );
+
+  assert.match(clubsPageSource, /ensurePublicClubsLoaded/);
+  assert.match(clubsPageSource, /grid-cols-2 lg:grid-cols-3/);
+  assert.match(clubsPageSource, /grid-cols-2 lg:grid-cols-4/);
+  assert.match(clubsPageSource, /line-clamp-2/);
+  assert.match(clubsPageSource, /getPublicRecruitmentLabel/);
+
+  assert.match(appStateSource, /public:bootstrap:v2/);
+  assert.match(appStateSource, /clubs:public:v2/);
 });
