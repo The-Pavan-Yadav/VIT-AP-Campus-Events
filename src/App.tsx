@@ -4,6 +4,7 @@ import { RequireAdmin } from './components/auth/RequireAdmin';
 import { RequireStudent } from './components/auth/RequireStudent';
 import { RequireSuperAdmin } from './components/auth/RequireSuperAdmin';
 import { PublicAnalyticsTracker } from './components/analytics/PublicAnalyticsTracker';
+import { BrandLogo } from './components/common/BrandLogo';
 import { ToastBanner } from './components/common/ToastBanner';
 import { AdminAuthProvider } from './context/AdminAuthContext';
 import { AppStateProvider } from './context/AppStateContext';
@@ -96,9 +97,7 @@ const SuperAdminNotificationsPage = lazyNamed(
 function RouteFallback() {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-light-background dark:bg-dark-background text-light-on-surface-variant dark:text-dark-on-surface-variant">
-      <span className="material-symbols-outlined text-[32px] text-light-primary dark:text-dark-primary animate-pulse">
-        hourglass_top
-      </span>
+      <BrandLogo size="lg" rounded="rounded-lg" className="animate-pulse" />
       <span className="font-body text-body-md">Loading...</span>
     </div>
   );

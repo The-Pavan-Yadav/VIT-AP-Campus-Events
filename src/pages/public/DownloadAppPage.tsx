@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { BRAND_LOGO_SRC } from '../../components/common/BrandLogo';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
-import { useTheme } from '../../context/ThemeContext';
 import { cachedFetch } from '../../lib/firestoreCache';
 import { publicMetricsApi } from '../../lib/superAdminApi';
 import { PublicAppUpdateResponse } from '../../types';
@@ -236,7 +236,11 @@ function AndroidDeviceMockup({
           }`}
         >
           <div className="flex items-center gap-1.5 min-w-0">
-            <img src={appLogoSrc} alt="" className="w-4 h-4 rounded object-cover shrink-0" />
+            <img
+              src={appLogoSrc}
+              alt=""
+              className="w-4 h-4 rounded object-contain bg-[#F8F7F4] border border-black/10 dark:border-white/15 shrink-0"
+            />
             <span
               className={`font-title text-light-on-surface dark:text-dark-on-surface truncate ${
                 compact ? 'text-[11px]' : 'text-[12px]'
@@ -571,7 +575,6 @@ function AndroidDeviceMockup({
 }
 
 export function DownloadAppPage() {
-  const { theme } = useTheme();
   const { events, showToast } = useAppState();
 
   const [releaseState, setReleaseState] = useState<PublicAppUpdateResponse | null>(null);
@@ -642,7 +645,7 @@ export function DownloadAppPage() {
 
   const publishedDateLabel = formatReleaseDate(latestRelease?.publishedAt);
   const downloadHost = extractDownloadHost(latestRelease?.downloadUrl);
-  const appLogoSrc = theme === 'dark' ? '/assets/logo-dark.png' : '/assets/logo-light.png';
+  const appLogoSrc = BRAND_LOGO_SRC;
 
   const sampleEvents = useMemo(() => events.slice(0, 3), [events]);
 
@@ -689,7 +692,7 @@ export function DownloadAppPage() {
             <img
               src={appLogoSrc}
               alt="VIT AP Campus Events Android App"
-              className="w-full h-full rounded-[14px] sm:rounded-[18px] object-cover"
+              className="w-full h-full rounded-[14px] sm:rounded-[18px] object-contain bg-[#F8F7F4]"
             />
           </div>
 
@@ -1252,7 +1255,7 @@ export function DownloadAppPage() {
             <img
               src={appLogoSrc}
               alt=""
-              className="w-8 h-8 rounded-lg object-cover shrink-0 border border-light-outline-variant dark:border-dark-outline-variant"
+              className="w-8 h-8 rounded-lg object-contain bg-[#F8F7F4] shrink-0 border border-light-outline-variant dark:border-dark-outline-variant"
             />
             <div className="min-w-0">
               <p className="font-title text-[12.5px] leading-tight text-light-on-surface dark:text-dark-on-surface truncate">

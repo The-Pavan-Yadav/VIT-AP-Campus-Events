@@ -36,7 +36,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     });
     const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (favicon) {
-      favicon.href = theme === 'dark' ? '/assets/logo-dark.png' : '/assets/logo-light.png';
+      favicon.href = '/assets/favicon-v2-64.png';
     }
     try {
       localStorage.setItem('vitap-theme', theme);
