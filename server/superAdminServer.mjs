@@ -836,7 +836,7 @@ async function getCachedPublicBootstrap(adminDb, forceRefresh = false) {
   publicBootstrapInFlight = (async () => {
     const [eventsSnap, clubsSnap, categoriesSnap, globalSnap, featuredSnap] = await Promise.all([
       adminDb.collection('events').where('publishState', '==', 'Published').limit(100).get(),
-      adminDb.collection('clubs').where('publishState', '==', 'Published').limit(100).get(),
+      adminDb.collection('clubs').where('publishState', '==', 'Published').limit(200).get(),
       adminDb.collection('categories').limit(50).get(),
       adminDb.collection('public_config').doc('global').get(),
       adminDb.collection('public_config').doc('featured').get(),
