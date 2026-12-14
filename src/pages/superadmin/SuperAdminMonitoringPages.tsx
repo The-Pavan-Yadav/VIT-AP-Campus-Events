@@ -23,10 +23,7 @@ function useEnrichedAuditLogs() {
   const { getVerifiedIdToken } = useSuperAdminAuth();
 
   useEffect(() => {
-    void Promise.all([
-      ensureCollectionLoaded('admins'),
-      ensureCollectionLoaded('logs'),
-    ]);
+    void ensureCollectionLoaded('logs');
   }, [ensureCollectionLoaded]);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -67,11 +64,16 @@ function useEnrichedAuditLogs() {
       applyAuditLogsLocal(
         res.logs.map((l) => ({
           ...l,
-          rawTimestamp: typeof l.timestamp === 'string' ? l.timestamp : undefined,
+          rawTimestamp: typeof l.rawTimestamp === 'string'
+            ? l.rawTimestamp
+            : typeof l.timestamp === 'string'
+              ? l.timestamp
+              : undefined,
           timestamp: formatFirestoreTimestamp(l.timestamp),
         })),
         Boolean(res.hasMore),
         false,
+        res.nextCursor ?? null,
       );
       showToast('Audit records synced from server', 'success');
     } catch (err) {
@@ -97,7 +99,8 @@ function useEnrichedAuditLogs() {
 }
 
 export function SuperAdminRecentActivityPage() {
-  const { logs, loading, refreshing, refreshFromServer } = useEnrichedAuditLogs();
+  const { logs, loading, refreshing, refreshFromServer, hasMore, loadingMore, loadMore } =
+    useEnrichedAuditLogs();
   const [category, setCategory] = useState<'all' | 'events' | 'auth' | 'admins' | 'platform'>('all');
 
   const filtered = useMemo(() => {
@@ -169,7 +172,7 @@ export function SuperAdminRecentActivityPage() {
               No administrative events recorded for this filter.
             </p>
           ) : (
-            filtered.slice(0, 60).map((log) => (
+            filtered.map((log) => (
               <div
                 key={log.id}
                 className="p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-2"
@@ -189,6 +192,19 @@ export function SuperAdminRecentActivityPage() {
             ))
           )}
         </section>
+
+        {hasMore && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => void loadMore()}
+              disabled={loadingMore}
+              className="px-4 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-label text-label-sm text-light-primary dark:text-dark-primary disabled:opacity-50"
+            >
+              {loadingMore ? 'Loading more...' : 'Load More Activity (20)'}
+            </button>
+          </div>
+        )}
       </div>
     </SuperAdminLayout>
   );

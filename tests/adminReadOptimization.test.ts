@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { handleApiRequest, invalidatePublicBootstrapCache } from '../server/superAdminServer.mjs';
 import {
@@ -523,4 +525,83 @@ test('Backend APIs optimize audit-logs, notifications overview, private headers,
   const fresh2 = await invokeServer(db, 'GET', '/api/admin/freshness', 'admin-token-2');
   assert.equal(fresh2.statusCode, 200);
   assert.equal(fresh2.json.latestAuditId, fresh1.json.latestAuditId);
+});
+
+test('Enforces strict 20-record server audit pagination, lazy log loading, and shared 82-club public cache', async () => {
+  invalidatePublicBootstrapCache();
+  const db = createBenchmarkFirestore();
+  for (let i = 0; i < 82; i += 1) {
+    db._store.set(`clubs/club-${i}`, {
+      name: `Club ${String(i).padStart(2, '0')}`,
+      publishState: 'Published',
+      recruitmentStatus: 'Not Recruiting',
+    });
+  }
+
+  // 1. High legacy limit requests (?limit=300 / ?limit=200) are strictly capped to 20 records (<=21 log reads)
+  // First seed cached admins lookup via page 1, then measure capped page reads cleanly
+  await invokeServer(db, 'GET', '/api/super-admin/audit-logs?limit=20', 'super-token');
+  db._counts.reads = 0;
+  db._counts.writes = 0;
+
+  const highLimitRes = await invokeServer(
+    db,
+    'GET',
+    '/api/super-admin/audit-logs?limit=300',
+    'super-token',
+  );
+  assert.equal(highLimitRes.statusCode, 200);
+  assert.equal(highLimitRes.json.logs.length, 20);
+  assert.equal(highLimitRes.json.hasMore, true);
+  assert.ok(highLimitRes.json.nextCursor);
+  assert.ok(db._counts.reads <= 21, `Expected <=21 reads for capped 20-log page, got ${db._counts.reads}`);
+  assert.equal(db._counts.writes, 0);
+
+  // 2. Public /bootstrap, /events, and /clubs reuse one cached dataset with 82 clubs & 0 extra reads/writes
+  db._counts.reads = 0;
+  db._counts.writes = 0;
+  const bootstrapRes = await invokeServer(db, 'GET', '/api/public/bootstrap');
+  assert.equal(bootstrapRes.statusCode, 200);
+  assert.equal(bootstrapRes.json.clubs.length, 82);
+  assert.match(bootstrapRes.headers['Cache-Control'], /s-maxage=300/);
+  const readsAfterBootstrap = db._counts.reads;
+  assert.ok(readsAfterBootstrap > 0);
+  assert.equal(db._counts.writes, 0);
+
+  const [publicEventsRes, publicClubsRes] = await Promise.all([
+    invokeServer(db, 'GET', '/api/public/events'),
+    invokeServer(db, 'GET', '/api/public/clubs'),
+  ]);
+  assert.equal(publicEventsRes.statusCode, 200);
+  assert.equal(publicClubsRes.statusCode, 200);
+  assert.equal(publicClubsRes.json.clubs.length, 82);
+  assert.equal(
+    db._counts.reads,
+    readsAfterBootstrap,
+    'Subsequent /api/public/events and /api/public/clubs must reuse cached dataset with 0 extra Firestore reads',
+  );
+  assert.equal(db._counts.writes, 0);
+
+  // 3. Static checks: Super Admin Dashboard does not eagerly load audit logs & no collectionGroup queries exist
+  const dashboardSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/superadmin/SuperAdminDashboardPage.tsx'),
+    'utf8',
+  );
+  const appStateSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/context/AppStateContext.tsx'),
+    'utf8',
+  );
+  const apiSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/lib/superAdminApi.ts'),
+    'utf8',
+  );
+
+  assert.equal(
+    /useEffect\([\s\S]{0,300}ensureCollectionLoaded\('logs'\)/.test(dashboardSrc),
+    false,
+    'SuperAdminDashboardPage mount useEffect must not eagerly load audit logs',
+  );
+  assert.equal(appStateSrc.includes("collection(db, 'admin_logs')"), false);
+  assert.equal(appStateSrc.includes('collectionGroup('), false);
+  assert.match(apiSrc, /listAuditLogs:\s*\(idToken:\s*string,\s*limit\s*=\s*20/);
 });

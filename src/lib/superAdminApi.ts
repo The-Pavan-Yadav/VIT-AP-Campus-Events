@@ -146,8 +146,9 @@ export const superAdminApi = {
       patch,
     ),
 
-  listAuditLogs: (idToken: string, limit = 150, before?: string) => {
-    const qs = new URLSearchParams({ limit: String(limit) });
+  listAuditLogs: (idToken: string, limit = 20, before?: string) => {
+    const safeLimit = Math.min(20, Math.max(1, Math.round(Number(limit) || 20)));
+    const qs = new URLSearchParams({ limit: String(safeLimit) });
     if (before) qs.set('before', before);
     return callBackendEndpoint<{
       logs: AdminAuditLog[];

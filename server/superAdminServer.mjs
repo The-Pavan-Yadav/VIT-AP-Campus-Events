@@ -3101,10 +3101,11 @@ export async function handleApiRequest(req, res, deps = {}) {
     const superAdmin = await verifySuperAdminRequest(req, adminAuth);
 
     if (req.method === 'GET' && url.pathname === '/api/super-admin/audit-logs') {
-      const requestedLimit = Number(url.searchParams.get('limit') || 20);
+      const MAX_AUDIT_LOG_PAGE_SIZE = 20;
+      const requestedLimit = Number(url.searchParams.get('limit') || MAX_AUDIT_LOG_PAGE_SIZE);
       const safeLimit = Number.isFinite(requestedLimit)
-        ? Math.min(200, Math.max(1, Math.round(requestedLimit)))
-        : 20;
+        ? Math.min(MAX_AUDIT_LOG_PAGE_SIZE, Math.max(1, Math.round(requestedLimit)))
+        : MAX_AUDIT_LOG_PAGE_SIZE;
       const beforeCursor = url.searchParams.get('before')?.trim() || '';
 
       let logsQuery = adminDb.collection('admin_logs').orderBy('timestamp', 'desc');

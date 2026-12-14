@@ -27,7 +27,6 @@ export function SuperAdminDashboardPage() {
   useEffect(() => {
     void Promise.all([
       ensureCollectionLoaded('admins'),
-      ensureCollectionLoaded('logs'),
       ensureCollectionLoaded('settings'),
       ensureCollectionLoaded('dashboard_stats'),
     ]);
@@ -241,7 +240,20 @@ export function SuperAdminDashboardPage() {
               </Link>
             </div>
             <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-              {auditLogs.length === 0 ? (
+              {!isScopeLoaded('logs') && auditLogs.length === 0 ? (
+                <div className="py-4 flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Audit logs load on demand when you open the activity pages to minimize database reads.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void ensureCollectionLoaded('logs')}
+                    className="px-3 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-surface-container dark:hover:bg-dark-surface-container"
+                  >
+                    Load recent
+                  </button>
+                </div>
+              ) : auditLogs.length === 0 ? (
                 <p className="py-4 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   No administrative activity recorded yet.
                 </p>

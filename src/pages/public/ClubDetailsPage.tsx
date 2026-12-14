@@ -32,13 +32,7 @@ export function ClubDetailsPage() {
 
   useEffect(() => {
     void ensurePublicClubsLoaded();
-    if (isPrivileged) {
-      void ensureCollectionLoaded('clubs');
-    }
-    if (id) {
-      void loadClubById(id);
-    }
-  }, [ensureCollectionLoaded, ensurePublicClubsLoaded, id, isPrivileged, loadClubById]);
+  }, [ensurePublicClubsLoaded]);
 
   const club = useMemo(
     () =>
@@ -49,6 +43,23 @@ export function ClubDetailsPage() {
       clubs.find((c) => c.id === id && (c.publishState === 'Published' || isPrivileged)),
     [clubs, id, isPrivileged, publicClubs],
   );
+
+  useEffect(() => {
+    if (isPrivileged) {
+      void ensureCollectionLoaded('clubs');
+    }
+    if (id && !club && !publicClubsLoading && (!isPrivileged || !clubsLoading)) {
+      void loadClubById(id);
+    }
+  }, [
+    club,
+    clubsLoading,
+    ensureCollectionLoaded,
+    id,
+    isPrivileged,
+    loadClubById,
+    publicClubsLoading,
+  ]);
 
   const upcomingClubEvents = useMemo(() => {
     if (!club) return [];

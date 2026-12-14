@@ -32,11 +32,11 @@ export function EventDetailsPage() {
   const eventPublishState = event?.publishState;
 
   useEffect(() => {
-    if (id && !event) {
+    void ensureCollectionLoaded('events');
+    if (id && !event && !eventsLoading) {
       void loadEventById(id);
     }
-    void ensureCollectionLoaded('events');
-  }, [ensureCollectionLoaded, event, id, loadEventById]);
+  }, [ensureCollectionLoaded, event, eventsLoading, id, loadEventById]);
 
   useEffect(() => {
     if (eventId && eventPublishState === 'Published') {

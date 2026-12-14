@@ -67,6 +67,7 @@ import {
   mediaApi,
   PublicBootstrapResponse,
   publicMetricsApi,
+  superAdminApi,
 } from '../lib/superAdminApi';
 import {
   AdminAccount,
@@ -149,7 +150,12 @@ interface AppStateContextValue {
   applyAdminDeletedLocal: (uid: string) => void;
   applyPublicBannerLocal: (patch: Partial<PlatformSettings>) => void;
   applyAnalyticsResetLocal: (resetEventCounters: boolean, resetAt?: string) => void;
-  applyAuditLogsLocal: (items: AdminAuditLog[], hasMore: boolean, append?: boolean) => void;
+  applyAuditLogsLocal: (
+    items: AdminAuditLog[],
+    hasMore: boolean,
+    append?: boolean,
+    nextCursor?: string | null,
+  ) => void;
   clubs: CampusClub[];
   clubsLoading: boolean;
   clubsError: string | null;
@@ -278,6 +284,7 @@ const AUDIT_LOGS_PAGE_SIZE = 20;
 interface PaginatedCachePayload<T> {
   items: T[];
   hasMore: boolean;
+  nextCursor?: string | null;
 }
 
 function mergePaginatedUnique<T extends { id: string }>(
@@ -443,7 +450,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [auditLogsLoading, setAuditLogsLoading] = useState<boolean>(false);
   const [hasMoreAuditLogs, setHasMoreAuditLogs] = useState<boolean>(false);
   const [loadingMoreAuditLogs, setLoadingMoreAuditLogs] = useState<boolean>(false);
-  const auditLogsCursorRef = useRef<QueryDocumentSnapshot | null>(null);
+  const auditLogsNextCursorRef = useRef<string | null>(null);
 
   const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(
     DEFAULT_PLATFORM_SETTINGS,
@@ -696,12 +703,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [hasPrivilegedSession],
   );
 
-  // Run rate-limited scheduled-event sync at most once per 30 minutes per browser session,
-  // skipping automated browsers & local dev traffic.
+  // Run rate-limited scheduled-event sync at most once per 30 minutes per browser session
+  // on public event/club discovery routes, skipping automated browsers, utility pages, and local dev.
   useEffect(() => {
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
     const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
     const isAutomated = typeof navigator !== 'undefined' && navigator.webdriver;
-    if (isAutomated || isLocalOrDevEnvironment(hostname, import.meta.env.DEV)) {
+    const isDiscoveryRoute =
+      pathname === '/' ||
+      pathname === '/calendar' ||
+      pathname === '/saved-events' ||
+      pathname.startsWith('/events') ||
+      pathname.startsWith('/clubs');
+    if (!isDiscoveryRoute || isAutomated || isLocalOrDevEnvironment(hostname, import.meta.env.DEV)) {
       return;
     }
     void publicMetricsApi.syncDueScheduledEvents();
@@ -1128,11 +1142,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       if (scopes.includes('analytics')) {
         invalidateCache('admin:platform_analytics');
       }
-      invalidateCache('super_admin:logs');
+      if (isSuperAdmin && loadedScopesRef.current.has('logs')) {
+        invalidateCache('super_admin:logs');
+      }
     } catch {
       // Non-blocking freshness probe must never disrupt portal session
     }
-  }, [hasPrivilegedSession, loadCategoriesCollection, loadClubs, loadEvents, loadPastEventsCollection]);
+  }, [hasPrivilegedSession, isSuperAdmin, loadCategoriesCollection, loadClubs, loadEvents, loadPastEventsCollection]);
 
   // 1. Unified startup loader:
   //    - Public visitors & students use CDN-cached /api/public/bootstrap (0 direct Firestore reads on cache hits).
@@ -1228,6 +1244,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loadAuditLogsCollection = useCallback(async (forceRefresh = false) => {
+    if (!isSuperAdmin) return;
     if (!loadedScopesRef.current.has('logs') || forceRefresh) {
       setAuditLogsLoading(true);
     }
@@ -1236,45 +1253,42 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         'super_admin:logs',
         PRIVILEGED_COLLECTION_TTL_MS,
         async () => {
-          const snapshot = await getDocs(
-            query(
-              collection(db, 'admin_logs'),
-              orderBy('timestamp', 'desc'),
-              limit(AUDIT_LOGS_PAGE_SIZE),
-            ),
-          );
-          auditLogsCursorRef.current = snapshot.docs[snapshot.docs.length - 1] ?? null;
-          const items = snapshot.docs.map((docSnap) => {
-            const data = docSnap.data();
-            const rawTimestamp = typeof data.timestamp === 'string' ? data.timestamp : undefined;
-            return {
-              id: docSnap.id,
-              timestamp: formatFirestoreTimestamp(data.timestamp),
-              rawTimestamp,
-              adminId: String(data.adminId ?? 'SYSTEM'),
-              adminName:
-                typeof data.adminName === 'string' && data.adminName ? data.adminName : undefined,
-              actorUid: typeof data.actorUid === 'string' ? data.actorUid : undefined,
-              event: String(data.event ?? ''),
-              targetRecord:
-                typeof data.targetRecord === 'string' && data.targetRecord
-                  ? data.targetRecord
-                  : undefined,
-              targetIp: String(data.targetIp ?? 'unknown'),
-            } as AdminAuditLog;
-          });
-          return { items, hasMore: snapshot.docs.length === AUDIT_LOGS_PAGE_SIZE };
+          const currentUser = auth.currentUser;
+          if (!currentUser) {
+            return { items: [], hasMore: false, nextCursor: null };
+          }
+          const idToken = await currentUser.getIdToken(false);
+          const res = await superAdminApi.listAuditLogs(idToken, AUDIT_LOGS_PAGE_SIZE);
+          const items = (res.logs ?? []).map((entry) => ({
+            ...entry,
+            rawTimestamp: typeof entry.rawTimestamp === 'string'
+              ? entry.rawTimestamp
+              : typeof entry.timestamp === 'string'
+                ? entry.timestamp
+                : undefined,
+            timestamp: formatFirestoreTimestamp(entry.timestamp),
+          }));
+          return {
+            items,
+            hasMore: Boolean(res.hasMore),
+            nextCursor: res.nextCursor ?? items[items.length - 1]?.rawTimestamp ?? null,
+          };
         },
         { forceRefresh, persistSession: true, estimatedDocCount: AUDIT_LOGS_PAGE_SIZE },
       );
       const logs = Array.isArray(page) ? page : page.items;
+      const pageHasMore = Array.isArray(page) ? false : Boolean(page.hasMore);
+      const savedCursor = Array.isArray(page)
+        ? logs[logs.length - 1]?.rawTimestamp ?? null
+        : page.nextCursor ?? logs[logs.length - 1]?.rawTimestamp ?? null;
+      auditLogsNextCursorRef.current = pageHasMore ? savedCursor : null;
       setAuditLogs(logs);
-      setHasMoreAuditLogs(Array.isArray(page) ? false : page.hasMore);
+      setHasMoreAuditLogs(pageHasMore);
       loadedScopesRef.current.add('logs');
     } finally {
       setAuditLogsLoading(false);
     }
-  }, []);
+  }, [isSuperAdmin]);
 
   // 2. Super Admin collections reset on logout; fetched lazily when a Super Admin route opens them.
   useEffect(() => {
@@ -1284,6 +1298,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setAdminsLoading(false);
       setAuditLogs([]);
       setAuditLogsLoading(false);
+      setHasMoreAuditLogs(false);
+      auditLogsNextCursorRef.current = null;
       loadedScopesRef.current.delete('admins');
       loadedScopesRef.current.delete('logs');
     }
@@ -2094,97 +2110,48 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const loadMoreAuditLogs = useCallback(async () => {
     if (!isSuperAdmin || !hasMoreAuditLogs || loadingMoreAuditLogs) return;
-    const lastRawTs = auditLogs[auditLogs.length - 1]?.rawTimestamp;
-    if (!auditLogsCursorRef.current && lastRawTs) {
-      setLoadingMoreAuditLogs(true);
-      try {
-        recordFirestoreRead('super_admin:logs', AUDIT_LOGS_PAGE_SIZE);
-        const snap = await getDocs(
-          query(
-            collection(db, 'admin_logs'),
-            orderBy('timestamp', 'desc'),
-            startAfter(lastRawTs),
-            limit(AUDIT_LOGS_PAGE_SIZE),
-          ),
-        );
-        auditLogsCursorRef.current = snap.docs[snap.docs.length - 1] ?? null;
-        const fetched = snap.docs.map((docSnap) => {
-          const data = docSnap.data();
-          const rawTimestamp = typeof data.timestamp === 'string' ? data.timestamp : undefined;
-          return {
-            id: docSnap.id,
-            timestamp: formatFirestoreTimestamp(data.timestamp),
-            rawTimestamp,
-            adminId: String(data.adminId ?? 'SYSTEM'),
-            adminName:
-              typeof data.adminName === 'string' && data.adminName ? data.adminName : undefined,
-            actorUid: typeof data.actorUid === 'string' ? data.actorUid : undefined,
-            event: String(data.event ?? ''),
-            targetRecord:
-              typeof data.targetRecord === 'string' && data.targetRecord
-                ? data.targetRecord
-                : undefined,
-            targetIp: String(data.targetIp ?? 'unknown'),
-          } as AdminAuditLog;
-        });
-        const nextHasMore = snap.docs.length === AUDIT_LOGS_PAGE_SIZE;
-        setHasMoreAuditLogs(nextHasMore);
-        setAuditLogs((prev) => {
-          const merged = mergePaginatedUnique(prev, fetched);
-          setCacheEntry<PaginatedCachePayload<AdminAuditLog>>(
-            'super_admin:logs',
-            { items: merged, hasMore: nextHasMore },
-            true,
-          );
-          return merged;
-        });
-      } finally {
-        setLoadingMoreAuditLogs(false);
-      }
+    const cursor =
+      auditLogsNextCursorRef.current ?? auditLogs[auditLogs.length - 1]?.rawTimestamp ?? null;
+    if (!cursor) {
+      await loadAuditLogsCollection(true);
       return;
     }
 
-    await loadNextCollectionPage<AdminAuditLog>({
-      hasMore: hasMoreAuditLogs,
-      isLoadingMore: loadingMoreAuditLogs,
-      cursorRef: auditLogsCursorRef,
-      setLoadingMore: setLoadingMoreAuditLogs,
-      setHasMore: setHasMoreAuditLogs,
-      setItems: setAuditLogs,
-      pageSize: AUDIT_LOGS_PAGE_SIZE,
-      cacheKey: 'super_admin:logs',
-      persistSession: true,
-      buildQuery: (cursor) =>
-        query(
-          collection(db, 'admin_logs'),
-          orderBy('timestamp', 'desc'),
-          startAfter(cursor),
-          limit(AUDIT_LOGS_PAGE_SIZE),
-        ),
-      mapDoc: (docSnap) => {
-        const data = docSnap.data();
-        const rawTimestamp = typeof data.timestamp === 'string' ? data.timestamp : undefined;
-        return {
-          id: docSnap.id,
-          timestamp: formatFirestoreTimestamp(data.timestamp),
-          rawTimestamp,
-          adminId: String(data.adminId ?? 'SYSTEM'),
-          adminName:
-            typeof data.adminName === 'string' && data.adminName ? data.adminName : undefined,
-          actorUid: typeof data.actorUid === 'string' ? data.actorUid : undefined,
-          event: String(data.event ?? ''),
-          targetRecord:
-            typeof data.targetRecord === 'string' && data.targetRecord
-              ? data.targetRecord
-              : undefined,
-          targetIp: String(data.targetIp ?? 'unknown'),
-        } as AdminAuditLog;
-      },
-      reloadFirstPage: async () => {
-        await loadAuditLogsCollection(true);
-        return auditLogsCursorRef.current;
-      },
-    });
+    const currentUser = auth.currentUser;
+    if (!currentUser) return;
+
+    setLoadingMoreAuditLogs(true);
+    try {
+      recordFirestoreRead('super_admin:logs', AUDIT_LOGS_PAGE_SIZE);
+      const idToken = await currentUser.getIdToken(false);
+      const res = await superAdminApi.listAuditLogs(idToken, AUDIT_LOGS_PAGE_SIZE, cursor);
+      const fetched = (res.logs ?? []).map((entry) => ({
+        ...entry,
+        rawTimestamp: typeof entry.rawTimestamp === 'string'
+          ? entry.rawTimestamp
+          : typeof entry.timestamp === 'string'
+            ? entry.timestamp
+            : undefined,
+        timestamp: formatFirestoreTimestamp(entry.timestamp),
+      }));
+      const nextHasMore = Boolean(res.hasMore);
+      const nextCursor = nextHasMore
+        ? res.nextCursor ?? fetched[fetched.length - 1]?.rawTimestamp ?? null
+        : null;
+      auditLogsNextCursorRef.current = nextCursor;
+      setHasMoreAuditLogs(nextHasMore);
+      setAuditLogs((prev) => {
+        const merged = mergePaginatedUnique(prev, fetched);
+        setCacheEntry<PaginatedCachePayload<AdminAuditLog>>(
+          'super_admin:logs',
+          { items: merged, hasMore: nextHasMore, nextCursor },
+          true,
+        );
+        return merged;
+      });
+    } finally {
+      setLoadingMoreAuditLogs(false);
+    }
   }, [auditLogs, hasMoreAuditLogs, isSuperAdmin, loadAuditLogsCollection, loadingMoreAuditLogs]);
 
   const savedEventIds = useMemo(() => {
@@ -2418,12 +2385,30 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyAuditLogsLocal = useCallback(
-    (items: AdminAuditLog[], hasMore: boolean, append = false) => {
+    (
+      items: AdminAuditLog[],
+      hasMore: boolean,
+      append = false,
+      nextCursor?: string | null,
+    ) => {
+      const normalized = items.map((entry) => ({
+        ...entry,
+        rawTimestamp:
+          typeof entry.rawTimestamp === 'string'
+            ? entry.rawTimestamp
+            : typeof entry.timestamp === 'string'
+              ? entry.timestamp
+              : undefined,
+      }));
+      const effectiveCursor = hasMore
+        ? nextCursor ?? normalized[normalized.length - 1]?.rawTimestamp ?? null
+        : null;
+      auditLogsNextCursorRef.current = effectiveCursor;
       setAuditLogs((prev) => {
-        const next = append ? mergePaginatedUnique(prev, items) : items;
+        const next = append ? mergePaginatedUnique(prev, normalized) : normalized;
         setCacheEntry<PaginatedCachePayload<AdminAuditLog>>(
           'super_admin:logs',
-          { items: next, hasMore },
+          { items: next, hasMore, nextCursor: effectiveCursor },
           true,
         );
         return next;
