@@ -502,14 +502,17 @@ test('Backend APIs optimize audit-logs, notifications overview, private headers,
   assert.equal(patchedStats.eventsOdAvailable, 5);
   assert.equal(patchedStats.unreadMessages, 1);
 
-  // 3. Notification overview caps initial logs fetch to 30 & rejects unprivileged private cache
+  // 3. Notification overview is restricted strictly to Super Admin (403 for regular admins) & caps logs fetch to 30
+  const ovDenied = await invokeServer(db, 'GET', '/api/admin/notifications/overview', 'admin-token-1');
+  assert.equal(ovDenied.statusCode, 403);
   db._counts.reads = 0;
-  const ov1 = await invokeServer(db, 'GET', '/api/admin/notifications/overview', 'admin-token-1');
+  const ov1 = await invokeServer(db, 'GET', '/api/admin/notifications/overview', 'super-token');
   assert.equal(ov1.statusCode, 200);
   assert.equal(ov1.json.history.length, 30);
   assert.equal(ov1.headers['Cache-Control'], 'private, no-store');
 
   // 4. Multi-admin freshness endpoint performs strictly 1 audit doc read + cached actor check, exposes 0 PII
+  await invokeServer(db, 'GET', '/api/admin/freshness', 'admin-token-1');
   db._counts.reads = 0;
   db._counts.writes = 0;
   const fresh1 = await invokeServer(db, 'GET', '/api/admin/freshness', 'admin-token-1');
@@ -604,4 +607,62 @@ test('Enforces strict 20-record server audit pagination, lazy log loading, and s
   assert.equal(appStateSrc.includes("collection(db, 'admin_logs')"), false);
   assert.equal(appStateSrc.includes('collectionGroup('), false);
   assert.match(apiSrc, /listAuditLogs:\s*\(idToken:\s*string,\s*limit\s*=\s*20/);
+});
+
+test('Restricts the 7 governance/admin-restricted features exclusively to Super Admin across UI, routes, and backend', async () => {
+  const db = createBenchmarkFirestore();
+  for (const [method, endpoint, body] of [
+    ['GET', '/api/admin/announcements', undefined],
+    ['POST', '/api/admin/announcements', { text: 'Test' }],
+    ['POST', '/api/admin/announcements/clear-public', {}],
+    ['GET', '/api/admin/notifications/overview', undefined],
+    ['POST', '/api/admin/notifications/send', { title: 'T', body: 'B', channelId: 'campus_announcements', targetAudience: 'topic_all' }],
+    ['PATCH', '/api/admin/notifications/scheduled/sched-1', { action: 'cancel' }],
+    ['POST', '/api/admin/notifications/history/log-1/retry', {}],
+    ['PATCH', '/api/admin/students/stu-1/status', { status: 'Suspended' }],
+  ] as const) {
+    const blocked = await invokeServer(db, method, endpoint, 'admin-token-1', body);
+    assert.equal(blocked.statusCode, 403, `Expected 403 for regular admin on ${method} ${endpoint}`);
+  }
+
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  const adminLayoutSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/layouts/AdminLayout.tsx'),
+    'utf8',
+  );
+  const superLayoutSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/layouts/SuperAdminLayout.tsx'),
+    'utf8',
+  );
+  const adminDashSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/admin/AdminDashboardPage.tsx'),
+    'utf8',
+  );
+
+  for (const restrictedPath of [
+    '/admin/students',
+    '/admin/notifications/send',
+    '/admin/notifications/history',
+    '/admin/categories',
+    '/admin/announcements',
+    '/admin/legal',
+    '/admin/settings',
+  ]) {
+    assert.equal(adminLayoutSrc.includes(restrictedPath), false, `AdminLayout must exclude ${restrictedPath}`);
+    assert.equal(adminDashSrc.includes(restrictedPath), false, `AdminDashboardPage must exclude ${restrictedPath}`);
+    assert.equal(appSrc.includes(`path="${restrictedPath}"`), false, `App router must exclude ${restrictedPath}`);
+  }
+
+  for (const superPath of [
+    '/super-admin/students',
+    '/super-admin/notifications/send',
+    '/super-admin/notifications/history',
+    '/super-admin/categories',
+    '/super-admin/announcements',
+    '/super-admin/legal',
+    '/super-admin/settings',
+  ]) {
+    assert.equal(superLayoutSrc.includes(superPath), true, `SuperAdminLayout must expose ${superPath}`);
+    assert.equal(appSrc.includes(`path="${superPath}"`), true, `App router must expose ${superPath}`);
+  }
 });

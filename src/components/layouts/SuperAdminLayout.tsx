@@ -243,6 +243,7 @@ export function SuperAdminLayout({
           badgeTone: 'burgundy',
         },
         { to: '/super-admin/announcements', icon: 'campaign', label: 'Announcements' },
+        { to: '/super-admin/categories', icon: 'category', label: 'Categories' },
         { to: '/super-admin/homepage', icon: 'web', label: 'Homepage Settings' },
         { to: '/super-admin/app-updates', icon: 'smartphone', label: 'App Updates' },
         { to: '/super-admin/settings', icon: 'tune', label: 'Global Settings' },

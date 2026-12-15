@@ -123,7 +123,7 @@ service cloud.firestore {
     //   - receivedAt: timestamp or string (required, 1..60, immutable)
     //   - status: string (required, 'Unread' on create; 'Unread' | 'Read' | 'Replied')
     //
-    // Collection: students (Admin SDK create only; owner update for active verified students)
+    // Collection: students (Super Admin read/create/update/delete & Admin SDK onboarding; owner read & active verified owner update)
     // Document ID: studentId (Firebase Auth UID)
     // Fields:
     //   - id: string (optional, 1..128, immutable)
@@ -148,7 +148,7 @@ service cloud.firestore {
     // Collection: media_assets (Admin SDK Cloudinary upload/deletion registry only; all client access denied)
     // Document ID: assetId
     //
-    // Collection: categories
+    // Collection: categories (public read; Super Admin create/update/delete)
     // Document ID: categoryId
     // Fields:
     //   - id: string (optional, 1..128, immutable)
@@ -201,7 +201,7 @@ service cloud.firestore {
     //   - event: string (required, 1..500)
     //   - targetIp: string (required, 1..100)
     //
-    // Collection: platform_settings
+    // Collection: platform_settings (Super Admin list/create/update; Super Admin or separated public docs get; no delete)
     // Document ID: settingId (e.g. 'global', or 'public_announcement', 'public_legal')
     // Fields:
     //   - bannerEnabled: bool (required)
@@ -219,6 +219,7 @@ service cloud.firestore {
     // Collection: public_config
     // Document ID: docId (public announcement, legal summaries, carousel config & app_update; NO PII)
     //   Note: 'app_update' is written exclusively via Admin SDK backend endpoints (client create/update denied).
+    //   Note: 'featured' is client-writable by Admin or Super Admin; all other client-writable docs require Super Admin.
     // Fields:
     //   - Same non-PII public banner/legal/toggle subset as platform_settings
     //   - featuredEventOrder: list (optional, max 100 items)
@@ -852,15 +853,15 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Student profiles (PII-protected; onboarding create via Admin SDK only; active verified owner or admin update)
+    // Student profiles (PII-protected; Super Admin read/create/update/delete & Admin SDK onboarding; owner read & active verified owner update)
     match /students/{studentId} {
-      allow read: if isOwner(studentId) || isAdmin();
-      allow create: if isAdmin() &&
+      allow read: if isOwner(studentId) || isSuperAdmin();
+      allow create: if isSuperAdmin() &&
                        (!('id' in request.resource.data) || request.resource.data.id == studentId) &&
                        (!('uid' in request.resource.data) || request.resource.data.uid == studentId) &&
                        isValidStudent(request.resource.data);
       allow update: if (
-                         isAdmin() ||
+                         isSuperAdmin() ||
                          (isOwner(studentId) &&
                           isVerifiedStudent() &&
                           resource.data.get('status', '') == 'Active' &&
@@ -869,7 +870,7 @@ service cloud.firestore {
                        (!('id' in request.resource.data) || request.resource.data.id == studentId) &&
                        (!('uid' in request.resource.data) || request.resource.data.uid == studentId) &&
                        isValidStudent(request.resource.data);
-      allow delete: if isAdmin();
+      allow delete: if isSuperAdmin();
     }
 
     // Registration number uniqueness locks (backend Admin SDK transaction only)
@@ -882,17 +883,17 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Public event categories (public read; Admin CMS create/update/delete)
+    // Public event categories (public read; Super Admin create/update/delete)
     match /categories/{categoryId} {
       allow read: if true;
-      allow create: if isAdmin() &&
+      allow create: if isSuperAdmin() &&
                        (!('id' in request.resource.data) || request.resource.data.id == categoryId) &&
                        isValidCategory(request.resource.data);
-      allow update: if isAdmin() &&
+      allow update: if isSuperAdmin() &&
                        (!('id' in request.resource.data) || request.resource.data.id == categoryId) &&
                        areImmutableFieldsUnchanged(['id', 'createdAt']) &&
                        isValidCategory(request.resource.data);
-      allow delete: if isAdmin();
+      allow delete: if isSuperAdmin();
     }
 
     // Text-based campus clubs & societies (public read for Published; Admin CMS create/update/delete)
@@ -926,19 +927,19 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // Platform settings (admin read/write; separated public docs readable; no delete)
+    // Platform settings (Super Admin list/create/update; Super Admin or separated public docs get; no delete)
     match /platform_settings/{settingId} {
-      allow get: if isAdmin() || settingId in ['public', 'public_announcement', 'public_legal'];
-      allow list: if isAdmin();
-      allow create, update: if isAdmin() && isValidPlatformSettings(request.resource.data);
+      allow get: if isSuperAdmin() || settingId in ['public', 'public_announcement', 'public_legal'];
+      allow list: if isSuperAdmin();
+      allow create, update: if isSuperAdmin() && isValidPlatformSettings(request.resource.data);
       allow delete: if false;
     }
 
-    // Public non-PII configuration (announcements, legal summaries, public flags; admin write except app_update, super_admin delete)
+    // Public non-PII configuration (announcements, legal summaries, public flags, featured carousel; Super Admin write except app_update; Admin write ONLY for 'featured'; super_admin delete)
     match /public_config/{docId} {
       allow read: if true;
-      allow create, update: if isAdmin() &&
-                               docId != 'app_update' &&
+      allow create, update: if docId != 'app_update' &&
+                               (isSuperAdmin() || (isAdmin() && docId == 'featured')) &&
                                isValidPublicConfig(request.resource.data);
       allow delete: if isSuperAdmin();
     }

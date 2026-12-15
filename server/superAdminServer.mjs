@@ -1880,7 +1880,20 @@ export async function handleApiRequest(req, res, deps = {}) {
       return;
     }
 
-    // Admin CMS Announcements & FCM Operations Context (Active Admin / Super Admin)
+    // Strict Super Admin Operations Context (Announcements, Student Actions, Manual FCM Controls)
+    const requireSuperAdminContext = async () => {
+      const decodedToken = await verifySuperAdminRequest(req, adminAuth);
+      const actor = await resolveAdminActor(adminDb, decodedToken, true);
+      return {
+        decodedToken,
+        isSuper: true,
+        adminCode: actor.adminId,
+        adminName: actor.adminName,
+        role: actor.role || 'Super Admin',
+      };
+    };
+
+    // Active Admin + Super Admin Operations Context (Automatic triggers & AI Event Import)
     const requireActiveAdminContext = async () => {
       const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
       const actor = await resolveAdminActor(adminDb, decodedToken, isSuper);
@@ -1942,7 +1955,7 @@ export async function handleApiRequest(req, res, deps = {}) {
       });
 
     if (req.method === 'GET' && url.pathname === '/api/admin/announcements') {
-      const { decodedToken } = await requireActiveAdminContext();
+      const { decodedToken } = await requireSuperAdminContext();
       const dbCache = getServerDbCache(adminDb);
       const forceFresh = url.searchParams.get('fresh') === '1';
       const nowMs = Date.now();
@@ -1991,7 +2004,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/admin/announcements') {
-      const { decodedToken, adminCode } = await requireActiveAdminContext();
+      const { decodedToken, adminCode } = await requireSuperAdminContext();
       const body = await readJsonBody(req);
       const validated = validateAnnouncementInput(body, { partial: false });
       const publishNow = body?.publishNow !== false;
@@ -2034,7 +2047,7 @@ export async function handleApiRequest(req, res, deps = {}) {
           messaging: getMessagingClient(),
           triggerType: 'campus_announcement',
           entity: created,
-          actor: { uid: decodedToken.uid, name: adminCode, role: 'Admin', isSuper: false },
+          actor: { uid: decodedToken.uid, name: adminCode, role: 'Super Admin', isSuper: true },
         }).catch(() => undefined);
       }
 
@@ -2043,7 +2056,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/admin/announcements/clear-public') {
-      const { decodedToken, adminCode } = await requireActiveAdminContext();
+      const { decodedToken, adminCode } = await requireSuperAdminContext();
       await unpublishOtherAnnouncements('__none__', decodedToken.uid);
       await syncPublicBanner(buildPublicBannerPatch(null, { clearFields: true }), decodedToken.uid);
       invalidateAnnouncementsServerCache(adminDb);
@@ -2062,7 +2075,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     const announcementItemMatch = url.pathname.match(/^\/api\/admin\/announcements\/([^/]+)$/);
     if (announcementItemMatch) {
       const announcementId = decodeURIComponent(announcementItemMatch[1]);
-      const { decodedToken, adminCode } = await requireActiveAdminContext();
+      const { decodedToken, adminCode } = await requireSuperAdminContext();
       const ref = adminDb.collection('announcements').doc(announcementId);
       const existingSnap = await ref.get();
 
@@ -2142,7 +2155,7 @@ export async function handleApiRequest(req, res, deps = {}) {
             messaging: getMessagingClient(),
             triggerType: 'campus_announcement',
             entity: updated,
-            actor: { uid: decodedToken.uid, name: adminCode, role: 'Admin', isSuper: false },
+            actor: { uid: decodedToken.uid, name: adminCode, role: 'Super Admin', isSuper: true },
           }).catch(() => undefined);
         }
 
@@ -2286,9 +2299,9 @@ export async function handleApiRequest(req, res, deps = {}) {
       return;
     }
 
-    // FCM Notification Management (Authenticated Active Admin / Super Admin)
+    // Manual FCM Notification Management (Super Admin exclusive)
     if (req.method === 'GET' && url.pathname === '/api/admin/notifications/overview') {
-      const ctx = await requireActiveAdminContext();
+      const ctx = await requireSuperAdminContext();
       const dbCache = getServerDbCache(adminDb);
       const forceFresh = url.searchParams.get('fresh') === '1';
       const nowMs = Date.now();
@@ -2403,7 +2416,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     }
 
     if (req.method === 'POST' && url.pathname === '/api/admin/notifications/send') {
-      const ctx = await requireActiveAdminContext();
+      const ctx = await requireSuperAdminContext();
       const settings = await getCachedNotificationSettingsServer(adminDb);
       if (!canActorSendNotifications(settings, ctx.decodedToken.uid, ctx.isSuper)) {
         send(403, { error: 'Forbidden: Push notification sending is disabled for your account.' });
@@ -2555,7 +2568,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     const schedNotifMatch = url.pathname.match(/^\/api\/admin\/notifications\/scheduled\/([^/]+)$/);
     if (schedNotifMatch) {
       const schedId = decodeURIComponent(schedNotifMatch[1]);
-      const ctx = await requireActiveAdminContext();
+      const ctx = await requireSuperAdminContext();
       const settings = await getCachedNotificationSettingsServer(adminDb);
       if (!canActorSendNotifications(settings, ctx.decodedToken.uid, ctx.isSuper)) {
         send(403, { error: 'Forbidden: Notification permission is disabled for your account.' });
@@ -2681,7 +2694,7 @@ export async function handleApiRequest(req, res, deps = {}) {
     const historyRetryMatch = url.pathname.match(/^\/api\/admin\/notifications\/history\/([^/]+)\/retry$/);
     if (req.method === 'POST' && historyRetryMatch) {
       const logId = decodeURIComponent(historyRetryMatch[1]);
-      const ctx = await requireActiveAdminContext();
+      const ctx = await requireSuperAdminContext();
       const settings = await getCachedNotificationSettingsServer(adminDb);
       if (!canActorSendNotifications(settings, ctx.decodedToken.uid, ctx.isSuper)) {
         send(403, { error: 'Forbidden: Notification permission is disabled for your account.' });
@@ -3084,11 +3097,11 @@ export async function handleApiRequest(req, res, deps = {}) {
       return;
     }
 
-    // Admin Management of Students (Suspend / Reactivate with session revocation)
+    // Super Admin Management of Students (Suspend / Reactivate with session revocation)
     const studentStatusMatch = url.pathname.match(/^\/api\/admin\/students\/([^/]+)\/status$/);
     if (req.method === 'PATCH' && studentStatusMatch) {
-      const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
-      const actor = await resolveAdminActor(adminDb, decodedToken, isSuper);
+      const decodedToken = await verifySuperAdminRequest(req, adminAuth);
+      const actor = await resolveAdminActor(adminDb, decodedToken, true);
       const actorId = actor.adminId;
 
       const targetUid = decodeURIComponent(studentStatusMatch[1]);

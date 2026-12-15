@@ -259,27 +259,6 @@ export function AdminLayout({
           badge: unreadMessages,
           badgeTone: 'burgundy',
         },
-        { to: '/admin/students', icon: 'group', label: 'Student Management' },
-      ],
-    },
-    {
-      heading: 'Notifications',
-      items: [
-        { to: '/admin/notifications/send', icon: 'send', label: 'Send Notification' },
-        {
-          to: '/admin/notifications/history',
-          icon: 'notifications_active',
-          label: 'Notification History',
-        },
-      ],
-    },
-    {
-      heading: 'Platform',
-      items: [
-        { to: '/admin/categories', icon: 'category', label: 'Categories' },
-        { to: '/admin/announcements', icon: 'campaign', label: 'Announcements' },
-        { to: '/admin/legal', icon: 'gavel', label: 'Legal Pages' },
-        { to: '/admin/settings', icon: 'settings', label: 'Settings' },
       ],
     },
   ];

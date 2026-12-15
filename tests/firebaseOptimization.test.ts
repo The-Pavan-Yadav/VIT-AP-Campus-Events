@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { AUTHORIZED_SUPER_ADMIN_UID } from '../src/lib/authRoles.ts';
 import {
   invalidatePublicBootstrapCache,
   resetPublicSyncTimerForTest,
@@ -291,6 +292,9 @@ async function invokeServer(
       if (token === 'student-token') {
         return { uid: 'stu-1', role: 'student', email: 'test@vitapstudent.ac.in', email_verified: true };
       }
+      if (token === 'super-token') {
+        return { uid: AUTHORIZED_SUPER_ADMIN_UID, role: 'super_admin', super_admin: true, email: 'owner@vitap.ac.in' };
+      }
       return { uid: 'admin-uid-1', role: 'admin', admin: true, email: 'mod@vitap.ac.in' };
     },
   };
@@ -554,50 +558,62 @@ test('Admin actor, announcements, notifications overview, and settings cache red
   db._counts.reads = 0;
   db._counts.writes = 0;
 
-  // 1. Call GET /api/admin/notifications/overview + GET /api/admin/announcements 5 times each
+  // 0. Regular admin is strictly rejected (403) on restricted endpoints
+  for (const [m, p, b] of [
+    ['GET', '/api/admin/notifications/overview', undefined],
+    ['GET', '/api/admin/announcements', undefined],
+    ['POST', '/api/admin/announcements', { text: 'Blocked' }],
+    ['PATCH', '/api/admin/students/stu-1/status', { status: 'Suspended' }],
+  ] as const) {
+    const denied = await invokeServer(db, m, p, { authorization: 'Bearer valid-admin-token' }, b);
+    assert.equal(denied.statusCode, 403, `Regular admin must receive 403 on ${m} ${p}`);
+  }
+
+  db._counts.reads = 0;
+  db._counts.writes = 0;
+
+  // 1. Call GET /api/admin/notifications/overview + GET /api/admin/announcements 5 times each as Super Admin
   for (let i = 0; i < 5; i += 1) {
-    const ov = await invokeServer(db, 'GET', '/api/admin/notifications/overview', { authorization: 'Bearer valid-admin-token' });
+    const ov = await invokeServer(db, 'GET', '/api/admin/notifications/overview', { authorization: 'Bearer super-token' });
     assert.equal(ov.statusCode, 200);
     assert.equal(ov.json.stats.totalSent, 1);
-    assert.equal(ov.json.settings.adminSendPermissionOverrides, undefined, 'Normal admin must never receive overrides');
+    assert.equal(ov.json.canSend, true);
 
-    const ann = await invokeServer(db, 'GET', '/api/admin/announcements', { authorization: 'Bearer valid-admin-token' });
+    const ann = await invokeServer(db, 'GET', '/api/admin/announcements', { authorization: 'Bearer super-token' });
     assert.equal(ann.statusCode, 200);
     assert.equal(ann.json.announcements.length, 1);
   }
-  // Baseline uncached across 10 admin requests: >=10 admin_actor reads + 5*4 overview reads + 5 announcements reads = ~35 reads.
-  // Cached: 1 admin read + 4 overview reads + 1 announcements read = 6 reads (>80% reduction).
+  // Baseline uncached across 10 Super Admin requests: 5*4 overview reads + 5 announcements reads = 25 reads.
+  // Cached: 4 overview reads + 1 announcements read = 5 reads (<=7).
   assert.ok(db._counts.reads <= 7, `Expected <=7 Firestore reads across 10 requests, got ${db._counts.reads}`);
 
-  // 2. Same-status student patch performs 0 writes
+  // 2. Same-status student patch performs 0 writes (Super Admin only)
   const writesBefore = db._counts.writes;
   const noopRes = await invokeServer(
     db,
     'PATCH',
     '/api/admin/students/stu-1/status',
-    { authorization: 'Bearer valid-admin-token' },
+    { authorization: 'Bearer super-token' },
     { status: 'Active' },
   );
   assert.equal(noopRes.statusCode, 200);
   assert.equal(noopRes.json.unchanged, true);
   assert.equal(db._counts.writes, writesBefore);
 
-  // 3. Super Admin settings update invalidates public bootstrap cache immediately
+  // 3. Super Admin settings/announcements POST invalidates both announcements cache & public bootstrap cache immediately
   const b1 = await invokeServer(db, 'GET', '/api/public/bootstrap');
   assert.equal(b1.json.globalConfig.maintenanceMode, false);
 
-  // Use super_admin token mock via custom test path? invokeServer stub maps non-student token to admin-uid-1;
-  // verify announcements POST invalidates both announcements cache & public bootstrap cache immediately
   const createAnn = await invokeServer(
     db,
     'POST',
     '/api/admin/announcements',
-    { authorization: 'Bearer valid-admin-token' },
+    { authorization: 'Bearer super-token' },
     { text: 'Exam Hall Tickets Live', publishNow: true, sendNotification: false },
   );
   assert.equal(createAnn.statusCode, 201);
 
-  const annAfter = await invokeServer(db, 'GET', '/api/admin/announcements', { authorization: 'Bearer valid-admin-token' });
+  const annAfter = await invokeServer(db, 'GET', '/api/admin/announcements', { authorization: 'Bearer super-token' });
   assert.equal(annAfter.json.announcements.length, 2, 'Announcements cache invalidated after POST');
 
   const b2 = await invokeServer(db, 'GET', '/api/public/bootstrap');

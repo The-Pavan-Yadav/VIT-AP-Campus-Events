@@ -332,12 +332,23 @@ test('Student device registration, unregister, suspension cleanup, and zero toke
   assert.deepEqual(savedTokens[0][1].subscribedTopics, ['new_events', 'od_updates']);
 
   // Admin overview never exposes FCM tokens
-  const ovRes = await callApi({
+  // Regular admin is strictly forbidden (403) from Notification History / Overview and Student Management
+  const deniedOvRes = await callApi({
     db,
     messaging,
     method: 'GET',
     path: '/api/admin/notifications/overview',
     token: 'admin-token',
+  });
+  assert.equal(deniedOvRes.statusCode, 403);
+
+  // Authorized Super Admin accesses overview cleanly; response NEVER leaks raw FCM tokens
+  const ovRes = await callApi({
+    db,
+    messaging,
+    method: 'GET',
+    path: '/api/admin/notifications/overview',
+    token: 'super-token',
   });
   assert.equal(ovRes.statusCode, 200);
   assert.equal(ovRes.json.stats.registeredDevicesCount, 1);
@@ -365,12 +376,22 @@ test('Student device registration, unregister, suspension cleanup, and zero toke
     token: 'stu-1-token',
     body: { fcmToken: 'valid_fcm_token_stu1_second_device', deviceId: 'oneplus-12', subscribedTopics: ['new_events'] },
   });
-  const suspRes = await callApi({
+  const deniedSuspRes = await callApi({
     db,
     messaging,
     method: 'PATCH',
     path: '/api/admin/students/stu-1/status',
     token: 'admin-token',
+    body: { status: 'Suspended' },
+  });
+  assert.equal(deniedSuspRes.statusCode, 403);
+
+  const suspRes = await callApi({
+    db,
+    messaging,
+    method: 'PATCH',
+    path: '/api/admin/students/stu-1/status',
+    token: 'super-token',
     body: { status: 'Suspended' },
   });
   assert.equal(suspRes.statusCode, 200);
@@ -448,13 +469,30 @@ test('Topic broadcasts, automatic duplicate prevention on edit/republish, and ta
   assert.match(messaging.sentMessages[0].notification.body, /Hackathons/);
   assert.match(messaging.sentMessages[0].notification.body, /15 Dec 2026/);
 
-  // 2. Targeted notification to students who saved ev-1 (OD update): respects opt-out & prunes dead token
-  const targetedRes = await callApi({
+  // 2. Targeted notification to students who saved ev-1 (OD update): blocked for normal admin, Super Admin respects opt-out & prunes dead token
+  const deniedTargetedRes = await callApi({
     db,
     messaging,
     method: 'POST',
     path: '/api/admin/notifications/send',
     token: 'admin-token',
+    body: {
+      title: 'OD Slots Updated',
+      body: 'Morning OD circular uploaded for event savers.',
+      channelId: 'od_updates',
+      targetAudience: 'targeted_event_savers',
+      eventId: 'ev-1',
+      critical: true,
+    },
+  });
+  assert.equal(deniedTargetedRes.statusCode, 403);
+
+  const targetedRes = await callApi({
+    db,
+    messaging,
+    method: 'POST',
+    path: '/api/admin/notifications/send',
+    token: 'super-token',
     body: {
       title: 'OD Slots Updated',
       body: 'Morning OD circular uploaded for event savers.',
@@ -658,18 +696,18 @@ test('Auto notifications skip Drafts, retry transient FCM errors, and allow manu
   assert.equal(pubRes.log.status, 'Sent');
   assert.equal(pubRes.log.attempts, 3);
 
-  // Sent log cannot be manually re-sent (prevents duplicates)
+  // Sent log cannot be manually re-sent (prevents duplicates), and normal admin is blocked (403)
   const blockRetrySent = await callApi({
     db,
     messaging: flakyMessaging,
     method: 'POST',
     path: `/api/admin/notifications/history/${pubRes.log.id}/retry`,
-    token: 'admin-token',
+    token: 'super-token',
     body: {},
   });
   assert.equal(blockRetrySent.statusCode, 400);
 
-  // Failed delivery log CAN be retried manually via /api/admin/notifications/history/:id/retry
+  // Failed delivery log CAN be retried manually via /api/admin/notifications/history/:id/retry by Super Admin only
   db._store.set('notification_logs/log-failed-1', {
     id: 'log-failed-1',
     title: 'Urgent Auditorium Move',
@@ -678,12 +716,22 @@ test('Auto notifications skip Drafts, retry transient FCM errors, and allow manu
     targetAudience: 'topic_all',
     status: 'Failed',
   });
-  const okRetry = await callApi({
+  const deniedRetry = await callApi({
     db,
     messaging: createMockMessaging(),
     method: 'POST',
     path: '/api/admin/notifications/history/log-failed-1/retry',
     token: 'admin-token',
+    body: {},
+  });
+  assert.equal(deniedRetry.statusCode, 403);
+
+  const okRetry = await callApi({
+    db,
+    messaging: createMockMessaging(),
+    method: 'POST',
+    path: '/api/admin/notifications/history/log-failed-1/retry',
+    token: 'super-token',
     body: {},
   });
   assert.equal(okRetry.statusCode, 200);
@@ -712,7 +760,7 @@ test('Targeted dispatch strictly enforces channel preferences even when critical
     messaging,
     method: 'POST',
     path: '/api/admin/notifications/send',
-    token: 'admin-token',
+    token: 'super-token',
     body: {
       title: 'OD Approved: Hackathon',
       body: 'Check OD circular',

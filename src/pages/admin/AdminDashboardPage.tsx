@@ -10,10 +10,10 @@ export function AdminDashboardPage() {
   const {
     events,
     pastEvents,
+    clubs,
     submissions,
     issues,
     messages,
-    studentsDirectory,
     dashboardStats,
     isScopeLoaded,
     ensureCollectionLoaded,
@@ -62,12 +62,10 @@ export function AdminDashboardPage() {
     const unreadMsgs = isScopeLoaded('messages')
       ? messages.filter((m) => m.status === 'Unread').length
       : dashboardStats.unreadMessages;
-    const totalStudents = isScopeLoaded('students')
-      ? studentsDirectory.length
-      : dashboardStats.studentsTotal;
-    const activeStudents = isScopeLoaded('students')
-      ? studentsDirectory.filter((s) => s.status === 'Active').length
-      : dashboardStats.studentsActive;
+    const clubsCount = isScopeLoaded('clubs')
+      ? clubs.length
+      : dashboardStats.clubsTotal;
+    const recruitingClubsCount = clubs.filter((c) => c.recruitmentStatus === 'Recruiting Now').length;
     const closingSoonCount = activeCatalog.filter((e) => e.lifecycleStatus === 'Closing Soon').length;
 
     return {
@@ -83,18 +81,18 @@ export function AdminDashboardPage() {
       unresolvedIssues,
       highIssues,
       unreadMsgs,
-      totalStudents,
-      activeStudents,
+      clubsCount,
+      recruitingClubsCount,
       closingSoonCount,
       activeTotal: Math.max(1, activeCatalog.length + draftNotConfirmedCount),
     };
   }, [
     events,
     pastEvents,
+    clubs,
     submissions,
     issues,
     messages,
-    studentsDirectory,
     dashboardStats,
     isScopeLoaded,
   ]);
@@ -182,12 +180,6 @@ export function AdminDashboardPage() {
             >
               Manage OD Status
             </Link>
-            <Link
-              to="/admin/announcements"
-              className="px-gutter-sm py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline"
-            >
-              Post Announcement
-            </Link>
           </div>
         </div>
 
@@ -243,18 +235,20 @@ export function AdminDashboardPage() {
           </Link>
 
           <Link
-            to="/admin/students"
+            to="/admin/clubs"
             className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-1 hover:border-light-outline dark:hover:border-dark-outline transition-colors duration-state-change"
           >
             <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Registered Students
+              Campus Clubs
             </span>
             <div className="flex items-baseline justify-between">
               <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface tabular-nums">
-                {metrics.totalStudents}
+                {metrics.clubsCount}
               </span>
               <span className="font-mono text-[11px] text-success">
-                {metrics.activeStudents} active
+                {metrics.recruitingClubsCount > 0
+                  ? `${metrics.recruitingClubsCount} recruiting`
+                  : 'directory'}
               </span>
             </div>
           </Link>

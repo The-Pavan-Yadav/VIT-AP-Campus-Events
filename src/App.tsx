@@ -67,7 +67,6 @@ const AdminNotificationHistoryPage = lazyNamed(
 );
 const AdminOdPage = lazyNamed(() => import('./pages/admin/AdminOdPage'), 'AdminOdPage');
 const AdminRecruitmentPage = lazyNamed(() => import('./pages/admin/AdminRecruitmentPage'), 'AdminRecruitmentPage');
-const AdminSettingsPage = lazyNamed(() => import('./pages/admin/AdminSettingsPage'), 'AdminSettingsPage');
 const AdminStudentsPage = lazyNamed(() => import('./pages/admin/AdminStudentsPage'), 'AdminStudentsPage');
 const AdminSubmissionsPage = lazyNamed(() => import('./pages/admin/AdminSubmissionsPage'), 'AdminSubmissionsPage');
 const CreateEventPage = lazyNamed(() => import('./pages/admin/CreateEventPage'), 'CreateEventPage');
@@ -196,17 +195,7 @@ export function App() {
               <Route path="/admin/submissions" element={<AdminSubmissionsPage />} />
               <Route path="/admin/issues" element={<AdminIssuesPage />} />
               <Route path="/admin/messages" element={<AdminMessagesPage />} />
-              <Route path="/admin/students" element={<AdminStudentsPage />} />
-              <Route path="/admin/notifications" element={<Navigate to="/admin/notifications/send" replace />} />
-              <Route path="/admin/notifications/new" element={<Navigate to="/admin/notifications/send" replace />} />
-              <Route path="/admin/notifications/send" element={<AdminSendNotificationPage />} />
-              <Route path="/admin/notifications/scheduled" element={<Navigate to="/admin/notifications/history" replace />} />
-              <Route path="/admin/notifications/history" element={<AdminNotificationHistoryPage />} />
-              <Route path="/admin/categories" element={<AdminCategoriesPage />} />
-              <Route path="/admin/announcements" element={<AdminAnnouncementsPage />} />
-              <Route path="/admin/legal" element={<AdminLegalPage />} />
-              <Route path="/admin/platform" element={<Navigate to="/admin/legal" replace />} />
-              <Route path="/admin/settings" element={<AdminSettingsPage />} />
+              <Route path="/admin/*" element={<Navigate to="/admin" replace />} />
             </Route>
             <Route
               path="/admin/logs"
@@ -323,6 +312,14 @@ export function App() {
                 element={
                   <SuperAdminShell breadcrumb="Announcements">
                     <AdminAnnouncementsPage />
+                  </SuperAdminShell>
+                }
+              />
+              <Route
+                path="/super-admin/categories"
+                element={
+                  <SuperAdminShell breadcrumb="Categories">
+                    <AdminCategoriesPage />
                   </SuperAdminShell>
                 }
               />

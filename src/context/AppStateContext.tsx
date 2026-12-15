@@ -1096,40 +1096,45 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         invalidateCache('events:');
         invalidateCache('public_config:featured');
         invalidateCache('admin:dashboard_stats');
+        invalidateCache('super_admin:dashboard_stats');
         if (loadedScopesRef.current.has('events')) void loadEvents(true);
         if (loadedScopesRef.current.has('past_events')) void loadPastEventsCollection(true);
       }
       if (scopes.includes('clubs')) {
         invalidateCache('clubs:');
         invalidateCache('admin:dashboard_stats');
+        invalidateCache('super_admin:dashboard_stats');
         if (loadedScopesRef.current.has('clubs')) void loadClubs(true);
       }
       if (scopes.includes('categories')) {
         invalidateCache('categories:');
         if (loadedScopesRef.current.has('categories')) void loadCategoriesCollection(true);
       }
-      if (scopes.includes('students')) {
-        invalidateCache('admin:students');
-        invalidateCache('admin:dashboard_stats');
+      if (scopes.includes('students') && isSuperAdmin) {
+        invalidateCache('super_admin:students');
+        invalidateCache('super_admin:dashboard_stats');
       }
       if (scopes.includes('submissions')) {
         invalidateCache('admin:submissions');
         invalidateCache('admin:dashboard_stats');
+        invalidateCache('super_admin:dashboard_stats');
       }
       if (scopes.includes('issues')) {
         invalidateCache('admin:issues');
         invalidateCache('admin:dashboard_stats');
+        invalidateCache('super_admin:dashboard_stats');
       }
       if (scopes.includes('messages')) {
         invalidateCache('admin:messages');
         invalidateCache('admin:dashboard_stats');
+        invalidateCache('super_admin:dashboard_stats');
       }
       if (scopes.includes('admins')) {
         invalidateCache('super_admin:admins');
       }
       if (scopes.includes('settings')) {
         invalidateCache('public_config:global');
-        invalidateCache('admin:platform_settings');
+        invalidateCache('super_admin:platform_settings');
       }
       if (scopes.includes('announcements')) {
         invalidateCache('admin:announcements');
@@ -1307,8 +1312,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [authSettled, isSuperAdmin]);
 
   const loadPlatformSettingsCollection = useCallback(async (forceRefresh = false) => {
+    if (!isSuperAdmin) return;
     const data = await cachedFetch(
-      'admin:platform_settings',
+      'super_admin:platform_settings',
       PRIVILEGED_COLLECTION_TTL_MS,
       async () => {
         const snap = await getDoc(doc(db, 'platform_settings', 'global'));
@@ -1318,7 +1324,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     );
     if (data) setPlatformSettings((prev) => ({ ...prev, ...data }));
     loadedScopesRef.current.add('settings');
-  }, []);
+  }, [isSuperAdmin]);
 
   const loadPlatformAnalyticsCollection = useCallback(async (forceRefresh = false) => {
     const summary = await cachedFetch(
@@ -1344,12 +1350,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loadStudentsCollection = useCallback(async (forceRefresh = false) => {
+    if (!isSuperAdmin) return;
     if (!loadedScopesRef.current.has('students') || forceRefresh) {
       setStudentsLoading(true);
     }
     try {
       const page = await cachedFetch<PaginatedCachePayload<StudentProfileData>>(
-        'admin:students',
+        'super_admin:students',
         PRIVILEGED_COLLECTION_TTL_MS,
         async () => {
           const snapshot = await getDocs(
@@ -1390,7 +1397,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setStudentsLoading(false);
     }
-  }, []);
+  }, [isSuperAdmin]);
 
   const loadSubmissionsCollection = useCallback(async (forceRefresh = false) => {
     if (!loadedScopesRef.current.has('submissions') || forceRefresh) {
@@ -1493,7 +1500,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const loadDashboardStatsCollection = useCallback(async (forceRefresh = false) => {
     const summary = await cachedFetch<DashboardStatsSummary>(
-      'admin:dashboard_stats',
+      isSuperAdmin ? 'super_admin:dashboard_stats' : 'admin:dashboard_stats',
       DASHBOARD_STATS_TTL_MS,
       async () => {
         const [
@@ -1519,8 +1526,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           getCountFromServer(query(collection(db, 'events'), where('publishState', '==', 'Draft'))),
           getCountFromServer(query(collection(db, 'events'), where('odStatus', '==', 'available'))),
           getCountFromServer(collection(db, 'clubs')),
-          getCountFromServer(collection(db, 'students')),
-          getCountFromServer(query(collection(db, 'students'), where('status', '==', 'Active'))),
+          isSuperAdmin ? getCountFromServer(collection(db, 'students')) : Promise.resolve(null),
+          isSuperAdmin
+            ? getCountFromServer(query(collection(db, 'students'), where('status', '==', 'Active')))
+            : Promise.resolve(null),
           getCountFromServer(collection(db, 'event_submissions')),
           getCountFromServer(
             query(collection(db, 'event_submissions'), where('status', '==', 'Pending Review')),
@@ -1549,8 +1558,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
             ).length;
           }
         }
-        const studentsTotal = studentsTotalSnap.data().count;
-        const studentsActive = studentsActiveSnap.data().count;
+        const studentsTotal = studentsTotalSnap ? studentsTotalSnap.data().count : 0;
+        const studentsActive = studentsActiveSnap ? studentsActiveSnap.data().count : 0;
 
         return {
           eventsActive: eventsActiveSnap.data().count,
@@ -1571,11 +1580,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           unreadMessages: unreadMessagesSnap.data().count,
         };
       },
-      { forceRefresh, persistSession: true, estimatedDocCount: 15 },
+      { forceRefresh, persistSession: true, estimatedDocCount: isSuperAdmin ? 15 : 13 },
     );
     setDashboardStats(summary);
     loadedScopesRef.current.add('dashboard_stats');
-  }, []);
+  }, [isSuperAdmin]);
 
   // 3. Admin operational collections reset on logout; fetched lazily only by pages that display them.
   useEffect(() => {
@@ -1638,7 +1647,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           await loadClubs(false);
           break;
         case 'students':
-          await loadStudentsCollection(false);
+          if (isSuperAdmin) await loadStudentsCollection(false);
           break;
         case 'dashboard_stats':
           await loadDashboardStatsCollection(false);
@@ -1653,7 +1662,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           await loadMessagesCollection(false);
           break;
         case 'settings':
-          await loadPlatformSettingsCollection(false);
+          if (isSuperAdmin) await loadPlatformSettingsCollection(false);
           break;
         case 'analytics':
           await loadPlatformAnalyticsCollection(false);
@@ -1887,7 +1896,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         invalidateCache('categories:');
         publicClubsLoadedRef.current = false;
         if (hasPrivilegedSession) {
-          invalidateCache('admin:platform_settings');
+          invalidateCache('super_admin:platform_settings');
           await loadPublicConfigAndCategories(true, loadedScopesRef.current.has('categories'));
           if (publicClubsCountRef.current > 0) {
             await ensurePublicClubsLoaded(true);
@@ -1904,9 +1913,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         invalidateCache('super_admin:logs');
         await loadAuditLogsCollection(true);
       }
-      if (scope === 'students' && hasPrivilegedSession) {
-        invalidateCache('admin:students');
-        invalidateCache('admin:dashboard_stats');
+      if (scope === 'students' && isSuperAdmin) {
+        invalidateCache('super_admin:students');
+        invalidateCache('super_admin:dashboard_stats');
         await loadStudentsCollection(true);
       }
       if (scope === 'analytics' && hasPrivilegedSession) {
@@ -1916,16 +1925,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       if (scope === 'all' && hasPrivilegedSession) {
         invalidateCache('admin:');
         const tasks: Array<Promise<unknown>> = [
-          loadPlatformSettingsCollection(true),
           loadPlatformAnalyticsCollection(true),
-          loadStudentsCollection(true),
           loadSubmissionsCollection(true),
           loadIssuesCollection(true),
           loadMessagesCollection(true),
         ];
         if (isSuperAdmin) {
           invalidateCache('super_admin:');
-          tasks.push(loadAdminsCollection(true), loadAuditLogsCollection(true));
+          tasks.push(
+            loadPlatformSettingsCollection(true),
+            loadStudentsCollection(true),
+            loadAdminsCollection(true),
+            loadAuditLogsCollection(true),
+          );
         }
         await Promise.allSettled(tasks);
       }
@@ -2037,7 +2049,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, [hasMorePastEvents, hasPrivilegedSession, loadPastEventsCollection, loadingMorePastEvents]);
 
   const loadMoreStudents = useCallback(async () => {
-    if (!hasPrivilegedSession) return;
+    if (!isSuperAdmin) return;
     await loadNextCollectionPage<StudentProfileData>({
       hasMore: hasMoreStudents,
       isLoadingMore: loadingMoreStudents,
@@ -2046,7 +2058,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setHasMore: setHasMoreStudents,
       setItems: setStudentsDirectory,
       pageSize: STUDENTS_PAGE_SIZE,
-      cacheKey: 'admin:students',
+      cacheKey: 'super_admin:students',
       persistSession: true,
       buildQuery: (cursor) =>
         query(collection(db, 'students'), startAfter(cursor), limit(STUDENTS_PAGE_SIZE)),
@@ -2076,7 +2088,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       },
       sortItems: (list) => [...list].sort((a, b) => a.regNo.localeCompare(b.regNo)),
     });
-  }, [hasMoreStudents, hasPrivilegedSession, loadStudentsCollection, loadingMoreStudents]);
+  }, [hasMoreStudents, isSuperAdmin, loadStudentsCollection, loadingMoreStudents]);
 
   const loadMoreSubmissions = useCallback(async () => {
     if (!hasPrivilegedSession) return;
@@ -2335,11 +2347,15 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       setDashboardStats((prev) => {
         const next = updater(prev);
         if (next === prev) return prev;
-        setCacheEntry('admin:dashboard_stats', next, true);
+        setCacheEntry(
+          isSuperAdmin ? 'super_admin:dashboard_stats' : 'admin:dashboard_stats',
+          next,
+          true,
+        );
         return next;
       });
     },
-    [],
+    [isSuperAdmin],
   );
 
   const patchAdminEventCache = useCallback(
@@ -2376,7 +2392,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         return { ...s, status };
       });
       patchCacheEntry<PaginatedCachePayload<StudentProfileData>>(
-        'admin:students',
+        'super_admin:students',
         (cur) => ({
           ...cur,
           items: cur.items.map((s) => (s.id === uid ? { ...s, status } : s)),
@@ -2390,7 +2406,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         const nextActive = Math.max(0, prev.studentsActive + deltaActive);
         const nextSuspended = Math.max(0, prev.studentsTotal - nextActive);
         const updated = { ...prev, studentsActive: nextActive, studentsSuspended: nextSuspended };
-        setCacheEntry('admin:dashboard_stats', updated, true);
+        setCacheEntry('super_admin:dashboard_stats', updated, true);
         return updated;
       });
     }
@@ -2441,7 +2457,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const applyPublicBannerLocal = useCallback((patch: Partial<PlatformSettings>) => {
     setPlatformSettings((prev) => {
       const next = { ...prev, ...patch };
-      setCacheEntry('admin:platform_settings', next, true);
+      setCacheEntry('super_admin:platform_settings', next, true);
       setCacheEntry('public_config:global', next, true);
       return next;
     });
@@ -3181,6 +3197,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const toggleCategory = async (id: string) => {
+    if (!isSuperAdmin) {
+      throw new Error('Forbidden: Super Admin access required to modify categories.');
+    }
     const target = categories.find((c) => c.id === id);
     if (!target) return;
     await updateDoc(doc(db, 'categories', id), {
@@ -3201,6 +3220,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addCategory = async (name: string, description: string) => {
+    if (!isSuperAdmin) {
+      throw new Error('Forbidden: Super Admin access required to create categories.');
+    }
     if (!name.trim()) return;
     const trimmed = name.trim();
     const desc = description.trim() || 'Campus event category';
@@ -3378,6 +3400,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     patch: Partial<PlatformSettings>,
     options?: { syncRemote?: boolean },
   ) => {
+    if (!isSuperAdmin) {
+      throw new Error('Forbidden: Super Admin access required to update platform settings.');
+    }
     const changedKeys = (Object.keys(patch) as Array<keyof PlatformSettings>).filter(
       (k) => patch[k] !== undefined && patch[k] !== platformSettings[k],
     );
@@ -3422,7 +3447,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
 
     setPlatformSettings(merged);
-    setCacheEntry('admin:platform_settings', merged, true);
+    setCacheEntry('super_admin:platform_settings', merged, true);
     setCacheEntry('public_config:global', merged, true);
     invalidateCache('public:bootstrap');
     showToast('Platform settings saved', 'success');
