@@ -143,6 +143,7 @@ interface AppStateContextValue {
   loadingMorePastEvents: boolean;
   loadMorePastEvents: () => Promise<void>;
   loadEventById: (id: string) => Promise<CampusEvent | null>;
+  loadEventsForMonth: (year: number, monthIndex: number) => Promise<void>;
   loadClubById: (id: string) => Promise<CampusClub | null>;
   applyStudentStatusLocal: (uid: string, status: StudentProfileData['status']) => void;
   applyAdminCreatedLocal: (created: AdminAccount) => void;
@@ -1722,6 +1723,95 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [hasPrivilegedSession, rawEvents, rawPastEvents],
+  );
+
+  const loadEventsForMonth = useCallback(
+    async (year: number, monthIndex: number): Promise<void> => {
+      if (!authSettled) return;
+      const safeMonth = Math.max(0, Math.min(11, Math.trunc(monthIndex)));
+      const monthPrefix = `${year}-${String(safeMonth + 1).padStart(2, '0')}`;
+
+      // When public bootstrap (<100 items) is already loaded in memory, all historical published events are present (0 reads).
+      if (
+        !hasPrivilegedSession &&
+        !hasMoreEvents &&
+        rawEventsCountRef.current > 0 &&
+        rawEventsCountRef.current < EVENTS_PUBLIC_PAGE_SIZE
+      ) {
+        return;
+      }
+      // For admins when all past events fit inside the cached page (<25), avoid extra month queries.
+      if (
+        hasPrivilegedSession &&
+        loadedScopesRef.current.has('past_events') &&
+        !hasMorePastEvents &&
+        !hasMoreEvents
+      ) {
+        return;
+      }
+
+      const daysInTarget = new Date(Date.UTC(year, safeMonth + 1, 0)).getUTCDate();
+      const monthStart = `${monthPrefix}-01`;
+      const monthEnd = `${monthPrefix}-${String(daysInTarget).padStart(2, '0')}`;
+
+      try {
+        const monthEvents = await cachedFetch<CampusEvent[]>(
+          hasPrivilegedSession
+            ? `events:month:admin:${monthPrefix}`
+            : `events:month:public:${monthPrefix}`,
+          PUBLIC_EVENTS_TTL_MS,
+          async () => {
+            if (hasPrivilegedSession) {
+              const snap = await withPrivilegedTokenRetry(auth.currentUser, () =>
+                getDocs(
+                  query(
+                    collection(db, 'events'),
+                    where('isoDate', '>=', monthStart),
+                    where('isoDate', '<=', monthEnd),
+                    limit(50),
+                  ),
+                ),
+              );
+              return snap.docs.map((docSnap) =>
+                mapDocToCampusEvent(docSnap.id, docSnap.data() as Record<string, unknown>),
+              );
+            }
+            const res = await publicMetricsApi.fetchPublicEventsByMonth(monthPrefix);
+            return (res.events ?? []).map((item) =>
+              mapDocToCampusEvent(String(item.id ?? ''), item),
+            );
+          },
+          { persistSession: true, estimatedDocCount: 25 },
+        );
+
+        if (monthEvents.length === 0) return;
+
+        const completedItems = monthEvents.filter(
+          (ev) => ev.publishState === 'Published' && ev.lifecycleStatus === 'Completed',
+        );
+        const activeItems = monthEvents.filter(
+          (ev) => !(ev.publishState === 'Published' && ev.lifecycleStatus === 'Completed'),
+        );
+
+        if (completedItems.length > 0) {
+          setRawPastEvents((prev) =>
+            mergePaginatedUnique(prev, completedItems, (list) =>
+              [...list].sort((a, b) => b.isoDate.localeCompare(a.isoDate)),
+            ),
+          );
+        }
+        if (activeItems.length > 0) {
+          setRawEvents((prev) =>
+            mergePaginatedUnique(prev, activeItems, (list) =>
+              [...list].sort((a, b) => a.isoDate.localeCompare(b.isoDate)),
+            ),
+          );
+        }
+      } catch {
+        // Non-blocking fallback when offline/rate-limited; existing cached events remain visible.
+      }
+    },
+    [authSettled, hasMoreEvents, hasMorePastEvents, hasPrivilegedSession],
   );
 
   const loadClubById = useCallback(
@@ -3353,6 +3443,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         loadingMorePastEvents,
         loadMorePastEvents,
         loadEventById,
+        loadEventsForMonth,
         loadClubById,
         applyStudentStatusLocal,
         applyAdminCreatedLocal,

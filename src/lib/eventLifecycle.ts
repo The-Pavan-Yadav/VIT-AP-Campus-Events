@@ -164,6 +164,57 @@ export function withComputedIstLifecycle(event: CampusEvent, now: Date = new Dat
   return { ...event, lifecycleStatus };
 }
 
+/**
+ * Returns every IST (Asia/Kolkata) calendar day (`YYYY-MM-DD`) spanned by an event.
+ * Multi-day events include each day from start through end inclusive; events ending at
+ * exact midnight (`00:00`) after start are attributed to the preceding calendar day.
+ */
+export function getEventIstCalendarDays(
+  event: Pick<CampusEvent, 'isoDate' | 'startDateTime' | 'endDateTime'>,
+): string[] {
+  const startRaw = event.startDateTime?.trim();
+  const parsedStartMs = startRaw ? parseIstDateTime(startRaw) : NaN;
+  const startIso = !Number.isNaN(parsedStartMs)
+    ? getNowIst(new Date(parsedStartMs)).todayIso
+    : /^\d{4}-\d{2}-\d{2}$/.test(event.isoDate ?? '')
+      ? event.isoDate
+      : '';
+
+  if (!startIso) return [];
+
+  const endRaw = event.endDateTime?.trim();
+  const parsedEndMs = endRaw ? parseIstDateTime(endRaw) : NaN;
+  let endIso = startIso;
+  if (!Number.isNaN(parsedEndMs)) {
+    const startBoundaryMs = !Number.isNaN(parsedStartMs)
+      ? parsedStartMs
+      : parseIstDateTime(startIso);
+    const hasExplicitTime = Boolean(endRaw && endRaw.includes('T'));
+    const effectiveEndMs =
+      hasExplicitTime && !Number.isNaN(startBoundaryMs) && parsedEndMs > startBoundaryMs
+        ? parsedEndMs - 1
+        : parsedEndMs;
+    const candidateEndIso = getNowIst(new Date(effectiveEndMs)).todayIso;
+    if (candidateEndIso >= startIso) {
+      endIso = candidateEndIso;
+    }
+  }
+
+  const startUtcMs = Date.parse(`${startIso}T00:00:00Z`);
+  const endUtcMs = Date.parse(`${endIso}T00:00:00Z`);
+  if (Number.isNaN(startUtcMs) || Number.isNaN(endUtcMs) || endUtcMs < startUtcMs) {
+    return [startIso];
+  }
+
+  const totalDays = Math.min(62, Math.floor((endUtcMs - startUtcMs) / 86_400_000) + 1);
+  const days: string[] = [];
+  for (let i = 0; i < totalDays; i += 1) {
+    const d = new Date(startUtcMs + i * 86_400_000);
+    days.push(d.toISOString().slice(0, 10));
+  }
+  return days;
+}
+
 const INVALID_ORGANIZER_VALUES = new Set([
   'none',
   'none.',

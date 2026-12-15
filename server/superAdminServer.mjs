@@ -1282,6 +1282,44 @@ export async function handleApiRequest(req, res, deps = {}) {
         url.pathname === '/api/public/events' ||
         url.pathname === '/api/public/clubs')
     ) {
+      const monthParam =
+        url.pathname === '/api/public/events' ? url.searchParams.get('month')?.trim() || '' : '';
+      if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
+        const [yr, mo] = monthParam.split('-').map(Number);
+        const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+        const monthStart = `${monthParam}-01`;
+        const monthEnd = `${monthParam}-${String(lastDay).padStart(2, '0')}`;
+        const entry = await getCachedPublicBootstrap(adminDb, false);
+        let monthEvents = entry.payload.events.filter((ev) =>
+          String(ev.isoDate || '').startsWith(monthParam),
+        );
+        // Only hit Firestore for an older month if bootstrap hit its 100-doc cap
+        if (entry.payload.events.length >= 100) {
+          const monthSnap = await adminDb
+            .collection('events')
+            .where('isoDate', '>=', monthStart)
+            .where('isoDate', '<=', monthEnd)
+            .limit(50)
+            .get();
+          const extra = monthSnap.docs
+            .map((d) => sanitizePublicEventDoc(d.id, d.data()))
+            .filter((ev) => ev.publishState === 'Published' && ev.lifecycleStatus !== 'Cancelled');
+          const byId = new Map(monthEvents.map((e) => [e.id, e]));
+          for (const ev of extra) byId.set(ev.id, ev);
+          monthEvents = Array.from(byId.values());
+        }
+        send(
+          200,
+          {
+            events: monthEvents,
+            month: monthParam,
+            fetchedAt: new Date().toISOString(),
+          },
+          { 'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' },
+        );
+        return;
+      }
+
       const entry = await getCachedPublicBootstrap(adminDb, false);
       const cacheHeaders = {
         'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
   calculateEventLifecycleStatus,
+  getEventIstCalendarDays,
   getNowIst,
   isScheduledPublishDue,
   isValidOrganizerValue,
@@ -118,4 +121,60 @@ test('isValidOrganizerValue hides placeholders and blank values while allowing v
   }
   assert.equal(isValidOrganizerValue('IEEE CS VIT-AP'), true);
   assert.equal(isValidOrganizerValue('ACM Student Chapter'), true);
+});
+
+test('getEventIstCalendarDays spans multi-day IST ranges cleanly and treats 00:00 end boundary as previous day', () => {
+  // Single-day event without explicit end time
+  assert.deepEqual(getEventIstCalendarDays({ isoDate: '2026-12-14' }), ['2026-12-14']);
+
+  // Event ending at exact midnight (2026-12-15T00:00 IST) stays on 2026-12-14
+  assert.deepEqual(
+    getEventIstCalendarDays({
+      isoDate: '2026-12-14',
+      startDateTime: '2026-12-14T15:30',
+      endDateTime: '2026-12-15T00:00',
+    }),
+    ['2026-12-14'],
+  );
+
+  // Multi-day event spanning Dec 13 through Dec 15 in IST
+  assert.deepEqual(
+    getEventIstCalendarDays({
+      isoDate: '2026-12-13',
+      startDateTime: '2026-12-13T09:00',
+      endDateTime: '2026-12-15T18:00',
+    }),
+    ['2026-12-13', '2026-12-14', '2026-12-15'],
+  );
+
+  // Explicit UTC timestamps convert cleanly to Asia/Kolkata (+05:30)
+  // 2026-12-12T20:00:00Z = 2026-12-13T01:30 IST; 2026-12-13T20:00:00Z = 2026-12-14T01:30 IST
+  assert.deepEqual(
+    getEventIstCalendarDays({
+      isoDate: '2026-12-12',
+      startDateTime: '2026-12-12T20:00:00Z',
+      endDateTime: '2026-12-13T20:00:00Z',
+    }),
+    ['2026-12-13', '2026-12-14'],
+  );
+});
+
+test('CalendarPage renders pastEvents, defaults selected date to Today IST, shows text titles, and Home excludes Completed', () => {
+  const calendarSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/public/CalendarPage.tsx'),
+    'utf8',
+  );
+  const homeSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/public/HomePage.tsx'),
+    'utf8',
+  );
+
+  assert.match(calendarSrc, /pastEvents/);
+  assert.match(calendarSrc, /useState<string \| null>\(istNow\.todayIso\)/);
+  assert.match(calendarSrc, /getEventIstCalendarDays/);
+  assert.match(calendarSrc, /LifecycleBadge status="Completed"/);
+  assert.match(calendarSrc, /ensureCollectionLoaded\('past_events'\)/);
+  assert.match(calendarSrc, /loadEventsForMonth/);
+
+  assert.match(homeSrc, /e\.lifecycleStatus !== 'Completed'/);
 });

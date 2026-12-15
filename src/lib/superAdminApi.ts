@@ -354,6 +354,22 @@ export const publicMetricsApi = {
     return nextPayload;
   },
 
+  fetchPublicEventsByMonth: async (
+    monthPrefix: string,
+  ): Promise<{ events: Array<Record<string, unknown>> }> => {
+    const res = await fetch(
+      `${API_BASE}/api/public/events?month=${encodeURIComponent(monthPrefix)}`,
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      },
+    );
+    if (!res.ok) {
+      throw new Error(`Monthly events fetch failed (HTTP ${res.status})`);
+    }
+    return (await res.json()) as { events: Array<Record<string, unknown>> };
+  },
+
   fetchPublicAppUpdate: async (forceRefresh = false): Promise<PublicAppUpdateResponse> => {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (cachedAppUpdateEtag && cachedAppUpdatePayload) {
