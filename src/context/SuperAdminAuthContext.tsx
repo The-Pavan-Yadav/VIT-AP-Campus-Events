@@ -81,11 +81,9 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
       try {
         await authPersistenceReady;
         let tokenResult = await firebaseUser.getIdTokenResult(false);
+        const initialClaims = tokenResult.claims as Record<string, unknown>;
         if (
-          !isAuthorizedSuperAdmin(
-            firebaseUser.uid,
-            tokenResult.claims as Record<string, unknown>,
-          ) ||
+          isAuthorizedSuperAdmin(firebaseUser.uid, initialClaims) &&
           shouldRefreshIdToken(tokenResult)
         ) {
           try {

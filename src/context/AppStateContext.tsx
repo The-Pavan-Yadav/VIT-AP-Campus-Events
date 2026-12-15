@@ -413,6 +413,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [publicClubsError, setPublicClubsError] = useState<string | null>(null);
   const publicClubsLoadedRef = useRef<boolean>(false);
   const publicClubsInFlightRef = useRef<Promise<void> | null>(null);
+  const publicBootstrapInFlightRef = useRef<Promise<void> | null>(null);
 
   const [categories, setCategories] = useState<AdminCategoryConfig[]>([]);
   const [visitorSavedIds, setVisitorSavedIds] = useState<string[]>([]);
@@ -911,74 +912,89 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const loadPublicBootstrap = useCallback(
     async (forceRefresh = false) => {
-      if (rawEventsCountRef.current === 0) setEventsLoading(true);
-      if (clubsCountRef.current === 0) setClubsLoading(true);
-      if (publicClubsCountRef.current === 0) setPublicClubsLoading(true);
-      setEventsError(null);
-      setClubsError(null);
-      setPublicClubsError(null);
-
-      try {
-        const payload = await cachedFetch<PublicBootstrapResponse>(
-          PUBLIC_BOOTSTRAP_CACHE_KEY,
-          PUBLIC_EVENTS_TTL_MS,
-          () => publicMetricsApi.fetchPublicBootstrap(forceRefresh),
-          { forceRefresh, persistSession: true },
-        );
-
-        const mappedEvents = (Array.isArray(payload.events) ? payload.events : [])
-          .map((item) => mapDocToCampusEvent(String(item.id ?? ''), item))
-          .sort((a, b) => a.isoDate.localeCompare(b.isoDate));
-        const mappedClubs = (Array.isArray(payload.clubs) ? payload.clubs : [])
-          .map((item) => mapDocToClub(String(item.id ?? ''), item))
-          .sort((a, b) => a.name.localeCompare(b.name));
-        const mappedCategories = (Array.isArray(payload.categories) ? payload.categories : [])
-          .map((item) => mapDocToCategory(String(item.id ?? ''), item))
-          .sort((a, b) => a.name.localeCompare(b.name));
-
-        setRawEvents(mappedEvents);
-        setHasMoreEvents(false);
-        setEventsLoading(false);
-        setEventsError(null);
-
-        setClubs(mappedClubs);
-        setHasMoreClubs(false);
-        setClubsLoading(false);
-        setClubsError(null);
-
-        setPublicClubs(mappedClubs.filter((c) => c.publishState === 'Published'));
-        setPublicClubsLoading(false);
-        setPublicClubsError(null);
-        publicClubsLoadedRef.current = true;
-
-        setCategories(mappedCategories);
-
-        if (payload.globalConfig && typeof payload.globalConfig === 'object') {
-          setPlatformSettings((prev) => ({
-            ...prev,
-            ...(payload.globalConfig as Partial<PlatformSettings>),
-          }));
-        }
-        if (payload.featuredConfig && typeof payload.featuredConfig === 'object') {
-          setFeaturedConfig({
-            featuredEventOrder: Array.isArray(payload.featuredConfig.featuredEventOrder)
-              ? payload.featuredConfig.featuredEventOrder.filter(
-                  (item): item is string => typeof item === 'string',
-                )
-              : [],
-            featuredAutoplayIntervalSec: clampAutoplaySeconds(
-              payload.featuredConfig.featuredAutoplayIntervalSec,
-            ),
-          });
-        }
-      } catch {
-        // Fallback to direct Firestore reads only if CDN/server bootstrap endpoint is unavailable.
-        await Promise.allSettled([
-          loadEvents(forceRefresh),
-          loadClubs(forceRefresh),
-          loadPublicConfigAndCategories(forceRefresh),
-        ]);
+      if (!forceRefresh && publicBootstrapInFlightRef.current) {
+        return publicBootstrapInFlightRef.current;
       }
+
+      const task = (async () => {
+        if (rawEventsCountRef.current === 0) setEventsLoading(true);
+        if (clubsCountRef.current === 0) setClubsLoading(true);
+        if (publicClubsCountRef.current === 0) setPublicClubsLoading(true);
+        setEventsError(null);
+        setClubsError(null);
+        setPublicClubsError(null);
+
+        try {
+          const payload = await cachedFetch<PublicBootstrapResponse>(
+            PUBLIC_BOOTSTRAP_CACHE_KEY,
+            PUBLIC_EVENTS_TTL_MS,
+            () => publicMetricsApi.fetchPublicBootstrap(forceRefresh),
+            { forceRefresh, persistSession: true },
+          );
+
+          const mappedEvents = (Array.isArray(payload.events) ? payload.events : [])
+            .map((item) => mapDocToCampusEvent(String(item.id ?? ''), item))
+            .sort((a, b) => a.isoDate.localeCompare(b.isoDate));
+          const mappedClubs = (Array.isArray(payload.clubs) ? payload.clubs : [])
+            .map((item) => mapDocToClub(String(item.id ?? ''), item))
+            .sort((a, b) => a.name.localeCompare(b.name));
+          const mappedCategories = (Array.isArray(payload.categories) ? payload.categories : [])
+            .map((item) => mapDocToCategory(String(item.id ?? ''), item))
+            .sort((a, b) => a.name.localeCompare(b.name));
+
+          rawEventsCountRef.current = mappedEvents.length;
+          setRawEvents(mappedEvents);
+          setHasMoreEvents(false);
+          setEventsLoading(false);
+          setEventsError(null);
+
+          clubsCountRef.current = mappedClubs.length;
+          setClubs(mappedClubs);
+          setHasMoreClubs(false);
+          setClubsLoading(false);
+          setClubsError(null);
+
+          const publishedClubs = mappedClubs.filter((c) => c.publishState === 'Published');
+          publicClubsCountRef.current = publishedClubs.length;
+          setPublicClubs(publishedClubs);
+          setPublicClubsLoading(false);
+          setPublicClubsError(null);
+          publicClubsLoadedRef.current = true;
+
+          setCategories(mappedCategories);
+
+          if (payload.globalConfig && typeof payload.globalConfig === 'object') {
+            setPlatformSettings((prev) => ({
+              ...prev,
+              ...(payload.globalConfig as Partial<PlatformSettings>),
+            }));
+          }
+          if (payload.featuredConfig && typeof payload.featuredConfig === 'object') {
+            setFeaturedConfig({
+              featuredEventOrder: Array.isArray(payload.featuredConfig.featuredEventOrder)
+                ? payload.featuredConfig.featuredEventOrder.filter(
+                    (item): item is string => typeof item === 'string',
+                  )
+                : [],
+              featuredAutoplayIntervalSec: clampAutoplaySeconds(
+                payload.featuredConfig.featuredAutoplayIntervalSec,
+              ),
+            });
+          }
+        } catch {
+          // Fallback to direct Firestore reads only if CDN/server bootstrap endpoint is unavailable.
+          await Promise.allSettled([
+            loadEvents(forceRefresh),
+            loadClubs(forceRefresh),
+            loadPublicConfigAndCategories(forceRefresh),
+          ]);
+        } finally {
+          publicBootstrapInFlightRef.current = null;
+        }
+      })();
+
+      publicBootstrapInFlightRef.current = task;
+      return task;
     },
     [loadClubs, loadEvents, loadPublicConfigAndCategories],
   );
@@ -1740,6 +1756,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       const safeMonth = Math.max(0, Math.min(11, Math.trunc(monthIndex)));
       const monthPrefix = `${year}-${String(safeMonth + 1).padStart(2, '0')}`;
 
+      if (
+        !hasPrivilegedSession &&
+        (publicBootstrapInFlightRef.current || rawEventsCountRef.current === 0)
+      ) {
+        await loadPublicBootstrap(false).catch(() => undefined);
+      }
+
       // When public bootstrap (<100 items) is already loaded in memory, all historical published events are present (0 reads).
       if (
         !hasPrivilegedSession &&
@@ -1820,7 +1843,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         // Non-blocking fallback when offline/rate-limited; existing cached events remain visible.
       }
     },
-    [authSettled, hasMoreEvents, hasMorePastEvents, hasPrivilegedSession],
+    [authSettled, hasMoreEvents, hasMorePastEvents, hasPrivilegedSession, loadPublicBootstrap],
   );
 
   const loadClubById = useCallback(

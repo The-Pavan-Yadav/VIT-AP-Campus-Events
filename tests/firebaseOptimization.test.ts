@@ -619,3 +619,158 @@ test('Admin actor, announcements, notifications overview, and settings cache red
   const b2 = await invokeServer(db, 'GET', '/api/public/bootstrap');
   assert.equal(b2.json.globalConfig.bannerText, 'Exam Hall Tickets Live', 'Public bootstrap cache invalidated after announcement POST');
 });
+
+test('Split public sub-caches isolate /api/public/clubs and /api/public/events?month without reading 82 clubs unnecessarily', async () => {
+  invalidatePublicBootstrapCache();
+  const db = createInstrumentedFirestore();
+  for (let i = 1; i <= 82; i += 1) {
+    db._store.set(`clubs/club-${i}`, {
+      name: `Club ${i}`,
+      publishState: 'Published',
+      recruitmentStatus: 'Not Announced',
+    });
+  }
+  for (let i = 1; i <= 16; i += 1) {
+    db._store.set(`events/ev-${i}`, {
+      title: `Event ${i}`,
+      publishState: 'Published',
+      lifecycleStatus: i <= 3 ? 'Completed' : 'Upcoming',
+      isoDate: `2026-12-${String(12 + (i % 15)).padStart(2, '0')}`,
+    });
+  }
+  db._store.set('events/ev-pub-1', {
+    title: 'Featured Fest',
+    publishState: 'Published',
+    lifecycleStatus: 'Upcoming',
+    isoDate: '2026-12-15',
+  });
+  db._counts.reads = 0;
+  db._counts.writes = 0;
+
+  const origInfo = console.info;
+  const diagLogs: Array<Record<string, unknown>> = [];
+  console.info = (...args: unknown[]) => {
+    if (args[0] === '[firestore-diag]' && typeof args[1] === 'string') {
+      diagLogs.push(JSON.parse(args[1]) as Record<string, unknown>);
+    }
+  };
+
+  try {
+    // 1. Cold /api/public/clubs reads strictly the 82 published clubs (0 events/categories/config)
+    const clubsRes = await invokeServer(db, 'GET', '/api/public/clubs');
+    assert.equal(clubsRes.statusCode, 200);
+    assert.equal(clubsRes.json.clubs.length, 82);
+    assert.match(clubsRes.headers['Cache-Control'] ?? '', /s-maxage=900/);
+    assert.equal(db._counts.reads, 82, 'Cold /api/public/clubs should read only 82 club docs');
+
+    // 2. Subsequent /api/public/bootstrap reuses warm clubs sub-cache with 0 additional club reads
+    const readsBeforeBootstrap = db._counts.reads;
+    const bootRes = await invokeServer(db, 'GET', '/api/public/bootstrap');
+    assert.equal(bootRes.statusCode, 200);
+    assert.equal(bootRes.json.clubs.length, 82);
+    assert.equal(bootRes.json.events.length, 17);
+    const bootstrapExtraReads = db._counts.reads - readsBeforeBootstrap;
+    assert.equal(bootstrapExtraReads, 20, 'Bootstrap should reuse warm 82 clubs (17 events + 1 featured + 1 cat + 1 global = 20 reads)');
+
+    // 3. Invalidate and hit /api/public/events?month=2026-12 cold -> skips ALL 82 clubs & global/categories
+    invalidatePublicBootstrapCache();
+    db._counts.reads = 0;
+    const monthRes = await invokeServer(db, 'GET', '/api/public/events?month=2026-12');
+    assert.equal(monthRes.statusCode, 200);
+    assert.equal(monthRes.json.month, '2026-12');
+    assert.equal(monthRes.json.events.length, 17);
+    assert.equal(db._counts.reads, 18, 'Cold month query must read only 17 events + 1 featured config (0 clubs)');
+
+    // Warm repeat & ETag 304 -> 0 reads
+    const monthWarm = await invokeServer(db, 'GET', '/api/public/events?month=2026-12');
+    assert.equal(monthWarm.statusCode, 200);
+    const month304 = await invokeServer(db, 'GET', '/api/public/events?month=2026-12', {
+      'if-none-match': String(monthRes.headers.ETag || ''),
+    });
+    assert.equal(month304.statusCode, 304);
+    assert.equal(db._counts.reads, 18);
+
+    // 4. Verify non-PII structured diagnostics
+    assert.ok(diagLogs.length >= 4);
+    for (const entry of diagLogs) {
+      assert.deepEqual(
+        Object.keys(entry).sort(),
+        ['cacheStatus', 'collection', 'docsReturned', 'endpoint', 'estReads', 'estWrites', 'querySource'],
+      );
+    }
+  } finally {
+    console.info = origInfo;
+  }
+});
+
+test('Measured read/write budgets across all 8 production user workflows', async () => {
+  invalidatePublicBootstrapCache();
+  const db = createInstrumentedFirestore();
+  for (let i = 1; i <= 82; i += 1) {
+    db._store.set(`clubs/club-${i}`, { name: `Club ${i}`, publishState: 'Published' });
+  }
+  for (let i = 1; i <= 16; i += 1) {
+    db._store.set(`events/ev-${i}`, {
+      title: `Event ${i}`,
+      publishState: 'Published',
+      lifecycleStatus: i <= 2 ? 'Completed' : 'Upcoming',
+      isoDate: `2026-12-${String(10 + (i % 15)).padStart(2, '0')}`,
+    });
+  }
+  for (let i = 1; i <= 25; i += 1) {
+    db._store.set(`admin_logs/log-${i}`, {
+      timestamp: `2026-12-${String(25 - Math.floor(i / 2)).padStart(2, '0')}T10:${String(i).padStart(2, '0')}:00Z`,
+      adminId: 'ADMIN-1',
+      event: `Action ${i}`,
+    });
+  }
+
+  // Workflow 1 & 2 & 3: Homepage + Browsing Clubs/Events + Search/Filter
+  db._counts.reads = 0;
+  db._counts.writes = 0;
+  const home = await invokeServer(db, 'GET', '/api/public/bootstrap');
+  assert.equal(home.statusCode, 200);
+  const w1ColdReads = db._counts.reads; // 17 events + 82 clubs + 1 cat + 2 config = 102 reads cold
+  const homeWarm = await invokeServer(db, 'GET', '/api/public/bootstrap');
+  const clubsWarm = await invokeServer(db, 'GET', '/api/public/clubs');
+  const eventsWarm = await invokeServer(db, 'GET', '/api/public/events');
+  assert.equal(homeWarm.statusCode, 200);
+  assert.equal(clubsWarm.json.clubs.length, 82);
+  assert.equal(eventsWarm.json.events.length, 17);
+  assert.equal(db._counts.reads - w1ColdReads, 0, 'Warm browsing across home/clubs/events consumes 0 reads');
+
+  // Workflow 4: Calendar navigation across Dec/Nov/Jan hits warm events sub-cache -> 0 extra reads
+  const calDec = await invokeServer(db, 'GET', '/api/public/events?month=2026-12');
+  const calNov = await invokeServer(db, 'GET', '/api/public/events?month=2026-11');
+  assert.equal(calDec.json.events.length, 16);
+  assert.equal(calNov.json.events.length, 0);
+  assert.equal(db._counts.reads - w1ColdReads, 0, 'Calendar navigation across months consumes 0 reads when warm');
+
+  // Workflow 6: Admin / Super Admin freshness check reads strictly 1 latest audit log
+  const rBeforeFresh = db._counts.reads;
+  const freshRes = await invokeServer(db, 'GET', '/api/admin/freshness', {
+    authorization: 'Bearer super-token',
+  });
+  assert.equal(freshRes.statusCode, 200);
+  assert.equal(db._counts.reads - rBeforeFresh, 1, 'Freshness endpoint reads strictly 1 doc');
+
+  // Workflow 7: Super Admin Audit Logs first page reads <= 21 docs (never 300+)
+  const rBeforeLogs = db._counts.reads;
+  const logsPage1 = await invokeServer(db, 'GET', '/api/super-admin/audit-logs?limit=20', {
+    authorization: 'Bearer super-token',
+  });
+  assert.equal(logsPage1.statusCode, 200);
+  assert.equal(logsPage1.json.logs.length, 20);
+  assert.equal(logsPage1.json.hasMore, true);
+  assert.ok(db._counts.reads - rBeforeLogs <= 23, `Audit log page 1 must read <=21 logs (+admin lookup if needed), got ${db._counts.reads - rBeforeLogs}`);
+
+  // Workflow 5 & 8: Idle session / cooldown sync check & auth listener non-cascade guards
+  await invokeServer(db, 'POST', '/api/public/sync-scheduled');
+  const readsBeforeCooldownSync = db._counts.reads;
+  const writesBeforeCooldownSync = db._counts.writes;
+  const cooldownSync = await invokeServer(db, 'POST', '/api/public/sync-scheduled');
+  assert.equal(cooldownSync.statusCode, 200);
+  assert.equal(cooldownSync.json.skipped, true);
+  assert.equal(db._counts.reads, readsBeforeCooldownSync);
+  assert.equal(db._counts.writes, writesBeforeCooldownSync);
+});

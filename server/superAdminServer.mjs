@@ -570,14 +570,55 @@ async function runScheduledAutomationCycle(
 }
 
 const PUBLIC_BOOTSTRAP_TTL_MS = 300_000;
+const PUBLIC_CLUBS_TTL_MS = 900_000;
+const PUBLIC_MONTH_EVENTS_MAX = 12;
 const PUBLISHED_EVENT_EXISTENCE_TTL_MS = 300_000;
-let publicBootstrapCache = null;
-let publicBootstrapInFlight = null;
+let publicCacheGeneration = 0;
+const publicSubCacheState = {
+  events: { value: null, inFlight: null },
+  clubs: { value: null, inFlight: null },
+  meta: { value: null, inFlight: null },
+  bootstrap: { value: null, inFlight: null },
+  months: new Map(),
+  monthsInFlight: new Map(),
+};
 const publishedEventExistsCache = new Map();
 
 export function invalidatePublicBootstrapCache() {
-  publicBootstrapCache = null;
+  publicCacheGeneration += 1;
+  publicSubCacheState.events.value = null;
+  publicSubCacheState.clubs.value = null;
+  publicSubCacheState.meta.value = null;
+  publicSubCacheState.bootstrap.value = null;
+  publicSubCacheState.months.clear();
   publishedEventExistsCache.clear();
+}
+
+function logFirestoreDiag({
+  endpoint,
+  querySource,
+  collection,
+  docsReturned,
+  cacheStatus,
+  estReads,
+  estWrites = 0,
+}) {
+  try {
+    console.info(
+      '[firestore-diag]',
+      JSON.stringify({
+        endpoint: String(endpoint || ''),
+        querySource: String(querySource || ''),
+        collection: String(collection || ''),
+        docsReturned: Number(docsReturned || 0),
+        cacheStatus: String(cacheStatus || 'UNKNOWN'),
+        estReads: Number(estReads || 0),
+        estWrites: Number(estWrites || 0),
+      }),
+    );
+  } catch {
+    // Non-blocking diagnostic log
+  }
 }
 
 const APP_UPDATE_CACHE_TTL_MS = 120_000;
@@ -824,77 +865,279 @@ function sanitizePublicClubDoc(id, raw) {
   return { id, ...data };
 }
 
-async function getCachedPublicBootstrap(adminDb, forceRefresh = false) {
+async function loadWithMemoryCache(slot, ttlMs, forceRefresh, loader) {
   const nowMs = Date.now();
-  if (!forceRefresh && publicBootstrapCache && nowMs < publicBootstrapCache.expiresAt) {
-    return publicBootstrapCache;
+  if (!forceRefresh && slot.value && nowMs < slot.value.expiresAt) {
+    return { entry: slot.value, cacheStatus: 'HIT', estReads: 0 };
   }
-  if (!forceRefresh && publicBootstrapInFlight) {
-    return publicBootstrapInFlight;
+  if (!forceRefresh && slot.inFlight) {
+    const entry = await slot.inFlight;
+    return { entry, cacheStatus: 'COALESCED', estReads: 0 };
   }
 
-  publicBootstrapInFlight = (async () => {
-    const [eventsSnap, clubsSnap, categoriesSnap, globalSnap, featuredSnap] = await Promise.all([
-      adminDb.collection('events').where('publishState', '==', 'Published').limit(100).get(),
-      adminDb.collection('clubs').where('publishState', '==', 'Published').limit(200).get(),
-      adminDb.collection('categories').limit(50).get(),
-      adminDb.collection('public_config').doc('global').get(),
-      adminDb.collection('public_config').doc('featured').get(),
-    ]);
-
-    const events = eventsSnap.docs.map((d) => sanitizePublicEventDoc(d.id, d.data()));
-    const clubs = clubsSnap.docs.map((d) => sanitizePublicClubDoc(d.id, d.data()));
-    const categories = categoriesSnap.docs.map((d) => ({
-      id: d.id,
-      ...(serializePlainFirestoreValue(d.data()) || {}),
-    }));
-    const globalConfig = globalSnap.exists
-      ? serializePlainFirestoreValue(globalSnap.data())
-      : null;
-    const featuredRaw = featuredSnap.exists
-      ? serializePlainFirestoreValue(featuredSnap.data())
-      : null;
-    const featuredConfig = featuredRaw
-      ? {
-          featuredEventOrder: Array.isArray(featuredRaw.featuredEventOrder)
-            ? featuredRaw.featuredEventOrder.filter((item) => typeof item === 'string')
-            : [],
-          featuredAutoplayIntervalSec:
-            typeof featuredRaw.featuredAutoplayIntervalSec === 'number'
-              ? Math.max(2, Math.min(30, Math.round(featuredRaw.featuredAutoplayIntervalSec)))
-              : 5,
-        }
-      : null;
-
-    const exp = Date.now() + PUBLISHED_EVENT_EXISTENCE_TTL_MS;
-    for (const ev of events) {
-      publishedEventExistsCache.set(ev.id, { exists: true, expiresAt: exp });
-    }
-
-    const payload = {
-      events,
-      clubs,
-      categories,
-      globalConfig,
-      featuredConfig,
-      fetchedAt: new Date().toISOString(),
-    };
-    const jsonString = JSON.stringify(payload);
-    const etag = `"${crypto.createHash('sha1').update(jsonString).digest('hex').slice(0, 16)}"`;
+  const genAtStart = publicCacheGeneration;
+  slot.inFlight = (async () => {
+    const loaded = await loader();
     const entry = {
-      payload,
-      etag,
-      expiresAt: Date.now() + PUBLIC_BOOTSTRAP_TTL_MS,
+      ...loaded,
+      expiresAt: Date.now() + ttlMs,
     };
-    publicBootstrapCache = entry;
+    if (genAtStart === publicCacheGeneration) {
+      slot.value = entry;
+    }
     return entry;
   })();
 
   try {
-    return await publicBootstrapInFlight;
+    const entry = await slot.inFlight;
+    return {
+      entry,
+      cacheStatus: 'MISS',
+      estReads: Number(entry.lastEstReads || 0),
+    };
   } finally {
-    publicBootstrapInFlight = null;
+    slot.inFlight = null;
   }
+}
+
+function combineCacheStatuses(statuses) {
+  if (statuses.includes('MISS')) return 'MISS';
+  if (statuses.includes('COALESCED')) return 'COALESCED';
+  return 'HIT';
+}
+
+function buildJsonEtag(payload) {
+  const jsonString = JSON.stringify(payload);
+  return `"${crypto.createHash('sha1').update(jsonString).digest('hex').slice(0, 16)}"`;
+}
+
+async function getCachedPublicEventsData(adminDb, forceRefresh = false) {
+  return loadWithMemoryCache(
+    publicSubCacheState.events,
+    PUBLIC_BOOTSTRAP_TTL_MS,
+    forceRefresh,
+    async () => {
+      const [eventsSnap, featuredSnap] = await Promise.all([
+        adminDb.collection('events').where('publishState', '==', 'Published').limit(100).get(),
+        adminDb.collection('public_config').doc('featured').get(),
+      ]);
+
+      const events = eventsSnap.docs.map((d) => sanitizePublicEventDoc(d.id, d.data()));
+      const featuredRaw = featuredSnap.exists
+        ? serializePlainFirestoreValue(featuredSnap.data())
+        : null;
+      const featuredConfig = featuredRaw
+        ? {
+            featuredEventOrder: Array.isArray(featuredRaw.featuredEventOrder)
+              ? featuredRaw.featuredEventOrder.filter((item) => typeof item === 'string')
+              : [],
+            featuredAutoplayIntervalSec:
+              typeof featuredRaw.featuredAutoplayIntervalSec === 'number'
+                ? Math.max(2, Math.min(30, Math.round(featuredRaw.featuredAutoplayIntervalSec)))
+                : 5,
+          }
+        : null;
+
+      const exp = Date.now() + PUBLISHED_EVENT_EXISTENCE_TTL_MS;
+      for (const ev of events) {
+        publishedEventExistsCache.set(ev.id, { exists: true, expiresAt: exp });
+      }
+
+      const payload = {
+        events,
+        featuredConfig,
+        fetchedAt: new Date().toISOString(),
+      };
+      return {
+        payload,
+        etag: buildJsonEtag(payload),
+        lastEstReads: eventsSnap.docs.length + 1,
+      };
+    },
+  );
+}
+
+async function getCachedPublicClubsData(adminDb, forceRefresh = false) {
+  return loadWithMemoryCache(
+    publicSubCacheState.clubs,
+    PUBLIC_CLUBS_TTL_MS,
+    forceRefresh,
+    async () => {
+      const clubsSnap = await adminDb
+        .collection('clubs')
+        .where('publishState', '==', 'Published')
+        .limit(200)
+        .get();
+      const clubs = clubsSnap.docs.map((d) => sanitizePublicClubDoc(d.id, d.data()));
+      const payload = {
+        clubs,
+        fetchedAt: new Date().toISOString(),
+      };
+      return {
+        payload,
+        etag: buildJsonEtag(payload),
+        lastEstReads: clubsSnap.docs.length,
+      };
+    },
+  );
+}
+
+async function getCachedPublicMetaData(adminDb, forceRefresh = false) {
+  return loadWithMemoryCache(
+    publicSubCacheState.meta,
+    PUBLIC_BOOTSTRAP_TTL_MS,
+    forceRefresh,
+    async () => {
+      const [categoriesSnap, globalSnap] = await Promise.all([
+        adminDb.collection('categories').limit(50).get(),
+        adminDb.collection('public_config').doc('global').get(),
+      ]);
+      const categories = categoriesSnap.docs.map((d) => ({
+        id: d.id,
+        ...(serializePlainFirestoreValue(d.data()) || {}),
+      }));
+      const globalConfig = globalSnap.exists
+        ? serializePlainFirestoreValue(globalSnap.data())
+        : null;
+      const payload = {
+        categories,
+        globalConfig,
+        fetchedAt: new Date().toISOString(),
+      };
+      return {
+        payload,
+        etag: buildJsonEtag(payload),
+        lastEstReads: categoriesSnap.docs.length + 1,
+      };
+    },
+  );
+}
+
+async function getCachedPublicEventsResponse(adminDb, forceRefresh = false) {
+  const [evRes, metaRes] = await Promise.all([
+    getCachedPublicEventsData(adminDb, forceRefresh),
+    getCachedPublicMetaData(adminDb, forceRefresh),
+  ]);
+  const payload = {
+    events: evRes.entry.payload.events,
+    categories: metaRes.entry.payload.categories,
+    featuredConfig: evRes.entry.payload.featuredConfig,
+    fetchedAt: evRes.entry.payload.fetchedAt,
+  };
+  return {
+    entry: {
+      payload,
+      etag: buildJsonEtag(payload),
+    },
+    cacheStatus: combineCacheStatuses([evRes.cacheStatus, metaRes.cacheStatus]),
+    estReads: evRes.estReads + metaRes.estReads,
+  };
+}
+
+async function getCachedPublicMonthEvents(adminDb, monthParam, forceRefresh = false) {
+  const evRes = await getCachedPublicEventsData(adminDb, forceRefresh);
+  let monthEvents = evRes.entry.payload.events.filter((ev) =>
+    String(ev.isoDate || '').startsWith(monthParam),
+  );
+  let extraReads = 0;
+  let monthCacheStatus = evRes.cacheStatus;
+
+  // Only query month window in Firestore if the 100-doc published cache reached capacity
+  if (evRes.entry.payload.events.length >= 100) {
+    const existing = publicSubCacheState.months.get(monthParam);
+    const nowMs = Date.now();
+    if (!forceRefresh && existing && nowMs < existing.expiresAt) {
+      monthEvents = existing.events;
+      monthCacheStatus = evRes.cacheStatus === 'HIT' ? 'HIT' : evRes.cacheStatus;
+    } else if (!forceRefresh && publicSubCacheState.monthsInFlight.has(monthParam)) {
+      monthEvents = await publicSubCacheState.monthsInFlight.get(monthParam);
+      monthCacheStatus = evRes.cacheStatus === 'MISS' ? 'MISS' : 'COALESCED';
+    } else {
+      const [yr, mo] = monthParam.split('-').map(Number);
+      const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+      const monthStart = `${monthParam}-01`;
+      const monthEnd = `${monthParam}-${String(lastDay).padStart(2, '0')}`;
+      const genAtStart = publicCacheGeneration;
+      const baseEvents = monthEvents;
+
+      const p = (async () => {
+        const monthSnap = await adminDb
+          .collection('events')
+          .where('isoDate', '>=', monthStart)
+          .where('isoDate', '<=', monthEnd)
+          .limit(50)
+          .get();
+        extraReads = monthSnap.docs.length;
+        const extra = monthSnap.docs
+          .map((d) => sanitizePublicEventDoc(d.id, d.data()))
+          .filter((ev) => ev.publishState === 'Published' && ev.lifecycleStatus !== 'Cancelled');
+        const byId = new Map(baseEvents.map((e) => [e.id, e]));
+        for (const ev of extra) byId.set(ev.id, ev);
+        const merged = Array.from(byId.values());
+        if (genAtStart === publicCacheGeneration) {
+          if (publicSubCacheState.months.size >= PUBLIC_MONTH_EVENTS_MAX) {
+            const oldestKey = publicSubCacheState.months.keys().next().value;
+            if (oldestKey) publicSubCacheState.months.delete(oldestKey);
+          }
+          publicSubCacheState.months.set(monthParam, {
+            events: merged,
+            expiresAt: Date.now() + PUBLIC_BOOTSTRAP_TTL_MS,
+          });
+        }
+        return merged;
+      })();
+
+      publicSubCacheState.monthsInFlight.set(monthParam, p);
+      try {
+        monthEvents = await p;
+        monthCacheStatus = 'MISS';
+      } finally {
+        publicSubCacheState.monthsInFlight.delete(monthParam);
+      }
+    }
+  }
+
+  const payload = {
+    events: monthEvents,
+    month: monthParam,
+    fetchedAt: evRes.entry.payload.fetchedAt,
+  };
+  return {
+    entry: {
+      payload,
+      etag: buildJsonEtag(payload),
+    },
+    cacheStatus: monthCacheStatus,
+    estReads: evRes.estReads + extraReads,
+  };
+}
+
+async function getCachedPublicBootstrap(adminDb, forceRefresh = false) {
+  return loadWithMemoryCache(
+    publicSubCacheState.bootstrap,
+    PUBLIC_BOOTSTRAP_TTL_MS,
+    forceRefresh,
+    async () => {
+      const [evRes, clRes, metaRes] = await Promise.all([
+        getCachedPublicEventsData(adminDb, forceRefresh),
+        getCachedPublicClubsData(adminDb, forceRefresh),
+        getCachedPublicMetaData(adminDb, forceRefresh),
+      ]);
+      const payload = {
+        events: evRes.entry.payload.events,
+        clubs: clRes.entry.payload.clubs,
+        categories: metaRes.entry.payload.categories,
+        globalConfig: metaRes.entry.payload.globalConfig,
+        featuredConfig: evRes.entry.payload.featuredConfig,
+        fetchedAt: new Date().toISOString(),
+      };
+      return {
+        payload,
+        etag: buildJsonEtag(payload),
+        lastEstReads: evRes.estReads + clRes.estReads + metaRes.estReads,
+      };
+    },
+  );
 }
 
 function mediaAssetDocId(publicId) {
@@ -1271,6 +1514,15 @@ export async function handleApiRequest(req, res, deps = {}) {
       }
 
       const result = await runScheduledAutomationCycle(adminDb, getMessagingClient());
+      logFirestoreDiag({
+        endpoint: '/api/cron/publish-scheduled',
+        querySource: 'cronScheduler',
+        collection: 'events,scheduled_notifications',
+        docsReturned: (result.promotedCount || 0) + (result.notificationsDispatched || 0),
+        cacheStatus: 'BYPASS',
+        estReads: result.promotedCount || 0,
+        estWrites: (result.promotedCount || 0) + (result.notificationsDispatched || 0) + (result.posterCleanup?.archivedCount || 0),
+      });
       send(200, { ok: true, ...result });
       return;
     }
@@ -1285,47 +1537,97 @@ export async function handleApiRequest(req, res, deps = {}) {
       const monthParam =
         url.pathname === '/api/public/events' ? url.searchParams.get('month')?.trim() || '' : '';
       if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
-        const [yr, mo] = monthParam.split('-').map(Number);
-        const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
-        const monthStart = `${monthParam}-01`;
-        const monthEnd = `${monthParam}-${String(lastDay).padStart(2, '0')}`;
-        const entry = await getCachedPublicBootstrap(adminDb, false);
-        let monthEvents = entry.payload.events.filter((ev) =>
-          String(ev.isoDate || '').startsWith(monthParam),
-        );
-        // Only hit Firestore for an older month if bootstrap hit its 100-doc cap
-        if (entry.payload.events.length >= 100) {
-          const monthSnap = await adminDb
-            .collection('events')
-            .where('isoDate', '>=', monthStart)
-            .where('isoDate', '<=', monthEnd)
-            .limit(50)
-            .get();
-          const extra = monthSnap.docs
-            .map((d) => sanitizePublicEventDoc(d.id, d.data()))
-            .filter((ev) => ev.publishState === 'Published' && ev.lifecycleStatus !== 'Cancelled');
-          const byId = new Map(monthEvents.map((e) => [e.id, e]));
-          for (const ev of extra) byId.set(ev.id, ev);
-          monthEvents = Array.from(byId.values());
+        const result = await getCachedPublicMonthEvents(adminDb, monthParam, false);
+        const cacheHeaders = {
+          'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+          ETag: result.entry.etag,
+        };
+        logFirestoreDiag({
+          endpoint: `/api/public/events?month=${monthParam}`,
+          querySource: 'getCachedPublicMonthEvents',
+          collection: 'events',
+          docsReturned: result.entry.payload.events.length,
+          cacheStatus: result.cacheStatus,
+          estReads: result.estReads,
+        });
+        if (req.headers['if-none-match'] === result.entry.etag) {
+          res.writeHead(304, {
+            ...buildCorsHeaders(req, { publicUncredentialed: true }),
+            ...cacheHeaders,
+          });
+          res.end();
+          return;
         }
-        send(
-          200,
-          {
-            events: monthEvents,
-            month: monthParam,
-            fetchedAt: new Date().toISOString(),
-          },
-          { 'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' },
-        );
+        send(200, result.entry.payload, cacheHeaders);
         return;
       }
 
-      const entry = await getCachedPublicBootstrap(adminDb, false);
+      if (url.pathname === '/api/public/clubs') {
+        const result = await getCachedPublicClubsData(adminDb, false);
+        const cacheHeaders = {
+          'Cache-Control': 'public, max-age=60, s-maxage=900, stale-while-revalidate=1800',
+          ETag: result.entry.etag,
+        };
+        logFirestoreDiag({
+          endpoint: '/api/public/clubs',
+          querySource: 'getCachedPublicClubsData',
+          collection: 'clubs',
+          docsReturned: result.entry.payload.clubs.length,
+          cacheStatus: result.cacheStatus,
+          estReads: result.estReads,
+        });
+        if (req.headers['if-none-match'] === result.entry.etag) {
+          res.writeHead(304, {
+            ...buildCorsHeaders(req, { publicUncredentialed: true }),
+            ...cacheHeaders,
+          });
+          res.end();
+          return;
+        }
+        send(200, result.entry.payload, cacheHeaders);
+        return;
+      }
+
+      if (url.pathname === '/api/public/events') {
+        const result = await getCachedPublicEventsResponse(adminDb, false);
+        const cacheHeaders = {
+          'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+          ETag: result.entry.etag,
+        };
+        logFirestoreDiag({
+          endpoint: '/api/public/events',
+          querySource: 'getCachedPublicEventsResponse',
+          collection: 'events,categories,public_config',
+          docsReturned: result.entry.payload.events.length,
+          cacheStatus: result.cacheStatus,
+          estReads: result.estReads,
+        });
+        if (req.headers['if-none-match'] === result.entry.etag) {
+          res.writeHead(304, {
+            ...buildCorsHeaders(req, { publicUncredentialed: true }),
+            ...cacheHeaders,
+          });
+          res.end();
+          return;
+        }
+        send(200, result.entry.payload, cacheHeaders);
+        return;
+      }
+
+      const result = await getCachedPublicBootstrap(adminDb, false);
       const cacheHeaders = {
         'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
-        ETag: entry.etag,
+        ETag: result.entry.etag,
       };
-      if (req.headers['if-none-match'] === entry.etag) {
+      logFirestoreDiag({
+        endpoint: '/api/public/bootstrap',
+        querySource: 'getCachedPublicBootstrap',
+        collection: 'events,clubs,categories,public_config',
+        docsReturned: result.entry.payload.events.length + result.entry.payload.clubs.length,
+        cacheStatus: result.cacheStatus,
+        estReads: result.estReads,
+      });
+      if (req.headers['if-none-match'] === result.entry.etag) {
         res.writeHead(304, {
           ...buildCorsHeaders(req, { publicUncredentialed: true }),
           ...cacheHeaders,
@@ -1333,31 +1635,7 @@ export async function handleApiRequest(req, res, deps = {}) {
         res.end();
         return;
       }
-      if (url.pathname === '/api/public/events') {
-        send(
-          200,
-          {
-            events: entry.payload.events,
-            categories: entry.payload.categories,
-            featuredConfig: entry.payload.featuredConfig,
-            fetchedAt: entry.payload.fetchedAt,
-          },
-          cacheHeaders,
-        );
-        return;
-      }
-      if (url.pathname === '/api/public/clubs') {
-        send(
-          200,
-          {
-            clubs: entry.payload.clubs,
-            fetchedAt: entry.payload.fetchedAt,
-          },
-          cacheHeaders,
-        );
-        return;
-      }
-      send(200, entry.payload, cacheHeaders);
+      send(200, result.entry.payload, cacheHeaders);
       return;
     }
 
@@ -1406,6 +1684,15 @@ export async function handleApiRequest(req, res, deps = {}) {
         lastPublicScheduleSyncMs = nowMs;
         const result = await runScheduledAutomationCycle(adminDb, getMessagingClient(), {
           includeMaintenance: lease.runMaintenance !== false,
+        });
+        logFirestoreDiag({
+          endpoint: '/api/public/sync-scheduled',
+          querySource: 'syncScheduledLease',
+          collection: 'events,scheduled_notifications',
+          docsReturned: (result.promotedCount || 0) + (result.notificationsDispatched || 0),
+          cacheStatus: 'MISS',
+          estReads: result.promotedCount || 0,
+          estWrites: (result.promotedCount || 0) + (result.notificationsDispatched || 0) + (result.posterCleanup?.archivedCount || 0),
         });
         send(200, { ok: true, ...result });
       } catch (err) {
@@ -1837,6 +2124,14 @@ export async function handleApiRequest(req, res, deps = {}) {
         .get();
       const latestDoc = latestSnap.docs[0];
       const latestData = latestDoc ? latestDoc.data() || {} : null;
+      logFirestoreDiag({
+        endpoint: '/api/admin/freshness',
+        querySource: 'adminFreshnessCheck',
+        collection: 'admin_logs',
+        docsReturned: latestSnap.docs.length,
+        cacheStatus: 'BYPASS',
+        estReads: latestSnap.docs.length,
+      });
       send(200, {
         ok: true,
         latestAuditId: latestDoc ? latestDoc.id : null,
@@ -2305,10 +2600,8 @@ export async function handleApiRequest(req, res, deps = {}) {
       const dbCache = getServerDbCache(adminDb);
       const forceFresh = url.searchParams.get('fresh') === '1';
       const nowMs = Date.now();
-      let sharedOverview =
-        !forceFresh && dbCache?.notificationOverview && nowMs < dbCache.notificationOverview.expiresAt
-          ? dbCache.notificationOverview.value
-          : null;
+      const overviewCacheHit = !forceFresh && Boolean(dbCache?.notificationOverview && nowMs < dbCache.notificationOverview.expiresAt);
+      let sharedOverview = overviewCacheHit ? dbCache.notificationOverview.value : null;
 
       if (!sharedOverview) {
         const [settings, scheduledSnap, historySnap, devicesSnap] = await Promise.all([
@@ -2404,6 +2697,15 @@ export async function handleApiRequest(req, res, deps = {}) {
           ? { adminSendPermissionOverrides: settings.adminSendPermissionOverrides }
           : {}),
       };
+
+      logFirestoreDiag({
+        endpoint: '/api/admin/notifications/overview',
+        querySource: 'superAdminNotificationsOverview',
+        collection: 'scheduled_notifications,notification_logs,student_device_tokens',
+        docsReturned: scheduled.length + history.length,
+        cacheStatus: overviewCacheHit ? 'HIT' : 'MISS',
+        estReads: overviewCacheHit ? 0 : scheduled.length + history.length + 2,
+      });
 
       send(200, {
         settings: publicSettings,
@@ -3239,6 +3541,14 @@ export async function handleApiRequest(req, res, deps = {}) {
         hasMore && lastDoc && typeof lastDoc.data()?.timestamp === 'string'
           ? lastDoc.data().timestamp
           : null;
+      logFirestoreDiag({
+        endpoint: '/api/super-admin/audit-logs',
+        querySource: 'superAdminAuditLogsPage',
+        collection: 'admin_logs',
+        docsReturned: logs.length,
+        cacheStatus: 'PAGED',
+        estReads: logsSnap.docs.length,
+      });
       send(200, {
         logs,
         hasMore,

@@ -246,7 +246,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         await authPersistenceReady;
         let tokenResult = await firebaseUser.getIdTokenResult(false);
         let claims = tokenResult.claims as Record<string, unknown>;
-        if (!isAuthorizedAdmin(firebaseUser.uid, claims) || shouldRefreshIdToken(tokenResult)) {
+        if (isAuthorizedAdmin(firebaseUser.uid, claims) && shouldRefreshIdToken(tokenResult)) {
           try {
             tokenResult = await firebaseUser.getIdTokenResult(true);
             claims = tokenResult.claims as Record<string, unknown>;
