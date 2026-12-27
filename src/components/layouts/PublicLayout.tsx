@@ -143,7 +143,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
     }`;
 
   return (
-    <div className="min-h-screen flex flex-col overflow-x-clip bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
+    <div className="min-h-[100dvh] flex flex-col overflow-x-clip bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
       {/* Maintenance Mode Notice */}
       {platformSettings.maintenanceMode && (
         <div
@@ -299,7 +299,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               aria-label="Toggle navigation menu"
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav-drawer"
-              className={`lg:hidden inline-flex items-center justify-center w-8 h-8 rounded-[7px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.95] transition-[background-color,color,border-color,transform] duration-200 ease-out ${FOCUS_RING_CLASS}`}
+              className={`lg:hidden relative inline-flex items-center justify-center w-9 h-9 md:w-8 md:h-8 rounded-[7px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.95] transition-[background-color,color,border-color,transform] duration-200 ease-out after:absolute after:-inset-1 md:after:hidden ${FOCUS_RING_CLASS}`}
             >
               <span
                 className={`material-symbols-outlined text-[18px] transition-transform duration-200 ease-out ${
@@ -324,6 +324,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
         <div
           id="mobile-nav-drawer"
           aria-hidden={!mobileMenuOpen}
+          inert={!mobileMenuOpen ? true : undefined}
           className={`lg:hidden absolute inset-x-0 top-full z-40 origin-top border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface shadow-[0_12px_32px_-12px_rgba(24,24,27,0.18)] dark:shadow-[0_16px_36px_-12px_rgba(0,0,0,0.65)] transition-[opacity,transform,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
             mobileMenuOpen
               ? 'opacity-100 translate-y-0 visible'
@@ -432,11 +433,11 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               <h2 className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
                 Platform
               </h2>
-              <ul className="flex flex-col gap-gutter-xs">
+              <ul className="flex flex-col md:gap-gutter-xs">
                 <li>
                   <Link
                     to="/about"
-                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                    className="inline-flex items-center min-h-[36px] md:min-h-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     About Us
                   </Link>
@@ -444,7 +445,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                 <li>
                   <Link
                     to="/"
-                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                    className="inline-flex items-center min-h-[36px] md:min-h-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     Discover Events
                   </Link>
@@ -452,7 +453,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                 <li>
                   <Link
                     to="/calendar"
-                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                    className="inline-flex items-center min-h-[36px] md:min-h-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     Event Calendar
                   </Link>
@@ -460,7 +461,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                 <li>
                   <Link
                     to="/clubs"
-                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                    className="inline-flex items-center min-h-[36px] md:min-h-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     Campus Clubs
                   </Link>
@@ -468,7 +469,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                 <li>
                   <Link
                     to="/submit-event"
-                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                    className="inline-flex items-center min-h-[36px] md:min-h-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     Submit an Event
                   </Link>
@@ -476,7 +477,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                 <li>
                   <Link
                     to="/download"
-                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                    className="inline-flex items-center min-h-[36px] md:min-h-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     Android App
                   </Link>
@@ -488,11 +489,11 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               <h2 className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
                 Legal &amp; Support
               </h2>
-              <ul className="flex flex-col gap-gutter-xs">
+              <ul className="flex flex-col md:gap-gutter-xs">
                 <li>
                   <Link
                     to="/privacy-policy"
-                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                    className="inline-flex items-center min-h-[36px] md:min-h-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     Privacy Policy
                   </Link>
@@ -500,7 +501,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                 <li>
                   <Link
                     to="/terms-and-conditions"
-                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                    className="inline-flex items-center min-h-[36px] md:min-h-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     Terms and Conditions
                   </Link>
@@ -508,7 +509,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                 <li>
                   <Link
                     to="/cookie-policy"
-                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                    className="inline-flex items-center min-h-[36px] md:min-h-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     Cookie Policy
                   </Link>
@@ -516,7 +517,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                 <li>
                   <Link
                     to="/contact-us"
-                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                    className="inline-flex items-center min-h-[36px] md:min-h-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     Contact Us
                   </Link>
@@ -524,7 +525,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                 <li>
                   <Link
                     to="/report-issue"
-                    className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                    className="inline-flex items-center min-h-[36px] md:min-h-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
                   >
                     Report an Issue
                   </Link>
@@ -556,13 +557,13 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
         </div>
       </footer>
 
-      {/* Mobile Bottom 4-Tab Navigation */}
+      {/* Mobile Bottom 5-Tab Navigation */}
       <nav
         aria-label="Mobile navigation"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-t border-light-outline-variant dark:border-dark-outline-variant"
       >
-        <div className="h-[52px] grid grid-cols-5">
+        <div className="h-[56px] grid grid-cols-5">
           {[
             { to: '/', icon: 'explore', label: 'Discover', end: true },
             { to: '/calendar', icon: 'calendar_month', label: 'Calendar' },
@@ -579,7 +580,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               to={tab.to}
               end={tab.end}
               className={({ isActive }) =>
-                `relative flex flex-col items-center justify-center gap-0.5 transition-[color,transform] duration-200 ease-out active:scale-[0.95] ${FOCUS_RING_CLASS} ${
+                `relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] touch-manipulation transition-[color,transform] duration-200 ease-out active:scale-[0.95] ${FOCUS_RING_CLASS} ${
                   isActive
                     ? 'text-light-primary dark:text-dark-primary'
                     : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
@@ -590,19 +591,19 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                 <>
                   <span
                     aria-hidden="true"
-                    className={`absolute top-0 w-7 h-[2px] rounded-b-full bg-light-primary dark:bg-dark-primary transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      isActive ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-50'
+                    className={`absolute top-0 left-1/2 -translate-x-1/2 w-7 h-[2px] rounded-b-full bg-light-primary dark:bg-dark-primary transition-opacity duration-200 ease-out motion-reduce:transition-none ${
+                      isActive ? 'opacity-100' : 'opacity-0'
                     }`}
                   />
                   <span
-                    className={`material-symbols-outlined text-[19px] transition-transform duration-200 ease-out ${
+                    className={`material-symbols-outlined text-[20px] transition-transform duration-200 ease-out ${
                       isActive ? 'material-symbols-filled' : ''
                     }`}
                     aria-hidden="true"
                   >
                     {tab.icon}
                   </span>
-                  <span className="font-label text-[10px] leading-3 font-medium tracking-tight truncate max-w-full px-0.5">
+                  <span className="font-label text-[10.5px] leading-3 font-medium tracking-tight truncate max-w-full px-0.5">
                     {tab.label}
                   </span>
                 </>

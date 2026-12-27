@@ -11,8 +11,9 @@ import { EventCategory, OdStatus } from '../../types';
 export function SubmitEventPage() {
   const { submitPublicEvent, platformSettings, categories, ensureCollectionLoaded } =
     useAppState();
-  const { isStudent, emailVerified, studentProfile } = useStudentAuth();
-  const { isAdmin, adminProfile } = useAdminAuth();
+  const { isStudent, emailVerified, studentProfile, loading: studentAuthLoading } = useStudentAuth();
+  const { isAdmin, adminProfile, loading: adminAuthLoading } = useAdminAuth();
+  const authLoading = studentAuthLoading || adminAuthLoading;
 
   useEffect(() => {
     void ensureCollectionLoaded('categories');
@@ -111,8 +112,14 @@ export function SubmitEventPage() {
           <div className="bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container rounded-md p-gutter-lg font-body text-body-md">
             Public event submissions are currently paused by platform administrators.
           </div>
+        ) : authLoading ? (
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl min-h-[196px] flex flex-col justify-center gap-3" aria-busy="true">
+            <div className="h-5 w-56 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+            <div className="h-4 w-full max-w-md rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+            <div className="h-10 w-44 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none mt-1" />
+          </div>
         ) : !canSubmit ? (
-          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl flex flex-col items-start gap-3 md:gap-gutter-md">
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl min-h-[196px] flex flex-col items-start gap-3 md:gap-gutter-md">
             <div className="flex items-center gap-2 text-light-primary dark:text-dark-primary">
               <span className="material-symbols-outlined text-[20px]">verified_user</span>
               <span className="font-title text-title-md">Verified Student Account Required</span>
@@ -125,7 +132,7 @@ export function SubmitEventPage() {
             {studentProfile?.status !== 'Suspended' && (
               <Link
                 to="/student/login"
-                className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
+                className="inline-flex items-center justify-center min-h-[44px] md:min-h-0 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
               >
                 Sign In to Continue
               </Link>
@@ -174,10 +181,11 @@ export function SubmitEventPage() {
                 <input
                   required
                   type="text"
+                  autoComplete="off"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Cloud Native Study Jam"
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
+                  className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
                 />
               </label>
 
@@ -186,10 +194,11 @@ export function SubmitEventPage() {
                 <input
                   required
                   type="text"
+                  autoComplete="organization"
                   value={organizer}
                   onChange={(e) => setOrganizer(e.target.value)}
                   placeholder="e.g. GDG on Campus VIT-AP"
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
+                  className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
                 />
               </label>
 
@@ -198,10 +207,11 @@ export function SubmitEventPage() {
                 <input
                   required
                   type="text"
+                  autoComplete="name"
                   value={submittedBy}
                   onChange={(e) => setSubmittedBy(e.target.value)}
                   placeholder="Organizer point of contact"
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
+                  className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
                 />
               </label>
 
@@ -210,10 +220,12 @@ export function SubmitEventPage() {
                 <input
                   required
                   type="email"
+                  autoComplete="email"
+                  inputMode="email"
                   value={submitterEmail}
                   onChange={(e) => setSubmitterEmail(e.target.value)}
                   placeholder="name@example.com"
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
+                  className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
                 />
               </label>
 
@@ -222,7 +234,7 @@ export function SubmitEventPage() {
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as EventCategory)}
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
+                  className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
                 >
                   {categoryOptions.map((c) => (
                     <option key={c} value={c}>
@@ -237,7 +249,7 @@ export function SubmitEventPage() {
                 <select
                   value={odRequested}
                   onChange={(e) => setOdRequested(e.target.value as OdStatus)}
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
+                  className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
                 >
                   <option value="not-confirmed">OD Not Confirmed (Default)</option>
                   <option value="available">OD Available</option>
@@ -250,9 +262,10 @@ export function SubmitEventPage() {
                 <input
                   required
                   type="text"
+                  inputMode="numeric"
                   value={dateLabel}
                   onChange={(e) => setDateLabel(e.target.value)}
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md"
+                  className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[16px] md:text-mono-md"
                 />
               </label>
 
@@ -262,9 +275,10 @@ export function SubmitEventPage() {
                   <input
                     required
                     type="text"
+                    inputMode="numeric"
                     value={timeLabel}
                     onChange={(e) => setTimeLabel(e.target.value)}
-                    className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md"
+                    className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[16px] md:text-mono-md"
                   />
                   <input
                     required
@@ -272,7 +286,7 @@ export function SubmitEventPage() {
                     value={venue}
                     onChange={(e) => setVenue(e.target.value)}
                     placeholder="AB-1 Auditorium"
-                    className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                    className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md"
                   />
                 </div>
               </label>
@@ -286,7 +300,7 @@ export function SubmitEventPage() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe eligibility, schedule highlights, and paste the official registration URL..."
-                className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
+                className="scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
               />
             </label>
 

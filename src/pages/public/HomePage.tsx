@@ -341,9 +341,9 @@ export function HomePage() {
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search events, clubs, venues..."
                 aria-label="Search campus events"
-                className={`w-full h-10 pl-9 ${
+                className={`w-full h-11 pl-9 ${
                   search ? 'pr-[76px]' : 'pr-11'
-                } rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-[13.5px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-on-surface-variant shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/25 focus:outline-none transition-[border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
+                } rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-[13.5px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-on-surface-variant shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/25 focus:outline-none transition-[border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
               />
               {search && (
                 <button
@@ -415,13 +415,20 @@ export function HomePage() {
 
           {/* Mobile Feed Sections */}
           {eventsLoading && publishedEvents.length === 0 ? (
-            <div className="px-4 py-12 text-center flex flex-col items-center gap-3">
-              <span className="material-symbols-outlined text-[32px] text-light-primary dark:text-dark-primary animate-pulse">
-                hourglass_top
-              </span>
-              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Loading...
-              </p>
+            <div className="px-3 grid grid-cols-2 gap-2.5 min-h-[56vh]" aria-busy="true" aria-label="Loading events">
+              {[0, 1].map((i) => (
+                <div
+                  key={i}
+                  className="rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden"
+                >
+                  <div className="aspect-[2/3] w-full bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                  <div className="p-2 flex flex-col gap-2">
+                    <div className="h-3 w-2/3 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                    <div className="h-4 w-full rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                    <div className="h-9 w-full rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : eventsError && publishedEvents.length === 0 ? (
             <div className="px-4 py-12 text-center flex flex-col items-center gap-3">
@@ -465,8 +472,8 @@ export function HomePage() {
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
-                    {todayEvents.map((ev) => (
-                      <MobileEventCard key={ev.id} event={ev} />
+                    {todayEvents.map((ev, idx) => (
+                      <MobileEventCard key={ev.id} event={ev} priority={idx === 0 && featuredEvents.length === 0} />
                     ))}
                   </div>
                 </section>
@@ -488,8 +495,8 @@ export function HomePage() {
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
-                    {closingSoonEvents.map((ev) => (
-                      <MobileEventCard key={ev.id} event={ev} />
+                    {closingSoonEvents.map((ev, idx) => (
+                      <MobileEventCard key={ev.id} event={ev} priority={idx === 0 && featuredEvents.length === 0 && todayEvents.length === 0} />
                     ))}
                   </div>
                 </section>
@@ -508,14 +515,23 @@ export function HomePage() {
                     </div>
                     <Link
                       to="/calendar"
-                      className="font-label text-[11.5px] font-medium text-light-primary dark:text-dark-primary shrink-0"
+                      className="inline-flex items-center py-2 -my-2 px-1 font-label text-[12px] font-medium text-light-primary dark:text-dark-primary shrink-0"
                     >
                       Calendar →
                     </Link>
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
-                    {upcomingEvents.map((ev) => (
-                      <MobileEventCard key={ev.id} event={ev} />
+                    {upcomingEvents.map((ev, idx) => (
+                      <MobileEventCard
+                        key={ev.id}
+                        event={ev}
+                        priority={
+                          idx === 0 &&
+                          featuredEvents.length === 0 &&
+                          todayEvents.length === 0 &&
+                          closingSoonEvents.length === 0
+                        }
+                      />
                     ))}
                   </div>
                 </section>
@@ -765,8 +781,8 @@ export function HomePage() {
                       </span>
                     </div>
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
-                      {[...todayEvents, ...closingSoonEvents].map((ev) => (
-                        <DesktopEventCard key={ev.id} event={ev} />
+                      {[...todayEvents, ...closingSoonEvents].map((ev, idx) => (
+                        <DesktopEventCard key={ev.id} event={ev} priority={idx === 0 && featuredEvents.length === 0} />
                       ))}
                     </div>
                   </section>
@@ -783,8 +799,17 @@ export function HomePage() {
                       </span>
                     </div>
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
-                      {upcomingEvents.map((ev) => (
-                        <DesktopEventCard key={ev.id} event={ev} />
+                      {upcomingEvents.map((ev, idx) => (
+                        <DesktopEventCard
+                          key={ev.id}
+                          event={ev}
+                          priority={
+                            idx === 0 &&
+                            featuredEvents.length === 0 &&
+                            todayEvents.length === 0 &&
+                            closingSoonEvents.length === 0
+                          }
+                        />
                       ))}
                     </div>
                   </section>

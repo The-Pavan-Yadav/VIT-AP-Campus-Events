@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BRAND_LOGO_SRC } from '../../components/common/BrandLogo';
+import { BRAND_LOGO_HERO_SRC, BRAND_LOGO_SRC } from '../../components/common/BrandLogo';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
+import { getThumbnailCloudinaryUrl } from '../../lib/cloudinaryUrl';
 import { cachedFetch } from '../../lib/firestoreCache';
 import { publicMetricsApi } from '../../lib/superAdminApi';
 import { PublicAppUpdateResponse } from '../../types';
@@ -17,7 +18,7 @@ interface RevealBlockProps {
 
 function RevealBlock({ children, className = '', delayMs = 0 }: RevealBlockProps) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(true);
 
   useEffect(() => {
     const el = ref.current;
@@ -30,25 +31,15 @@ function RevealBlock({ children, className = '', delayMs = 0 }: RevealBlockProps
       setVisible(true);
       return;
     }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.08, rootMargin: '0px 0px -16px 0px' },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
+    setVisible(true);
   }, []);
 
   return (
     <div
       ref={ref}
       style={{ transitionDelay: `${delayMs}ms` }}
-      className={`transition-all duration-500 ease-out motion-reduce:transition-none motion-reduce:opacity-100 motion-reduce:translate-y-0 ${
-        visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2.5'
+      className={`transition-opacity duration-300 ease-out motion-reduce:transition-none ${
+        visible ? 'opacity-100' : 'opacity-100'
       } ${className}`}
     >
       {children}
@@ -239,6 +230,8 @@ function AndroidDeviceMockup({
             <img
               src={appLogoSrc}
               alt=""
+              width={16}
+              height={16}
               className="w-4 h-4 rounded object-contain bg-[#F8F7F4] border border-black/10 dark:border-white/15 shrink-0"
             />
             <span
@@ -287,7 +280,15 @@ function AndroidDeviceMockup({
                       }`}
                     >
                       {ev.posterUrl ? (
-                        <img src={ev.posterUrl} alt="" className="w-full h-full object-contain" />
+                        <img
+                          src={getThumbnailCloudinaryUrl(ev.posterUrl, 120)}
+                          alt=""
+                          width={44}
+                          height={56}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-contain"
+                        />
                       ) : (
                         <span
                           className="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary"
@@ -342,9 +343,9 @@ function AndroidDeviceMockup({
                     OD Available
                   </span>
                 </div>
-                <h3 className="font-title text-[12px] leading-snug text-light-on-surface dark:text-dark-on-surface line-clamp-2">
+                <p className="font-title text-[12px] leading-snug text-light-on-surface dark:text-dark-on-surface line-clamp-2">
                   {primaryEvent?.title || 'VIT-AP National Hackathon'}
-                </h3>
+                </p>
                 <div className="grid grid-cols-2 gap-1.5 pt-0.5 text-[9.5px]">
                   <div className="p-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container">
                     <span className="block font-mono text-[8.5px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -358,7 +359,7 @@ function AndroidDeviceMockup({
                     <span className="block font-mono text-[8.5px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       OD Policy
                     </span>
-                    <span className="font-label text-success block">Confirmed</span>
+                    <span className="font-label font-medium text-light-on-success-container dark:text-dark-on-success-container block">Confirmed</span>
                   </div>
                 </div>
               </div>
@@ -690,8 +691,12 @@ export function DownloadAppPage() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 md:px-gutter-lg pt-5 pb-6 sm:pt-12 sm:pb-14 md:pt-20 md:pb-20 text-center flex flex-col items-center">
           <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 rounded-[18px] sm:rounded-[22px] p-1 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant shadow-[0_10px_28px_-10px_rgba(24,24,27,0.18)] dark:shadow-[0_16px_40px_-14px_rgba(0,0,0,0.65)] mb-3.5 sm:mb-5 md:mb-6">
             <img
-              src={appLogoSrc}
+              src={BRAND_LOGO_HERO_SRC}
               alt="VIT AP Campus Events Android App"
+              width={192}
+              height={192}
+              fetchPriority="high"
+              decoding="async"
               className="w-full h-full rounded-[14px] sm:rounded-[18px] object-contain bg-[#F8F7F4]"
             />
           </div>
@@ -711,7 +716,7 @@ export function DownloadAppPage() {
           {/* Primary Download CTA + Release & Security Summary */}
           <div
             ref={heroCtaRef}
-            className="mt-5 sm:mt-8 flex flex-col items-center gap-2.5 sm:gap-3 w-full max-w-sm sm:max-w-md"
+            className="mt-5 sm:mt-8 flex flex-col items-center gap-2.5 sm:gap-3 w-full max-w-sm sm:max-w-md min-h-[146px] sm:min-h-[156px]"
           >
             {loading ? (
               <div className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 h-11 sm:h-12 px-6 sm:px-7 rounded-xl md:rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-md sm:text-label-lg">
@@ -769,7 +774,7 @@ export function DownloadAppPage() {
                   <span aria-hidden="true">·</span>
                   <span>Android 8.0+</span>
                   <span aria-hidden="true">·</span>
-                  <span className="inline-flex items-center gap-1 text-success">
+                  <span className="inline-flex items-center gap-1 text-light-on-success-container dark:text-dark-on-success-container font-medium">
                     <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
                       verified_user
                     </span>
@@ -779,7 +784,9 @@ export function DownloadAppPage() {
                     <span className="hidden sm:inline">· {publishedDateLabel}</span>
                   )}
                   {latestRelease.mandatory && (
-                    <span className="text-warning font-medium">· Recommended Update</span>
+                    <span className="w-full sm:w-auto text-center text-light-on-warning-container dark:text-dark-on-warning-container font-medium">
+                      <span className="hidden sm:inline">· </span>Recommended Update
+                    </span>
                   )}
                 </div>
 
@@ -816,20 +823,20 @@ export function DownloadAppPage() {
             {hasValidDownload && latestRelease?.releaseNotes && (
               <a
                 href="#release-notes"
-                className="hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+                className="inline-flex items-center py-2 -my-1 hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
               >
                 Release Notes
               </a>
             )}
             <a
               href="#showcase"
-              className="hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+              className="inline-flex items-center py-2 -my-1 hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
             >
               App Preview
             </a>
             <a
               href="#security"
-              className="hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
+              className="inline-flex items-center py-2 -my-1 hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change"
             >
               Security &amp; Install
             </a>
@@ -915,18 +922,24 @@ export function DownloadAppPage() {
               ))}
             </div>
 
-            <div className="flex items-center justify-center gap-1.5 pt-0.5" aria-hidden="true">
+            <div className="flex items-center justify-center gap-1 pt-0.5" role="group" aria-label="Select app preview slide">
               {PREVIEW_TABS.map((tab, i) => (
                 <button
                   key={tab.key}
                   type="button"
+                  aria-label={`Show ${tab.label} preview`}
+                  aria-current={mobileCarouselIdx === i ? 'true' : undefined}
                   onClick={() => scrollToPreviewCard(tab.key)}
-                  className={`h-1.5 rounded-full transition-all duration-state-change ${
-                    mobileCarouselIdx === i
-                      ? 'w-5 bg-light-primary dark:bg-dark-primary'
-                      : 'w-1.5 bg-light-outline-variant dark:bg-dark-outline-variant'
-                  }`}
-                />
+                  className="inline-flex items-center justify-center py-2.5 px-1.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                >
+                  <span
+                    className={`block h-1.5 rounded-full transition-all duration-state-change ${
+                      mobileCarouselIdx === i
+                        ? 'w-5 bg-light-primary dark:bg-dark-primary'
+                        : 'w-1.5 bg-light-outline-variant dark:bg-dark-outline-variant'
+                    }`}
+                  />
+                </button>
               ))}
             </div>
           </div>
@@ -1247,7 +1260,7 @@ export function DownloadAppPage() {
       {hasValidDownload && latestRelease && showStickyCta && (
         <div
           style={{
-            bottom: 'calc(52px + env(safe-area-inset-bottom, 0px))',
+            bottom: 'calc(56px + env(safe-area-inset-bottom, 0px))',
           }}
           className="md:hidden fixed inset-x-0 z-30 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-md px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-[0_-8px_24px_-8px_rgba(24,24,27,0.14)] dark:shadow-[0_-8px_24px_-8px_rgba(0,0,0,0.6)]"
         >

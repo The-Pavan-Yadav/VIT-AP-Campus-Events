@@ -134,22 +134,22 @@ export function FeaturedCarousel({
                 type="button"
                 onClick={goPrev}
                 aria-label="Previous featured event"
-                className="inline-flex items-center justify-center w-6 h-6 md:w-7 md:h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors"
+                className="relative inline-flex items-center justify-center w-8 h-8 md:w-7 md:h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors after:absolute after:-inset-1.5"
               >
-                <span className="material-symbols-outlined text-[15px] md:text-[16px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   chevron_left
                 </span>
               </button>
-              <span className="font-mono text-[10px] md:text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums px-1">
+              <span className="font-mono text-[10.5px] md:text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums px-1">
                 {safeIndex + 1} / {count}
               </span>
               <button
                 type="button"
                 onClick={goNext}
                 aria-label="Next featured event"
-                className="inline-flex items-center justify-center w-6 h-6 md:w-7 md:h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors"
+                className="relative inline-flex items-center justify-center w-8 h-8 md:w-7 md:h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-primary dark:hover:border-dark-primary transition-colors after:absolute after:-inset-1.5"
               >
-                <span className="material-symbols-outlined text-[15px] md:text-[16px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   chevron_right
                 </span>
               </button>
@@ -177,16 +177,17 @@ export function FeaturedCarousel({
         onTouchEnd={handleTouchEnd}
       >
         <div
-          className="flex transition-transform duration-500 ease-out"
+          className="flex transition-transform duration-500 ease-out motion-reduce:transition-none"
           style={{ transform: `translateX(-${safeIndex * 100}%)` }}
         >
           {events.map((ev, idx) => (
             <div
               key={ev.id}
               aria-hidden={idx !== safeIndex}
+              inert={idx !== safeIndex ? true : undefined}
               className="w-full shrink-0"
             >
-              <FeaturedEventCard event={ev} />
+              <FeaturedEventCard event={ev} priority={idx === 0} />
             </div>
           ))}
         </div>
@@ -194,7 +195,7 @@ export function FeaturedCarousel({
 
       {count > 1 && (
         <div
-          className={`flex items-center ${isMobile ? 'justify-center' : 'justify-center md:max-w-[660px]'} gap-1.5`}
+          className={`flex items-center ${isMobile ? 'justify-center' : 'justify-center md:max-w-[660px]'} gap-1`}
           aria-label="Featured event pagination"
         >
           {events.map((ev, idx) => (
@@ -204,12 +205,16 @@ export function FeaturedCarousel({
               onClick={() => goToIndex(idx)}
               aria-label={`Featured slide ${idx + 1}`}
               aria-current={idx === safeIndex ? 'true' : undefined}
-              className={`h-1.5 rounded-full transition-all duration-state-change ${
-                idx === safeIndex
-                  ? 'w-5 bg-light-primary dark:bg-dark-primary'
-                  : 'w-1.5 bg-light-outline-variant dark:bg-dark-outline-variant hover:bg-light-outline dark:hover:bg-dark-outline'
-              }`}
-            />
+              className="inline-flex items-center justify-center py-2 px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 rounded-full"
+            >
+              <span
+                className={`block h-1.5 rounded-full transition-all duration-state-change ${
+                  idx === safeIndex
+                    ? 'w-5 bg-light-primary dark:bg-dark-primary'
+                    : 'w-1.5 bg-light-outline-variant dark:bg-dark-outline-variant hover:bg-light-outline dark:hover:bg-dark-outline'
+                }`}
+              />
+            </button>
           ))}
         </div>
       )}

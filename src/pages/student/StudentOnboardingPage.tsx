@@ -156,6 +156,7 @@ export function StudentOnboardingPage() {
             <input
               required
               type="text"
+              autoComplete="name"
               disabled={submitting}
               value={name}
               onChange={(e) => {
@@ -163,7 +164,7 @@ export function StudentOnboardingPage() {
                 if (authError) clearAuthError();
               }}
               placeholder="e.g. Siddharth Kulkarni"
-              className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md disabled:opacity-60"
+              className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md disabled:opacity-60"
             />
           </label>
 
@@ -173,6 +174,8 @@ export function StudentOnboardingPage() {
               <input
                 required
                 type="text"
+                autoComplete="off"
+                autoCapitalize="characters"
                 disabled={submitting}
                 value={regNo}
                 onChange={(e) => {
@@ -180,7 +183,7 @@ export function StudentOnboardingPage() {
                   if (authError) clearAuthError();
                 }}
                 placeholder="e.g. 24BCE0042"
-                className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md disabled:opacity-60"
+                className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[16px] md:text-mono-md disabled:opacity-60"
               />
             </label>
 
@@ -194,7 +197,7 @@ export function StudentOnboardingPage() {
                   setYear(e.target.value);
                   if (authError) clearAuthError();
                 }}
-                className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md disabled:opacity-60"
+                className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md disabled:opacity-60"
               >
                 {YEAR_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
@@ -217,7 +220,7 @@ export function StudentOnboardingPage() {
                 if (authError) clearAuthError();
               }}
               placeholder="e.g. B.Tech CSE (AI & ML)"
-              className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md disabled:opacity-60"
+              className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md disabled:opacity-60"
             />
           </label>
 

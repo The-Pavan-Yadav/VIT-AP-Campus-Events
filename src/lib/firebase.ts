@@ -1,5 +1,5 @@
 import { FirebaseApp, FirebaseOptions, getApp, getApps, initializeApp } from 'firebase/app';
-import { Analytics, getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/analytics';
+import type { Analytics } from 'firebase/analytics';
 import { Auth, browserLocalPersistence, connectAuthEmulator, getAuth, setPersistence } from 'firebase/auth';
 import {
   connectFirestoreEmulator,
@@ -68,8 +68,8 @@ export function getFirebaseAnalytics(): Promise<Analytics | null> {
     return Promise.resolve(null);
   }
   if (!analyticsPromise) {
-    analyticsPromise = isAnalyticsSupported()
-      .then((supported) => (supported ? getAnalytics(app) : null))
+    analyticsPromise = import('firebase/analytics')
+      .then(async ({ getAnalytics, isSupported }) => ((await isSupported()) ? getAnalytics(app) : null))
       .catch(() => null);
   }
   return analyticsPromise;

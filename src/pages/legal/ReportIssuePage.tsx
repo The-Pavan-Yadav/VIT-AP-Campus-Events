@@ -145,7 +145,7 @@ export function ReportIssuePage() {
               <select
                 value={eventTitle}
                 onChange={(e) => setEventTitle(e.target.value)}
-                className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md"
               >
                 {publishedEvents.map((ev) => (
                   <option key={ev.id} value={ev.title}>
@@ -162,7 +162,7 @@ export function ReportIssuePage() {
                 <select
                   value={issueType}
                   onChange={(e) => setIssueType(e.target.value)}
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                  className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md"
                 >
                   <option>Broken Registration Link</option>
                   <option>Incorrect Venue / Room</option>
@@ -176,10 +176,11 @@ export function ReportIssuePage() {
                 <span className="font-label text-label-md">Registration No. (Optional)</span>
                 <input
                   type="text"
+                  autoCapitalize="characters"
                   value={reportedBy}
                   onChange={(e) => setReportedBy(e.target.value)}
                   placeholder="e.g. 24BCE7142"
-                  className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md"
+                  className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[16px] md:text-mono-md"
                 />
               </label>
             </div>
@@ -192,7 +193,7 @@ export function ReportIssuePage() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe what looks wrong or what failed..."
-                className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
+                className="scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md"
               />
             </label>
 

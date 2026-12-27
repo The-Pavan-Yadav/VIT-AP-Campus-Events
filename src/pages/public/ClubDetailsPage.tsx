@@ -80,27 +80,35 @@ export function ClubDetailsPage() {
   if (!club) {
     const stillLoading = publicClubsLoading || (isPrivileged && clubsLoading);
     const activeError = publicClubsError || clubsError;
+    if (stillLoading) {
+      return (
+        <PublicLayout>
+          <div className="max-w-7xl mx-auto px-3.5 md:px-4 lg:px-6 pt-4 pb-20 md:py-6 min-h-[70dvh] flex flex-col gap-4" aria-busy="true" aria-label="Loading club details">
+            <div className="h-4 w-44 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+            <div className={`p-5 md:p-6 flex flex-col gap-3 ${cardSurfaceClass}`}>
+              <div className="h-5 w-28 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+              <div className="h-8 w-2/3 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+              <div className="h-4 w-1/2 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+            </div>
+            <div className={`p-5 md:p-6 h-36 ${cardSurfaceClass} animate-pulse motion-reduce:animate-none`} />
+          </div>
+        </PublicLayout>
+      );
+    }
+
     return (
       <PublicLayout>
-        <div className="max-w-3xl mx-auto px-4 md:px-gutter-lg py-gutter-xl">
+        <div className="max-w-3xl mx-auto px-4 md:px-gutter-lg py-gutter-xl min-h-[60dvh]">
           <div className={`p-gutter-xl text-center flex flex-col items-center gap-gutter-md ${cardSurfaceClass}`}>
             <span className="material-symbols-outlined text-[36px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">
-              {stillLoading ? 'hourglass_top' : activeError ? 'cloud_off' : 'groups'}
+              {activeError ? 'cloud_off' : 'groups'}
             </span>
-            {stillLoading ? (
-              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Loading...
-              </p>
-            ) : (
-              <>
-                <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                  {activeError ? 'Unable to load club' : 'Club not found'}
-                </h1>
-                <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
-                  {activeError || 'This club profile may have been removed or is not yet published.'}
-                </p>
-              </>
-            )}
+            <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              {activeError ? 'Unable to load club' : 'Club not found'}
+            </h1>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
+              {activeError || 'This club profile may have been removed or is not yet published.'}
+            </p>
             <Link
               to="/clubs"
               className="px-gutter-md py-gutter-sm rounded-[8px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-90 transition-opacity duration-200 ease-out motion-reduce:transition-none"

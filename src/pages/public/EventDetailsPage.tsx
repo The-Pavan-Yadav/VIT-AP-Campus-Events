@@ -52,27 +52,44 @@ export function EventDetailsPage() {
   }, [eventId, eventPublishState, trackEventView]);
 
   if (!event) {
+    if (eventsLoading) {
+      return (
+        <PublicLayout>
+          <div className="max-w-7xl mx-auto px-3.5 md:px-gutter-lg pt-3.5 pb-20 md:py-6 min-h-[75dvh]" aria-busy="true" aria-label="Loading event details">
+            <div className="h-4 w-48 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none mb-4" />
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 xl:gap-6 items-start">
+              <div className="lg:col-span-3">
+                <div className="w-full max-w-[216px] sm:max-w-[250px] lg:max-w-none mx-auto aspect-[2/3] rounded-md bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 border border-light-outline-variant dark:border-dark-outline-variant animate-pulse motion-reduce:animate-none" />
+              </div>
+              <div className="lg:col-span-5 flex flex-col gap-3">
+                <div className="h-5 w-40 rounded-full bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                <div className="h-8 w-5/6 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                <div className="h-4 w-1/2 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                <div className="h-52 w-full rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant animate-pulse motion-reduce:animate-none" />
+                <div className="h-36 w-full rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant animate-pulse motion-reduce:animate-none" />
+              </div>
+              <div className="hidden lg:block lg:col-span-4">
+                <div className="h-72 w-full rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant animate-pulse motion-reduce:animate-none" />
+              </div>
+            </div>
+          </div>
+        </PublicLayout>
+      );
+    }
+
     return (
       <PublicLayout>
-        <div className="max-w-3xl mx-auto px-4 md:px-gutter-lg py-gutter-xl">
+        <div className="max-w-3xl mx-auto px-4 md:px-gutter-lg py-gutter-xl min-h-[60dvh]">
           <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md shadow-[0_1px_2px_rgba(24,24,27,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]">
             <span className="material-symbols-outlined text-[36px] text-light-outline dark:text-dark-outline" aria-hidden="true">
-              {eventsLoading ? 'hourglass_top' : eventsError ? 'cloud_off' : 'event_busy'}
+              {eventsError ? 'cloud_off' : 'event_busy'}
             </span>
-            {eventsLoading ? (
-              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Loading...
-              </p>
-            ) : (
-              <>
-                <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-                  {eventsError ? 'Unable to load event' : 'Event not found'}
-                </h1>
-                <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
-                  {eventsError || 'This campus event may have been removed or is not yet published.'}
-                </p>
-              </>
-            )}
+            <h1 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+              {eventsError ? 'Unable to load event' : 'Event not found'}
+            </h1>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
+              {eventsError || 'This campus event may have been removed or is not yet published.'}
+            </p>
             <Link
               to="/"
               className="px-gutter-md py-gutter-sm rounded-[8px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-90 transition-opacity duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
@@ -335,7 +352,7 @@ export function EventDetailsPage() {
         >
           <Link
             to="/"
-            className="hover:text-light-on-surface dark:hover:text-dark-on-surface inline-flex items-center gap-1 shrink-0 rounded-sm py-0.5 transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+            className="hover:text-light-on-surface dark:hover:text-dark-on-surface inline-flex items-center gap-1 shrink-0 rounded-sm py-2 -my-1.5 transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
           >
             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
               arrow_back
@@ -376,6 +393,9 @@ export function EventDetailsPage() {
                     src={event.posterUrl}
                     alt={event.title}
                     sizes="(max-width: 1024px) 250px, 300px"
+                    priority
+                    width={300}
+                    height={450}
                     className="max-w-full max-h-full w-auto h-auto object-contain rounded-[6px] shadow-[0_3px_12px_rgba(24,24,27,0.12)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.48)] ring-1 ring-black/5 dark:ring-white/10 group-hover:scale-[1.015] motion-reduce:group-hover:scale-100"
                   />
                   <span

@@ -328,12 +328,12 @@ export function CalendarPage() {
           </div>
 
           <div className="flex items-center justify-between sm:justify-start gap-2 shrink-0">
-            <div className="inline-flex items-center h-9 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-0.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]">
+            <div className="inline-flex items-center h-10 md:h-9 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-0.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]">
               <button
                 type="button"
                 onClick={() => shiftMonth(-1)}
                 aria-label="Previous month"
-                className="inline-flex items-center justify-center w-8 h-full rounded-[6px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                className="inline-flex items-center justify-center w-9 md:w-8 h-full rounded-[6px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   chevron_left
@@ -345,7 +345,7 @@ export function CalendarPage() {
                   setSelectedIso(istNow.todayIso);
                   setCursor({ year: istYear, month: istMonthNum - 1 });
                 }}
-                className="px-2.5 h-full rounded-[6px] font-label text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.97] transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                className="px-3 md:px-2.5 h-full rounded-[6px] font-label text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.97] transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
               >
                 Today
               </button>
@@ -353,7 +353,7 @@ export function CalendarPage() {
                 type="button"
                 onClick={() => shiftMonth(1)}
                 aria-label="Next month"
-                className="inline-flex items-center justify-center w-8 h-full rounded-[6px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                className="inline-flex items-center justify-center w-9 md:w-8 h-full rounded-[6px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   chevron_right
@@ -364,7 +364,7 @@ export function CalendarPage() {
             <div
               role="group"
               aria-label="Calendar view mode"
-              className="inline-flex h-9 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-0.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
+              className="inline-flex h-10 md:h-9 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-0.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
             >
               <button
                 type="button"
@@ -431,7 +431,7 @@ export function CalendarPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedIso(null)}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-[6px] font-label text-[11.5px] font-medium text-light-primary dark:text-dark-primary hover:bg-light-primary-container/70 dark:hover:bg-dark-primary-container/50 active:scale-[0.97] transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                  className="inline-flex items-center gap-1 h-9 md:h-7 px-3 md:px-2.5 rounded-[6px] font-label text-[12px] md:text-[11.5px] font-medium text-light-primary dark:text-dark-primary hover:bg-light-primary-container/70 dark:hover:bg-dark-primary-container/50 active:scale-[0.97] transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
                 >
                   Show all
                 </button>
@@ -560,7 +560,7 @@ export function CalendarPage() {
                               isToday
                                 ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold shadow-[0_1px_2px_rgba(124,29,46,0.3)]'
                                 : !cell.isCurrentMonth
-                                  ? 'text-light-outline/60 dark:text-dark-outline/60'
+                                  ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant font-normal'
                                   : active
                                     ? 'text-light-primary dark:text-dark-primary font-semibold'
                                     : cell.isWeekend

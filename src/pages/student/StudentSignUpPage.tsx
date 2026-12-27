@@ -185,7 +185,7 @@ export function StudentSignUpPage() {
                   if (authError) clearAuthError();
                 }}
                 placeholder="e.g. Siddharth Kulkarni"
-                className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md disabled:opacity-60"
+                className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md disabled:opacity-60"
               />
             </label>
 
@@ -195,6 +195,7 @@ export function StudentSignUpPage() {
                 required
                 type="email"
                 autoComplete="email"
+                inputMode="email"
                 disabled={submitting}
                 value={email}
                 onChange={(e) => {
@@ -202,7 +203,7 @@ export function StudentSignUpPage() {
                   if (authError) clearAuthError();
                 }}
                 placeholder="name@example.com"
-                className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md disabled:opacity-60"
+                className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md disabled:opacity-60"
               />
             </label>
 
@@ -221,13 +222,13 @@ export function StudentSignUpPage() {
                     if (authError) clearAuthError();
                   }}
                   placeholder="Minimum 8 characters"
-                  className="w-full pr-10 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md disabled:opacity-60"
+                  className="w-full min-h-[44px] md:min-h-0 scroll-mt-20 pr-11 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md disabled:opacity-60"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass((v) => !v)}
                   aria-label={showPass ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                  className="absolute right-0.5 inline-flex items-center justify-center w-10 h-10 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant"
                 >
                   <span className="material-symbols-outlined text-[18px]">
                     {showPass ? 'visibility_off' : 'visibility'}

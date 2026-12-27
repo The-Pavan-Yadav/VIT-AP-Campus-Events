@@ -10,9 +10,14 @@ import { OdBadge } from './OdBadge';
 interface MobileEventCardProps {
   event: CampusEvent;
   slideMode?: boolean;
+  priority?: boolean;
 }
 
-export function MobileEventCard({ event, slideMode = false }: MobileEventCardProps) {
+export function MobileEventCard({
+  event,
+  slideMode = false,
+  priority = false,
+}: MobileEventCardProps) {
   const { savedEventIds, toggleBookmark } = useAppState();
   const now = useIstClock();
   const isSaved = savedEventIds.includes(event.id);
@@ -38,7 +43,10 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
             <EventPosterImage
               src={event.posterUrl}
               alt={event.title}
-              sizes="50vw"
+              sizes="(max-width: 480px) 46vw, 240px"
+              priority={priority}
+              width={320}
+              height={480}
               className="max-w-full max-h-full w-auto h-auto object-contain rounded-[5px] shadow-[0_1px_6px_rgba(24,24,27,0.10)] dark:shadow-[0_2px_8px_rgba(0,0,0,0.45)] ring-1 ring-black/5 dark:ring-white/10 group-active:scale-[0.985] motion-reduce:group-active:scale-100"
             />
           </div>
@@ -130,14 +138,14 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
           onClick={() => toggleBookmark(event.id)}
           aria-label={isSaved ? `Unsave ${event.title}` : `Save ${event.title}`}
           aria-pressed={isSaved}
-          className={`inline-flex items-center justify-center w-8 h-8 rounded-[8px] border active:scale-95 transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+          className={`inline-flex items-center justify-center w-9 h-9 rounded-[8px] border active:scale-95 transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
             isSaved
               ? 'border-light-primary/40 dark:border-dark-primary/40 bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
               : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant'
           }`}
         >
           <span
-            className={`material-symbols-outlined text-[15px] ${
+            className={`material-symbols-outlined text-[16px] ${
               isSaved ? 'material-symbols-filled' : ''
             }`}
             aria-hidden="true"
@@ -148,7 +156,7 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
 
         <Link
           to={`/events/${event.id}`}
-          className={`inline-flex items-center justify-center h-8 px-3 rounded-[8px] font-label text-[11.5px] leading-none font-medium whitespace-nowrap active:scale-[0.97] transition-[background-color,color,border-color,opacity,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+          className={`inline-flex items-center justify-center h-9 px-3.5 rounded-[8px] font-label text-[12px] leading-none font-medium whitespace-nowrap active:scale-[0.97] transition-[background-color,color,border-color,opacity,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
             regState.isClosed
               ? 'bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant'
               : slideMode

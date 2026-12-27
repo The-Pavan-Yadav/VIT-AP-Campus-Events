@@ -4,7 +4,8 @@ interface BrandLogoProps {
   className?: string;
 }
 
-export const BRAND_LOGO_SRC = '/assets/brand-logo-v2.jpg';
+export const BRAND_LOGO_SRC = '/assets/brand-logo-v2-96.jpg';
+export const BRAND_LOGO_HERO_SRC = '/assets/icon-v2-192.png';
 
 export function BrandLogo({ size = 'sm', rounded = 'rounded', className = '' }: BrandLogoProps) {
   const sizeClass =
@@ -14,8 +15,8 @@ export function BrandLogo({ size = 'sm', rounded = 'rounded', className = '' }: 
     <img
       src={BRAND_LOGO_SRC}
       alt="VIT AP Campus Events"
-      width={512}
-      height={512}
+      width={96}
+      height={96}
       decoding="async"
       className={`${sizeClass} aspect-square shrink-0 ${rounded} object-contain bg-[#F8F7F4] border border-black/10 dark:border-white/15 ${className}`}
     />

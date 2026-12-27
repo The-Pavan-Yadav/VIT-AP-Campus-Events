@@ -12,12 +12,14 @@ interface DesktopEventCardProps {
   event: CampusEvent;
   featuredAction?: boolean;
   previewOnly?: boolean;
+  priority?: boolean;
 }
 
 export function DesktopEventCard({
   event,
   featuredAction = false,
   previewOnly = false,
+  priority = false,
 }: DesktopEventCardProps) {
   const { savedEventIds, toggleBookmark } = useAppState();
   const now = useIstClock();
@@ -41,7 +43,10 @@ export function DesktopEventCard({
             <EventPosterImage
               src={event.posterUrl}
               alt={event.title}
-              sizes="(max-width: 1024px) 33vw, 25vw"
+              sizes="(max-width: 1024px) 33vw, 240px"
+              priority={priority}
+              width={280}
+              height={420}
               className="max-w-full max-h-full w-auto h-auto object-contain rounded-[6px] shadow-[0_2px_10px_rgba(24,24,27,0.10)] dark:shadow-[0_2px_12px_rgba(0,0,0,0.45)] ring-1 ring-black/5 dark:ring-white/10 group-hover:scale-[1.015] motion-reduce:group-hover:scale-100"
             />
           </Link>

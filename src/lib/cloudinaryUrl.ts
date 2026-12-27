@@ -61,23 +61,35 @@ export function getOriginalCloudinaryUrl(url: string): string {
 }
 
 /**
- * Returns crisp, high-resolution `src`, `srcSet`, and `sizes` without aggressive quality loss.
+ * Returns a lightweight thumbnail URL (`f_auto,q_auto:good,c_limit,w_<px>`) for small previews
+ * (such as device mockup cards) to avoid downloading full-resolution posters.
+ */
+export function getThumbnailCloudinaryUrl(url: string, width = 120): string {
+  return buildCloudinaryTransformedUrl(url, { width, quality: 'auto:good' });
+}
+
+/**
+ * Returns responsive `src`, `srcSet`, and `sizes` matched to device pixel ratio
+ * without cropping or stretching event posters.
  */
 export function getResponsivePosterProps(
   url: string,
   sizes = '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 480px',
+  options?: { widths?: number[]; quality?: string },
 ): { src: string; srcSet?: string; sizes?: string } {
   if (!isCloudinaryPublicUploadUrl(url)) {
     return { src: url };
   }
 
-  const widths = [720, 1200, 1800];
+  const widths = options?.widths ?? [240, 360, 480, 720, 1200, 1800];
+  const quality = options?.quality ?? 'auto:best';
+  const defaultWidth = widths.includes(720) ? 720 : widths[Math.floor(widths.length / 2)] ?? 720;
   const srcSet = widths
-    .map((w) => `${buildCloudinaryTransformedUrl(url, { width: w, quality: 'auto:best' })} ${w}w`)
+    .map((w) => `${buildCloudinaryTransformedUrl(url, { width: w, quality })} ${w}w`)
     .join(', ');
 
   return {
-    src: buildCloudinaryTransformedUrl(url, { width: 1200, quality: 'auto:best' }),
+    src: buildCloudinaryTransformedUrl(url, { width: defaultWidth, quality }),
     srcSet,
     sizes,
   };

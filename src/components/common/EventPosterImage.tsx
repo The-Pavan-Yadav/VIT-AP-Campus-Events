@@ -6,13 +6,21 @@ interface EventPosterImageProps {
   alt: string;
   className?: string;
   sizes?: string;
+  priority?: boolean;
+  width?: number;
+  height?: number;
 }
+
+const CARD_POSTER_WIDTHS = [240, 360, 480, 720, 1080];
 
 export function EventPosterImage({
   src,
   alt,
   className = '',
   sizes,
+  priority = false,
+  width = 400,
+  height = 600,
 }: EventPosterImageProps) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -43,11 +51,14 @@ export function EventPosterImage({
     );
   }
 
-  const responsive = getResponsivePosterProps(src, sizes);
+  const responsive = getResponsivePosterProps(src, sizes, {
+    widths: CARD_POSTER_WIDTHS,
+    quality: 'auto:good',
+  });
 
   return (
     <span className="relative w-full h-full flex items-center justify-center">
-      {!loaded && (
+      {!loaded && !priority && (
         <span
           aria-hidden="true"
           className="absolute inset-0 rounded-[6px] bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none"
@@ -59,12 +70,15 @@ export function EventPosterImage({
         srcSet={responsive.srcSet}
         sizes={responsive.sizes}
         alt={alt}
-        loading="lazy"
+        width={width}
+        height={height}
+        loading={priority ? 'eager' : 'lazy'}
+        fetchPriority={priority ? 'high' : 'auto'}
         decoding="async"
         onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
         className={`relative z-[1] transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${
-          loaded ? 'opacity-100' : 'opacity-0'
+          loaded || priority ? 'opacity-100' : 'opacity-0'
         } ${className}`}
       />
     </span>

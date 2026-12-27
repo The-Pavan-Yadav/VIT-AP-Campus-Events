@@ -10,9 +10,10 @@ import { OdBadge } from './OdBadge';
 
 interface FeaturedEventCardProps {
   event: CampusEvent;
+  priority?: boolean;
 }
 
-export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
+export function FeaturedEventCard({ event, priority = false }: FeaturedEventCardProps) {
   const { savedEventIds, toggleBookmark } = useAppState();
   const now = useIstClock();
   const isSaved = savedEventIds.includes(event.id);
@@ -33,6 +34,9 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
           src={event.posterUrl}
           alt={event.title}
           sizes="(max-width: 640px) 116px, 144px"
+          priority={priority}
+          width={144}
+          height={216}
           className="max-w-full max-h-full w-auto h-auto object-contain rounded-[5px] shadow-[0_2px_8px_rgba(24,24,27,0.10)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.45)] ring-1 ring-black/5 dark:ring-white/10 group-hover:scale-[1.015] motion-reduce:group-hover:scale-100"
         />
       </Link>

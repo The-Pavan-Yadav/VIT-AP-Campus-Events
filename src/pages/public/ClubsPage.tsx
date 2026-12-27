@@ -102,7 +102,7 @@ function PublicClubCard({ club }: { club: CampusClub }) {
       <div className="pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-between gap-2">
         <Link
           to={`/clubs/${club.id}`}
-          className="group/cta font-label text-[11.5px] sm:text-[12.5px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary inline-flex items-center gap-1 whitespace-nowrap rounded-sm transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+          className="group/cta py-2 -my-2 font-label text-[12px] sm:text-[12.5px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary inline-flex items-center gap-1 whitespace-nowrap rounded-sm transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
         >
           {canApply ? (
             <>
@@ -345,9 +345,9 @@ export function ClubsPage() {
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search clubs, interests..."
                   aria-label="Search clubs"
-                  className={`w-full h-10 pl-9 ${
+                  className={`w-full h-11 md:h-10 pl-9 ${
                     search ? 'pr-9' : 'pr-3.5'
-                  } rounded-lg bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[13.5px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-on-surface-variant shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:bg-light-surface dark:focus:bg-dark-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/25 focus:outline-none transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
+                  } rounded-lg bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-[13.5px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-on-surface-variant shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:bg-light-surface dark:focus:bg-dark-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/25 focus:outline-none transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
                 />
                 {search && (
                   <button
@@ -445,15 +445,25 @@ export function ClubsPage() {
         </div>
       </section>
 
-      <div className="max-w-7xl mx-auto px-3.5 md:px-4 lg:px-6 pt-5 pb-20 md:py-7 flex flex-col gap-7 md:gap-9">
+      <div className="max-w-7xl mx-auto px-3.5 md:px-4 lg:px-6 pt-5 pb-20 md:py-7 min-h-[75dvh] flex flex-col gap-7 md:gap-9">
         {publicClubsLoading && publishedClubs.length === 0 ? (
-          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md shadow-[0_1px_2px_rgba(24,24,27,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]">
-            <span className="material-symbols-outlined text-[36px] text-light-primary dark:text-dark-primary animate-pulse">
-              hourglass_top
-            </span>
-            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Loading...
-            </p>
+          <div className="flex flex-col gap-3.5" aria-busy="true" aria-label="Loading campus clubs">
+            <div className="h-7 w-48 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                <div
+                  key={i}
+                  className="h-[158px] sm:h-[168px] rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-3 sm:p-4 flex flex-col justify-between gap-2.5"
+                >
+                  <div className="flex flex-col gap-2">
+                    <div className="h-4 w-2/3 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                    <div className="h-4 w-5/6 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                    <div className="h-3 w-full rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                  </div>
+                  <div className="h-3 w-20 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                </div>
+              ))}
+            </div>
           </div>
         ) : publicClubsError && publishedClubs.length === 0 ? (
           <div className="bg-light-surface dark:bg-dark-surface border border-error/40 rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md shadow-[0_1px_2px_rgba(24,24,27,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]">

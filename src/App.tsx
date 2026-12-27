@@ -11,12 +11,7 @@ import { AppStateProvider } from './context/AppStateContext';
 import { StudentAuthProvider } from './context/StudentAuthContext';
 import { SuperAdminAuthProvider } from './context/SuperAdminAuthContext';
 import { ThemeProvider } from './context/ThemeContext';
-import { CalendarPage } from './pages/public/CalendarPage';
-import { ClubDetailsPage } from './pages/public/ClubDetailsPage';
-import { ClubsPage } from './pages/public/ClubsPage';
-import { EventDetailsPage } from './pages/public/EventDetailsPage';
 import { HomePage } from './pages/public/HomePage';
-import { SavedEventsPage } from './pages/public/SavedEventsPage';
 
 function lazyNamed<T extends ComponentType<any>>(
   loader: () => Promise<Record<string, unknown>>,
@@ -28,6 +23,11 @@ function lazyNamed<T extends ComponentType<any>>(
   });
 }
 
+const CalendarPage = lazyNamed(() => import('./pages/public/CalendarPage'), 'CalendarPage');
+const ClubDetailsPage = lazyNamed(() => import('./pages/public/ClubDetailsPage'), 'ClubDetailsPage');
+const ClubsPage = lazyNamed(() => import('./pages/public/ClubsPage'), 'ClubsPage');
+const EventDetailsPage = lazyNamed(() => import('./pages/public/EventDetailsPage'), 'EventDetailsPage');
+const SavedEventsPage = lazyNamed(() => import('./pages/public/SavedEventsPage'), 'SavedEventsPage');
 const SubmitEventPage = lazyNamed(() => import('./pages/public/SubmitEventPage'), 'SubmitEventPage');
 const DownloadAppPage = lazyNamed(() => import('./pages/public/DownloadAppPage'), 'DownloadAppPage');
 const AboutUsPage = lazyNamed(() => import('./pages/legal/AboutUsPage'), 'AboutUsPage');
