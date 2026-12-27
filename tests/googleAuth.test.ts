@@ -111,7 +111,7 @@ test('vercel.json proxies /__/auth/* to Firebase Auth handler with SAMEORIGIN if
   );
 });
 
-test('StudentAuthContext eliminates silent catch, applies Google state atomically, and surfaces dropped redirects', () => {
+test('StudentAuthContext eliminates silent catch, deduplicates redirect check, awaits persistence, and does not treat null redirect as failure', () => {
   const src = fs.readFileSync(
     path.resolve(process.cwd(), 'src/context/StudentAuthContext.tsx'),
     'utf8',
@@ -128,8 +128,12 @@ test('StudentAuthContext eliminates silent catch, applies Google state atomicall
   // Deduplicated atomic session loader shared by popup, redirect, and onAuthStateChanged
   assert.match(src, /const applyAuthenticatedStudent = useCallback/);
   assert.match(src, /profileApplyInFlightRef\.current\.get\(firebaseUser\.uid\)/);
+  assert.match(src, /runSingleRedirectResultCheck/);
+  assert.match(src, /await authPersistenceReady/);
+  assert.match(src, /if \(redirectInFlightRef\.current\)/);
   assert.match(src, /await auth\.authStateReady\(\)/);
-  assert.match(src, /blocking cross-site storage/);
+  assert.doesNotMatch(src, /blocking cross-site storage/);
+  assert.match(src, /console\.warn\('\[student-auth:redirect\] empty-result'/);
   assert.match(src, /console\.error\('\[student-auth:session\]', code\)/);
   assert.doesNotMatch(src, /catch\s*\{\s*if \(!active\) return;\s*setUser\(null\)/);
 

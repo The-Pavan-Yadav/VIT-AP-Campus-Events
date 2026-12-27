@@ -25,7 +25,7 @@ import {
   isAuthorizedSuperAdmin,
   isValidStudentEmail,
 } from '../lib/authRoles';
-import { auth, db } from '../lib/firebase';
+import { auth, authPersistenceReady, db } from '../lib/firebase';
 import { cachedFetch, invalidateCache } from '../lib/firestoreCache';
 import {
   canAttemptRedirectFallback,
@@ -83,6 +83,31 @@ interface StudentAuthContextValue {
 }
 
 const StudentAuthContext = createContext<StudentAuthContextValue | undefined>(undefined);
+
+// Module-level guard so getRedirectResult(auth) runs at most once per page load
+// even under React.StrictMode double-mounts or provider remounts.
+let redirectResultCheckPromise: Promise<{
+  cred: UserCredential | null;
+  error: unknown;
+  hadPendingRedirect: boolean;
+}> | null = null;
+
+function runSingleRedirectResultCheck(
+  hadPendingRedirect: boolean,
+): Promise<{ cred: UserCredential | null; error: unknown; hadPendingRedirect: boolean }> {
+  if (!redirectResultCheckPromise) {
+    redirectResultCheckPromise = (async () => {
+      await authPersistenceReady;
+      try {
+        const cred = await getRedirectResult(auth);
+        return { cred, error: null, hadPendingRedirect };
+      } catch (error) {
+        return { cred: null, error, hadPendingRedirect };
+      }
+    })();
+  }
+  return redirectResultCheckPromise;
+}
 
 function computeInitials(name: string, fallback = 'ST'): string {
   const parts = name
@@ -168,7 +193,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
   const [verificationPendingEmail, setVerificationPendingEmail] = useState<string | null>(null);
   const registerInFlightRef = useRef(false);
   const googleAuthInFlightRef = useRef(false);
-  const redirectCheckedRef = useRef(false);
+  const redirectInFlightRef = useRef(false);
   const profileApplyInFlightRef = useRef<Map<string, Promise<'ok' | 'onboarding' | 'unverified' | 'privileged' | 'error'>>>(new Map());
   const verificationReloadInFlightRef = useRef<Promise<'ok' | 'onboarding' | 'pending' | 'signed-out'> | null>(null);
 
@@ -359,53 +384,66 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     [applyAuthenticatedStudent],
   );
 
-  // Process any pending Google signInWithRedirect result once on startup without looping.
+  // Process any pending Google signInWithRedirect result strictly once per page load.
+  // Coordinates with onAuthStateChanged via redirectInFlightRef so route guards never
+  // navigate prematurely before redirect resolution and persistence hydration finish.
   useEffect(() => {
-    if (redirectCheckedRef.current) return;
-    redirectCheckedRef.current = true;
     const storage = getSafeSessionStorage();
     const hadPendingRedirect = isRedirectAttemptFresh(storage);
 
     let active = true;
+    redirectInFlightRef.current = hadPendingRedirect;
     if (hadPendingRedirect) {
       setGoogleSigningIn(true);
+      setLoading(true);
     }
 
     void (async () => {
+      const { cred, error, hadPendingRedirect: startedWithPending } =
+        await runSingleRedirectResultCheck(hadPendingRedirect);
       try {
-        const cred = await getRedirectResult(auth);
-        if (!cred) {
-          if (hadPendingRedirect) {
-            clearRedirectPending(storage);
-            // Wait for Auth persistence hydration before concluding the redirect dropped state.
-            await auth.authStateReady().catch(() => undefined);
-            if (active && !auth.currentUser) {
-              setAuthError(
-                'Google Sign-In could not complete after returning from Google (your browser may be blocking cross-site storage). Try again or enable pop-ups for this site.',
-              );
-            }
+        if (error) {
+          clearRedirectPending(storage);
+          if (!active) return;
+          const kind = classifyGoogleSignInError(error);
+          if (kind !== 'user-cancelled') {
+            const code =
+              typeof error === 'object' && error !== null && 'code' in error
+                ? String((error as { code?: unknown }).code)
+                : 'unknown';
+            console.error('[student-auth:redirect]', code);
+            setAuthError(mapStudentAuthError(error));
           }
           return;
         }
+
+        if (!cred) {
+          if (startedWithPending || hadPendingRedirect) {
+            clearRedirectPending(storage);
+            await auth.authStateReady().catch(() => undefined);
+            if (!auth.currentUser) {
+              const authDomain = auth.config.authDomain || '';
+              const host = typeof window !== 'undefined' ? window.location.host : '';
+              console.warn('[student-auth:redirect] empty-result', {
+                authDomain,
+                host,
+                sameOriginAuth: Boolean(authDomain && host && authDomain === host),
+              });
+            }
+          }
+          // Per Firebase docs, a null redirect result alone is NOT an authentication failure.
+          return;
+        }
+
         clearRedirectPending(storage);
         if (!active) return;
         setLoading(true);
         await finalizeGoogleCredential(cred);
-      } catch (err) {
-        clearRedirectPending(storage);
-        if (!active) return;
-        const kind = classifyGoogleSignInError(err);
-        if (kind !== 'user-cancelled') {
-          const code =
-            typeof err === 'object' && err !== null && 'code' in err
-              ? String((err as { code?: unknown }).code)
-              : 'unknown';
-          console.error('[student-auth:redirect]', code);
-          setAuthError(mapStudentAuthError(err));
-        }
       } finally {
-        if (active && hadPendingRedirect) {
-          setGoogleSigningIn(false);
+        redirectInFlightRef.current = false;
+        if (!active) return;
+        setGoogleSigningIn(false);
+        if (startedWithPending || hadPendingRedirect || cred || error) {
           setLoading(false);
         }
       }
@@ -422,7 +460,15 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     const unsubAuth = onAuthStateChanged(auth, async (firebaseUser) => {
       if (!active) return;
 
+      await authPersistenceReady;
+      if (!active) return;
+
       if (!firebaseUser) {
+        // Hold loading=true while an active redirect result is still resolving to prevent
+        // premature logged-out redirects in route guards.
+        if (redirectInFlightRef.current) {
+          return;
+        }
         invalidateCache('auth:student_profile:');
         resetStudentState();
         setLoading(false);
@@ -494,6 +540,13 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
 
       if (kind === 'popup-blocked') {
         const storage = getSafeSessionStorage();
+        const authDomain = auth.config.authDomain || '';
+        const host = typeof window !== 'undefined' ? window.location.host : '';
+        console.warn('[student-auth:google] popup-blocked -> redirect', {
+          authDomain,
+          host,
+          sameOriginAuth: Boolean(authDomain && host && authDomain === host),
+        });
         if (canAttemptRedirectFallback(storage)) {
           markRedirectPending(storage);
           setGoogleSigningIn(true);
@@ -515,6 +568,11 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         return 'error';
       }
 
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : 'unknown';
+      console.error('[student-auth:google] popup-error', code);
       setGoogleSigningIn(false);
       setAuthError(mapStudentAuthError(err));
       return 'error';
