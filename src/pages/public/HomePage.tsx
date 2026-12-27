@@ -105,21 +105,25 @@ export function HomePage() {
   return (
     <PublicLayout hideFooterOnMobile>
       {/* ===================== MOBILE VIEW (Compact Native-Style App) ===================== */}
-      <div className="md:hidden flex flex-col gap-3.5 pt-2.5 pb-6">
+      <div className="md:hidden flex flex-col gap-3.5 pt-3 pb-6">
         {/* Compact Hero + Search & Category Strip */}
-        <section className="px-3 flex flex-col gap-2">
-          <div className="flex flex-col gap-0.5">
-            <span className="font-mono text-[10px] leading-3.5 tracking-wider uppercase text-light-primary dark:text-dark-primary">
-              VIT-AP · {istTodayLabel}
+        <section className="px-3 flex flex-col gap-2.5">
+          <div className="flex flex-col gap-1">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] leading-4 font-medium tracking-[0.08em] uppercase text-light-primary dark:text-dark-primary">
+              <span
+                aria-hidden="true"
+                className="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0"
+              />
+              <span>VIT-AP &middot; {istTodayLabel}</span>
             </span>
-            <h1 className="font-headline text-[18px] leading-6 sm:text-[20px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+            <h1 className="font-headline text-[21px] leading-[27px] sm:text-[23px] sm:leading-[29px] font-semibold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface">
               Your campus. Your opportunities.
             </h1>
           </div>
 
           <div className="relative flex items-center">
             <span
-              className="material-symbols-outlined text-[16px] text-light-outline dark:text-dark-outline absolute left-3 pointer-events-none"
+              className="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline absolute left-3 pointer-events-none"
               aria-hidden="true"
             >
               search
@@ -130,24 +134,46 @@ export function HomePage() {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search events, clubs, venues..."
               aria-label="Search campus events"
-              className="w-full h-9 pl-9 pr-10 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-[13px] leading-4 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/20 focus:outline-none"
+              className={`w-full h-10 pl-9 ${
+                search ? 'pr-[72px]' : 'pr-11'
+              } rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-[13.5px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/25 focus:outline-none transition-[border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+                className="absolute right-9 inline-flex items-center justify-center w-7 h-7 rounded-md text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/50 dark:focus-visible:ring-dark-primary/50"
+              >
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  close
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setFilterSheetOpen(true)}
               aria-label="Open filters"
-              className="absolute right-1 inline-flex items-center justify-center w-7 h-7 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container active:scale-95 transition-all duration-state-change"
+              className={`absolute right-1.5 inline-flex items-center justify-center w-7 h-7 rounded-md active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/50 dark:focus-visible:ring-dark-primary/50 ${
+                hasActiveSheetFilter
+                  ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary border border-light-primary/30 dark:border-dark-primary/30'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
+              }`}
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 tune
               </span>
               {hasActiveSheetFilter && (
-                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary" />
+                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary ring-2 ring-light-surface dark:ring-dark-surface" />
               )}
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3">
+          <div
+            role="group"
+            aria-label="Event categories"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 py-0.5 snap-x"
+          >
             {filterCategories.map((cat) => {
               const active = selectedCategory === cat;
               return (
@@ -156,10 +182,10 @@ export function HomePage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setSelectedCategory(cat)}
-                  className={`shrink-0 h-7 px-2.5 rounded-full font-label text-[11px] leading-4 font-medium transition-colors duration-state-change ${
+                  className={`shrink-0 snap-start h-8 px-3 rounded-full font-label text-[12px] leading-none font-medium tracking-[-0.01em] whitespace-nowrap border active:scale-[0.97] transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/50 dark:focus-visible:ring-dark-primary/50 ${
                     active
-                      ? 'bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary'
-                      : 'bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                      ? 'bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary border-light-secondary dark:border-dark-secondary shadow-[0_1px_2px_rgba(24,24,27,0.12)]'
+                      : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:border-light-outline/60 dark:hover:border-dark-outline/60'
                   }`}
                 >
                   {cat}
@@ -381,26 +407,30 @@ export function HomePage() {
 
       {/* ===================== DESKTOP / TABLET VIEW (Public Homepage Desktop) ===================== */}
       <div className="hidden md:block">
-        {/* Editorial Hero + Filter Controls */}
+        {/* Editorial Hero + Search & Filter Controls */}
         <section className="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
-          <div className="max-w-[1060px] mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-gutter-lg">
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-gutter-lg">
-              <div className="flex flex-col gap-gutter-sm max-w-2xl">
-                <span className="font-mono text-mono-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
-                  VIT-AP University · Campus Event Discovery
+          <div className="max-w-[1060px] mx-auto px-6 py-6 lg:py-8 flex flex-col gap-5 lg:gap-6">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 lg:gap-8">
+              <div className="flex flex-col gap-2 max-w-[580px]">
+                <span className="inline-flex items-center gap-2 font-mono text-[11px] leading-4 font-medium uppercase tracking-[0.09em] text-light-primary dark:text-dark-primary">
+                  <span
+                    aria-hidden="true"
+                    className="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0"
+                  />
+                  <span>VIT-AP University &middot; Campus Event Discovery</span>
                 </span>
-                <h1 className="font-display text-display-lg text-light-on-surface dark:text-dark-on-surface">
+                <h1 className="font-display text-[32px] leading-[38px] lg:text-[42px] lg:leading-[46px] font-semibold tracking-[-0.03em] text-light-on-surface dark:text-dark-on-surface">
                   Your campus. Your opportunities.
                 </h1>
-                <p className="font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Everything happening across clubs, schools, auditoriums, and sports arenas—with verified On Duty (OD) status and registration deadlines in one place.
+                <p className="font-body text-[14.5px] leading-[22px] lg:text-[15.5px] lg:leading-[24px] text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-[520px]">
+                  Hackathons, workshops, clubs, and cultural fests across campus — with verified On Duty (OD) status and registration deadlines in one place.
                 </p>
               </div>
 
-              <div className="w-full lg:w-96 flex flex-col gap-gutter-xs">
+              <div className="w-full lg:w-[340px] xl:w-[380px] shrink-0">
                 <label className="relative flex items-center">
                   <span
-                    className="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline absolute left-gutter-md pointer-events-none"
+                    className="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline absolute left-3.5 pointer-events-none"
                     aria-hidden="true"
                   >
                     search
@@ -411,15 +441,33 @@ export function HomePage() {
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search hackathons, clubs, venues..."
                     aria-label="Search campus events"
-                    className="w-full pl-10 pr-gutter-md py-gutter-sm rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary focus:outline-none"
+                    className={`w-full h-10 pl-10 ${
+                      search ? 'pr-10' : 'pr-4'
+                    } rounded-lg bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[13.5px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:bg-light-surface dark:focus:bg-dark-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/25 focus:outline-none transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
                   />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch('')}
+                      aria-label="Clear search"
+                      className="absolute right-1.5 inline-flex items-center justify-center w-7 h-7 rounded-md text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/50 dark:focus-visible:ring-dark-primary/50"
+                    >
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        close
+                      </span>
+                    </button>
+                  )}
                 </label>
               </div>
             </div>
 
             {/* Category & Quick Filter Row */}
-            <div className="flex flex-wrap items-center justify-between gap-gutter-md pt-gutter-sm">
-              <div className="flex flex-wrap items-center gap-gutter-sm" role="group" aria-label="Event categories">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-4 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+              <div
+                className="flex flex-wrap items-center gap-2 min-w-0"
+                role="group"
+                aria-label="Event categories"
+              >
                 {filterCategories.map((cat) => {
                   const active = selectedCategory === cat;
                   return (
@@ -428,10 +476,10 @@ export function HomePage() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setSelectedCategory(cat)}
-                      className={`inline-flex items-center px-gutter-md py-gutter-xs rounded-full font-label text-label-md border transition-colors duration-state-change ${
+                      className={`inline-flex items-center justify-center h-8 px-3.5 rounded-full font-label text-[12.5px] leading-none font-medium tracking-[-0.01em] whitespace-nowrap border active:scale-[0.97] transition-[background-color,color,border-color,box-shadow,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/50 dark:focus-visible:ring-dark-primary/50 focus-visible:ring-offset-1 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface ${
                         active
-                          ? 'bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary border-light-secondary dark:border-dark-secondary'
-                          : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline dark:hover:border-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                          ? 'bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary border-light-secondary dark:border-dark-secondary shadow-[0_1px_2px_rgba(24,24,27,0.12)]'
+                          : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline/60 dark:hover:border-dark-outline/60 hover:bg-light-surface-container/60 dark:hover:bg-dark-surface-container/60 hover:text-light-on-surface dark:hover:text-dark-on-surface'
                       }`}
                     >
                       {cat}
@@ -440,35 +488,80 @@ export function HomePage() {
                 })}
               </div>
 
-              <div className="flex items-center gap-gutter-sm">
-                <select
-                  aria-label="Filter by date"
-                  value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value as 'all' | 'today' | 'upcoming')}
-                  className="pl-gutter-md pr-9 py-gutter-xs rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-0"
-                >
-                  <option value="all">All Dates</option>
-                  <option value="today">Happening Today</option>
-                  <option value="upcoming">Upcoming</option>
-                </select>
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <div className="relative inline-flex items-center">
+                  <select
+                    aria-label="Filter by date"
+                    value={dateFilter}
+                    onChange={(e) => setDateFilter(e.target.value as 'all' | 'today' | 'upcoming')}
+                    className={`appearance-none bg-none h-8 pl-3 pr-8 rounded-lg border font-label text-[12.5px] leading-none font-medium tracking-[-0.01em] cursor-pointer transition-[background-color,border-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/50 dark:focus-visible:ring-dark-primary/50 ${
+                      dateFilter !== 'all'
+                        ? 'bg-light-primary-container/70 dark:bg-dark-primary-container/50 border-light-primary/40 dark:border-dark-primary/40 text-light-primary dark:text-dark-primary'
+                        : 'bg-light-background dark:bg-dark-background border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:border-light-outline/60 dark:hover:border-dark-outline/60'
+                    }`}
+                  >
+                    <option value="all">All Dates</option>
+                    <option value="today">Happening Today</option>
+                    <option value="upcoming">Upcoming</option>
+                  </select>
+                  <span
+                    className={`material-symbols-outlined text-[16px] absolute right-2 pointer-events-none ${
+                      dateFilter !== 'all'
+                        ? 'text-light-primary dark:text-dark-primary'
+                        : 'text-light-outline dark:text-dark-outline'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    expand_more
+                  </span>
+                </div>
 
-                <select
-                  aria-label="Filter by OD status"
-                  value={odFilter}
-                  onChange={(e) => setOdFilter(e.target.value as 'all' | OdStatus)}
-                  className="pl-gutter-md pr-9 py-gutter-xs rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-0"
-                >
-                  <option value="all">All OD Statuses</option>
-                  <option value="available">OD Available</option>
-                  <option value="not-confirmed">OD Not Confirmed</option>
-                  <option value="none">No OD</option>
-                </select>
+                <div className="relative inline-flex items-center">
+                  <select
+                    aria-label="Filter by OD status"
+                    value={odFilter}
+                    onChange={(e) => setOdFilter(e.target.value as 'all' | OdStatus)}
+                    className={`appearance-none bg-none h-8 pl-3 pr-8 rounded-lg border font-label text-[12.5px] leading-none font-medium tracking-[-0.01em] cursor-pointer transition-[background-color,border-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/50 dark:focus-visible:ring-dark-primary/50 ${
+                      odFilter !== 'all'
+                        ? 'bg-light-primary-container/70 dark:bg-dark-primary-container/50 border-light-primary/40 dark:border-dark-primary/40 text-light-primary dark:text-dark-primary'
+                        : 'bg-light-background dark:bg-dark-background border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:border-light-outline/60 dark:hover:border-dark-outline/60'
+                    }`}
+                  >
+                    <option value="all">All OD Statuses</option>
+                    <option value="available">OD Available</option>
+                    <option value="not-confirmed">OD Not Confirmed</option>
+                    <option value="none">No OD</option>
+                  </select>
+                  <span
+                    className={`material-symbols-outlined text-[16px] absolute right-2 pointer-events-none ${
+                      odFilter !== 'all'
+                        ? 'text-light-primary dark:text-dark-primary'
+                        : 'text-light-outline dark:text-dark-outline'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    expand_more
+                  </span>
+                </div>
+
+                {(search || selectedCategory !== 'All' || dateFilter !== 'all' || odFilter !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg font-label text-[12px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.97] transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/50 dark:focus-visible:ring-dark-primary/50"
+                  >
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                      close
+                    </span>
+                    Reset
+                  </button>
+                )}
               </div>
             </div>
           </div>
         </section>
 
-        <div className="max-w-[1060px] mx-auto px-gutter-lg py-gutter-xl flex flex-col gap-section">
+        <div className="max-w-[1060px] mx-auto px-6 py-7 lg:py-8 flex flex-col gap-10">
           {/* Automatic Featured Events Carousel (Desktop & Tablet) */}
           {featuredEvents.length > 0 &&
             !search &&
