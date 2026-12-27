@@ -377,22 +377,91 @@ export function EventDetailsPage() {
           </span>
         </nav>
 
-        {/* Balanced 3-Column Desktop Layout: Left Poster · Middle Details · Right Sticky Registration */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 xl:gap-6 items-start">
+        {/* Balanced 3-Column Desktop Layout (Title + Priority Summary first on mobile/tablet) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr] gap-4 lg:gap-x-5 xl:gap-x-6 lg:gap-y-4 items-start">
+          {/* Event Header: First on mobile/tablet, top of middle column on desktop */}
+          <div
+            className={`order-1 ${
+              showPoster
+                ? 'lg:col-start-4 lg:col-span-5'
+                : 'lg:col-start-1 lg:col-span-8'
+            } lg:row-start-1 flex flex-col gap-2.5 min-w-0`}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {event.category && (
+                <span className="font-label text-[12px] font-medium tracking-[-0.01em] text-light-primary dark:text-dark-primary">
+                  {event.category}
+                </span>
+              )}
+              {liveLifecycleStatus !== 'Registration Closed' && (
+                <LifecycleBadge status={liveLifecycleStatus} />
+              )}
+              <OdBadge status={event.odStatus} />
+              {event.mode && (
+                <span className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {event.mode}
+                </span>
+              )}
+            </div>
+
+            <h1 className="font-display text-[23px] leading-[29px] sm:text-[26px] sm:leading-[32px] lg:text-[29px] lg:leading-[35px] font-semibold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface">
+              {event.title}
+            </h1>
+
+            {hasValidOrganizer && (
+              <p className="font-body text-[14px] leading-5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Organized by{' '}
+                <strong className="font-semibold text-light-on-surface dark:text-dark-on-surface">
+                  {event.organizer}
+                </strong>
+              </p>
+            )}
+          </div>
+
+          {/* Mobile / Tablet Priority Summary Card + Primary CTA (visible immediately above fold) */}
+          <div className={`order-2 lg:hidden p-4 flex flex-col gap-3.5 ${cardSurfaceClass}`}>
+            {essentialRows}
+
+            <div className="flex flex-col gap-1.5 pt-1 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+              <button
+                type="button"
+                disabled={!regState.canRegister}
+                onClick={openOfficialRegistration}
+                className="w-full h-10 px-4 rounded-[8px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 active:scale-[0.99] transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none font-label text-[13.5px] font-medium inline-flex items-center justify-center gap-1.5 shadow-[0_1px_2px_rgba(124,29,46,0.2)] disabled:bg-light-surface-container-high dark:disabled:bg-dark-surface-container-high disabled:text-light-on-surface-variant dark:disabled:text-dark-on-surface-variant disabled:border disabled:border-light-outline-variant/80 dark:disabled:border-dark-outline-variant/80 disabled:shadow-none disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface"
+              >
+                <span>
+                  {regState.isUnavailable
+                    ? regState.buttonLabel
+                    : 'Register on Official Portal'}
+                </span>
+                {regState.canRegister && (
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    open_in_new
+                  </span>
+                )}
+              </button>
+              {!regState.isUnavailable && !regState.hasExternalUrl && (
+                <p className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  No registration link available yet. Please check organizer contact details below.
+                </p>
+              )}
+            </div>
+          </div>
+
           {/* Left Column: Complete Event Poster (omitted cleanly for completed / text-only events) */}
           {showPoster && (
-            <div className="lg:col-span-3 lg:sticky lg:top-[84px]">
+            <div className="order-3 lg:col-span-3 lg:sticky lg:top-[84px] lg:col-start-1 lg:row-start-1 lg:row-span-2">
               <button
                 type="button"
                 onClick={() => setPosterZoomOpen(true)}
                 aria-label={`View full-screen poster for ${event.title}`}
-                className={`w-full max-w-[216px] sm:max-w-[250px] lg:max-w-none mx-auto overflow-hidden flex flex-col group transition-[border-color,box-shadow,transform] duration-200 ease-out motion-reduce:transition-none hover:border-light-outline/70 dark:hover:border-dark-outline/70 hover:shadow-[0_8px_20px_-6px_rgba(24,24,27,0.10),0_2px_6px_-2px_rgba(24,24,27,0.04)] dark:hover:shadow-[0_10px_24px_-6px_rgba(0,0,0,0.52)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-background dark:focus-visible:ring-offset-dark-background ${cardSurfaceClass}`}
+                className={`w-full max-w-[232px] sm:max-w-[260px] lg:max-w-none mx-auto overflow-hidden flex flex-col group transition-[border-color,box-shadow,transform] duration-200 ease-out motion-reduce:transition-none hover:border-light-outline/70 dark:hover:border-dark-outline/70 hover:shadow-[0_8px_20px_-6px_rgba(24,24,27,0.10),0_2px_6px_-2px_rgba(24,24,27,0.04)] dark:hover:shadow-[0_10px_24px_-6px_rgba(0,0,0,0.52)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-background dark:focus-visible:ring-offset-dark-background ${cardSurfaceClass}`}
               >
                 <div className="relative w-full aspect-[2/3] p-2 bg-light-surface-container/70 dark:bg-dark-surface-container/70 flex items-center justify-center overflow-hidden">
                   <EventPosterImage
                     src={event.posterUrl}
                     alt={event.title}
-                    sizes="(max-width: 1024px) 250px, 300px"
+                    sizes="(max-width: 1024px) 260px, 300px"
                     priority
                     width={300}
                     height={450}
@@ -415,86 +484,26 @@ export function EventDetailsPage() {
             </div>
           )}
 
-          {/* Middle Column: Title, Organizer, Priority Badges, Description, Schedule & OD Info */}
+          {/* Middle Body: Tags, About, Schedule, Rules, OD Info & Organizer */}
           <div
-            className={`${
-              showPoster ? 'lg:col-span-5' : 'lg:col-span-8'
-            } flex flex-col gap-4 min-w-0`}
+            className={`order-4 ${
+              showPoster
+                ? 'lg:col-start-4 lg:col-span-5'
+                : 'lg:col-start-1 lg:col-span-8'
+            } lg:row-start-2 flex flex-col gap-4 min-w-0`}
           >
-            <div className="flex flex-col gap-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                {event.category && (
-                  <span className="font-label text-[12px] font-medium tracking-[-0.01em] text-light-primary dark:text-dark-primary">
-                    {event.category}
-                  </span>
-                )}
-                {liveLifecycleStatus !== 'Registration Closed' && (
-                  <LifecycleBadge status={liveLifecycleStatus} />
-                )}
-                <OdBadge status={event.odStatus} />
-                {event.mode && (
-                  <span className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {event.mode}
-                  </span>
-                )}
-              </div>
-
-              <h1 className="font-display text-[23px] leading-[29px] sm:text-[26px] sm:leading-[32px] lg:text-[29px] lg:leading-[35px] font-semibold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface">
-                {event.title}
-              </h1>
-
-              {hasValidOrganizer && (
-                <p className="font-body text-[14px] leading-5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Organized by{' '}
-                  <strong className="font-semibold text-light-on-surface dark:text-dark-on-surface">
-                    {event.organizer}
-                  </strong>
-                </p>
-              )}
-
-              {/* Mobile / Tablet Priority Summary Card + Primary CTA (right below Title/Organizer) */}
-              <div className={`lg:hidden mt-1 p-4 flex flex-col gap-3.5 ${cardSurfaceClass}`}>
-                {essentialRows}
-
-                <div className="flex flex-col gap-1.5 pt-1 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
-                  <button
-                    type="button"
-                    disabled={!regState.canRegister}
-                    onClick={openOfficialRegistration}
-                    className="w-full h-10 px-4 rounded-[8px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 active:scale-[0.99] transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none font-label text-[13.5px] font-medium inline-flex items-center justify-center gap-1.5 shadow-[0_1px_2px_rgba(124,29,46,0.2)] disabled:bg-light-surface-container-high dark:disabled:bg-dark-surface-container-high disabled:text-light-on-surface-variant dark:disabled:text-dark-on-surface-variant disabled:border disabled:border-light-outline-variant/80 dark:disabled:border-dark-outline-variant/80 disabled:shadow-none disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface"
+            {event.tags && event.tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {event.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="px-2 py-0.5 rounded-[6px] bg-light-surface-container/80 dark:bg-dark-surface-container border border-light-outline-variant/80 dark:border-dark-outline-variant font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant"
                   >
-                    <span>
-                      {regState.isUnavailable
-                        ? regState.buttonLabel
-                        : 'Register on Official Portal'}
-                    </span>
-                    {regState.canRegister && (
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                        open_in_new
-                      </span>
-                    )}
-                  </button>
-                  {!regState.isUnavailable && !regState.hasExternalUrl && (
-                    <p className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      No registration link available yet. Please check organizer contact details below.
-                    </p>
-                  )}
-                </div>
+                    {tag}
+                  </span>
+                ))}
               </div>
-
-              {event.tags && event.tags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {event.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="px-2 py-0.5 rounded-[6px] bg-light-surface-container/80 dark:bg-dark-surface-container border border-light-outline-variant/80 dark:border-dark-outline-variant font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                    >
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
+            )}
 
             {/* About the Event */}
             {hasAboutContent && (
@@ -732,7 +741,7 @@ export function EventDetailsPage() {
           </div>
 
           {/* Right Column: Sticky Registration, Date, Deadline, Fee & Quick Actions */}
-          <aside className="lg:col-span-4 lg:sticky lg:top-[84px] flex flex-col gap-3">
+          <aside className="order-5 lg:col-span-4 lg:sticky lg:top-[84px] lg:col-start-9 lg:row-start-1 lg:row-span-2 flex flex-col gap-3">
             <div className={`p-4 lg:p-5 flex flex-col gap-4 ${cardSurfaceClass}`}>
               <div className="hidden lg:block">{essentialRows}</div>
 

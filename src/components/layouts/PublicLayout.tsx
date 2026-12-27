@@ -241,7 +241,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
           <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
             <Link
               to="/download"
-              className={`md:hidden inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-[7px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-burgundy-soft dark:hover:opacity-90 active:scale-[0.97] transition-[background-color,opacity,transform] duration-200 ease-out whitespace-nowrap font-label text-[11.5px] font-medium tracking-[-0.01em] leading-none shadow-[0_1px_2px_rgba(124,29,46,0.22)] ${FOCUS_RING_CLASS}`}
+              className={`md:hidden relative inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-[7px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-burgundy-soft dark:hover:opacity-90 active:scale-[0.97] transition-[background-color,opacity,transform] duration-200 ease-out whitespace-nowrap font-label text-[11.5px] font-medium tracking-[-0.01em] leading-none shadow-[0_1px_2px_rgba(124,29,46,0.2)] after:absolute after:-inset-y-1.5 after:inset-x-0 ${FOCUS_RING_CLASS}`}
             >
               <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                 download
@@ -278,7 +278,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               <Link
                 to={studentTargetPath}
                 aria-label="Student Profile"
-                className={`inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-primary-container dark:bg-dark-primary-container border border-light-primary/20 dark:border-dark-primary/25 text-light-primary dark:text-dark-primary hover:border-light-primary dark:hover:border-dark-primary active:scale-[0.96] transition-[border-color,transform] duration-200 ease-out ${FOCUS_RING_CLASS}`}
+                className={`relative inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-primary-container dark:bg-dark-primary-container border border-light-primary/20 dark:border-dark-primary/25 text-light-primary dark:text-dark-primary hover:border-light-primary dark:hover:border-dark-primary active:scale-[0.96] transition-[border-color,transform] duration-200 ease-out after:absolute after:-inset-1.5 md:after:hidden ${FOCUS_RING_CLASS}`}
               >
                 <span className="font-label text-[11px] font-semibold tracking-tight leading-none">
                   {studentInitials}
@@ -287,7 +287,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
             ) : (
               <Link
                 to="/student/login"
-                className={`inline-flex items-center justify-center h-8 px-3 rounded-[7px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 hover:border-light-outline/40 dark:hover:border-dark-outline/50 active:scale-[0.97] transition-[background-color,border-color,transform] duration-200 ease-out whitespace-nowrap font-label text-[12.5px] font-medium tracking-[-0.01em] leading-none ${FOCUS_RING_CLASS}`}
+                className={`relative inline-flex items-center justify-center h-8 px-3 rounded-[7px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 hover:border-light-outline/40 dark:hover:border-dark-outline/50 active:scale-[0.97] transition-[background-color,border-color,transform] duration-200 ease-out whitespace-nowrap font-label text-[12.5px] font-medium tracking-[-0.01em] leading-none after:absolute after:-inset-y-1.5 after:inset-x-0 md:after:hidden ${FOCUS_RING_CLASS}`}
               >
                 Log in
               </Link>
@@ -299,7 +299,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               aria-label="Toggle navigation menu"
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav-drawer"
-              className={`lg:hidden relative inline-flex items-center justify-center w-9 h-9 md:w-8 md:h-8 rounded-[7px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.95] transition-[background-color,color,border-color,transform] duration-200 ease-out after:absolute after:-inset-1 md:after:hidden ${FOCUS_RING_CLASS}`}
+              className={`lg:hidden relative inline-flex items-center justify-center w-8 h-8 rounded-[7px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.95] transition-[background-color,color,border-color,transform] duration-200 ease-out after:absolute after:-inset-1.5 lg:after:hidden ${FOCUS_RING_CLASS}`}
             >
               <span
                 className={`material-symbols-outlined text-[18px] transition-transform duration-200 ease-out ${

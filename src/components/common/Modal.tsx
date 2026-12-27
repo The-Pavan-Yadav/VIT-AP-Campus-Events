@@ -73,7 +73,7 @@ export function Modal({
             </span>
           </button>
         </header>
-        <div className="p-gutter-lg max-h-[80vh] overflow-y-auto">{children}</div>
+        <div className="p-gutter-lg pb-[max(1rem,env(safe-area-inset-bottom))] max-h-[82dvh] overflow-y-auto">{children}</div>
       </div>
     </div>
   );

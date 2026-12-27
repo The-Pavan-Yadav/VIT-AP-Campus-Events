@@ -105,11 +105,11 @@ export function DesktopEventCard({
 
           <div className="flex flex-col gap-1.5 text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0 mt-auto">
             {dateTimeText && (
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="material-symbols-outlined text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">
+              <div className="flex items-start gap-1.5 min-w-0">
+                <span className="material-symbols-outlined text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0 mt-[1.5px]" aria-hidden="true">
                   calendar_today
                 </span>
-                <span className="font-mono text-[12px] leading-[17px] tabular-nums truncate">
+                <span className="font-mono text-[12px] leading-[17px] tabular-nums">
                   {dateTimeText}
                 </span>
               </div>

@@ -84,7 +84,7 @@ export function MobileEventCard({
               </div>
             )}
 
-            <h3 className="font-title text-[13px] leading-[17px] font-semibold tracking-[-0.01em] text-light-on-surface dark:text-dark-on-surface line-clamp-2">
+            <h3 className="font-title text-[13px] leading-[17px] font-semibold tracking-[-0.01em] text-light-on-surface dark:text-dark-on-surface line-clamp-2 min-h-[34px]">
               {event.title}
             </h3>
 
@@ -138,7 +138,7 @@ export function MobileEventCard({
           onClick={() => toggleBookmark(event.id)}
           aria-label={isSaved ? `Unsave ${event.title}` : `Save ${event.title}`}
           aria-pressed={isSaved}
-          className={`shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-[8px] border active:scale-95 transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+          className={`relative shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-[8px] border active:scale-95 transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none after:absolute after:-inset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
             isSaved
               ? 'border-light-primary/40 dark:border-dark-primary/40 bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
               : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant'
@@ -156,7 +156,7 @@ export function MobileEventCard({
 
         <Link
           to={`/events/${event.id}`}
-          className={`flex-1 inline-flex items-center justify-center h-9 px-3.5 rounded-[8px] font-label text-[12px] leading-none font-medium whitespace-nowrap active:scale-[0.97] transition-[background-color,color,border-color,opacity,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+          className={`relative flex-1 inline-flex items-center justify-center h-9 px-3.5 rounded-[8px] font-label text-[12px] leading-none font-medium whitespace-nowrap active:scale-[0.97] transition-[background-color,color,border-color,opacity,transform] duration-200 ease-out motion-reduce:transition-none after:absolute after:-inset-y-1 after:inset-x-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
             regState.isClosed
               ? 'bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant'
               : slideMode

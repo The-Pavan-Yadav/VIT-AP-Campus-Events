@@ -353,7 +353,7 @@ export function HomePage() {
                 aria-label="Search campus events"
                 className={`w-full h-11 pl-9 ${
                   search ? 'pr-[76px]' : 'pr-11'
-                } rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-[13.5px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-on-surface-variant shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/25 focus:outline-none transition-[border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
+                } rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant/85 dark:border-dark-outline-variant text-[16px] leading-5 font-normal text-light-on-surface dark:text-dark-on-surface placeholder:text-[14px] placeholder:font-normal placeholder:text-light-outline dark:placeholder:text-dark-on-surface-variant hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary/35 dark:focus:ring-dark-primary/35 focus:outline-none transition-[border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
               />
               {search && (
                 <button
@@ -401,7 +401,7 @@ export function HomePage() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setSelectedCategory(cat)}
-                    className={`shrink-0 snap-start h-8 px-3 rounded-full font-label text-[12px] leading-none font-medium tracking-[-0.01em] whitespace-nowrap border active:scale-[0.97] transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+                    className={`shrink-0 snap-start h-8 px-3 rounded-full font-label text-[12px] leading-none font-medium tracking-[-0.01em] whitespace-nowrap border active:scale-[0.97] transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none relative after:absolute after:-inset-y-1.5 after:inset-x-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
                       active
                         ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary shadow-[0_1px_2px_rgba(124,29,46,0.22)]'
                         : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:border-light-outline/60 dark:hover:border-dark-outline/60'
@@ -864,8 +864,9 @@ export function HomePage() {
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={dateFilter === opt.id}
                   onClick={() => setDateFilter(opt.id as 'all' | 'today' | 'upcoming')}
-                  className={`px-gutter-md py-1.5 rounded-full font-label text-label-md border ${
+                  className={`min-h-[38px] px-3.5 py-2 rounded-full font-label text-label-md border active:scale-[0.97] transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
                     dateFilter === opt.id
                       ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary'
                       : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
@@ -891,8 +892,9 @@ export function HomePage() {
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={odFilter === opt.id}
                   onClick={() => setOdFilter(opt.id as 'all' | OdStatus)}
-                  className={`px-gutter-md py-1.5 rounded-full font-label text-label-md border ${
+                  className={`min-h-[38px] px-3.5 py-2 rounded-full font-label text-label-md border active:scale-[0.97] transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
                     odFilter === opt.id
                       ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary'
                       : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
@@ -908,14 +910,14 @@ export function HomePage() {
             <button
               type="button"
               onClick={resetFilters}
-              className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
+              className="min-h-[40px] px-2 -ml-2 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
             >
               Reset all
             </button>
             <button
               type="button"
               onClick={() => setFilterSheetOpen(false)}
-              className="px-gutter-md py-gutter-sm rounded-[8px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
+              className="min-h-[40px] px-4 py-2 rounded-[8px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md active:scale-[0.98] transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
             >
               Show {formatEventCount(filteredEvents.length)}
             </button>
