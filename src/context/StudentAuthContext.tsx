@@ -3,6 +3,7 @@ import {
   createUserWithEmailAndPassword,
   deleteUser,
   getAdditionalUserInfo,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   sendEmailVerification,
@@ -10,9 +11,11 @@ import {
   setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   User,
+  UserCredential,
   verifyBeforeUpdateEmail,
 } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
@@ -24,6 +27,14 @@ import {
 } from '../lib/authRoles';
 import { auth, db } from '../lib/firebase';
 import { cachedFetch, invalidateCache } from '../lib/firestoreCache';
+import {
+  canAttemptRedirectFallback,
+  classifyGoogleSignInError,
+  clearRedirectPending,
+  getSafeSessionStorage,
+  isRedirectAttemptFresh,
+  markRedirectPending,
+} from '../lib/googleAuthHelpers';
 import {
   buildStudentActionCodeSettings,
   getPendingChangeEmailTarget,
@@ -47,7 +58,7 @@ interface StudentAuthContextValue {
   authError: string | null;
   verificationPendingEmail: string | null;
   clearAuthError: () => void;
-  signInWithGoogle: () => Promise<'ok' | 'onboarding' | 'error'>;
+  signInWithGoogle: () => Promise<'ok' | 'onboarding' | 'redirect' | 'cancelled' | 'error'>;
   signInWithEmail: (
     email: string,
     password: string,
@@ -103,9 +114,12 @@ function mapStudentAuthError(err: unknown): string {
       return 'Invalid email or password.';
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
-      return 'Google sign-in window was closed before completing authentication.';
+    case 'auth/user-cancelled':
+      return 'Google sign-in was cancelled. Try again whenever you are ready.';
     case 'auth/popup-blocked':
-      return 'Pop-up was blocked by your browser. Allow pop-ups for this site and try again.';
+      return 'Your browser blocked the Google sign-in window. Redirecting to Google Sign-In instead...';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not yet authorized for Google Sign-In. Contact an administrator.';
     case 'auth/account-exists-with-different-credential':
       return 'An account already exists with this email under another sign-in method.';
     case 'auth/too-many-requests':
@@ -147,7 +161,99 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
   const [authError, setAuthError] = useState<string | null>(null);
   const [verificationPendingEmail, setVerificationPendingEmail] = useState<string | null>(null);
   const registerInFlightRef = useRef(false);
+  const googleAuthInFlightRef = useRef(false);
+  const redirectCheckedRef = useRef(false);
   const verificationReloadInFlightRef = useRef<Promise<'ok' | 'onboarding' | 'pending' | 'signed-out'> | null>(null);
+
+  const finalizeGoogleCredential = useCallback(
+    async (cred: UserCredential): Promise<'ok' | 'onboarding' | 'error'> => {
+      const isNewUser = Boolean(getAdditionalUserInfo(cred)?.isNewUser);
+
+      if (!isValidStudentEmail(cred.user.email)) {
+        if (isNewUser) {
+          await deleteUser(cred.user).catch(() => undefined);
+        } else {
+          await signOut(auth).catch(() => undefined);
+        }
+        setAuthError(
+          'Please sign in with a Google account that has a valid email address.',
+        );
+        return 'error';
+      }
+
+      const tokenResult = await cred.user.getIdTokenResult(false);
+      const claims = tokenResult.claims as Record<string, unknown>;
+      if (
+        isAuthorizedSuperAdmin(cred.user.uid, claims) ||
+        isAuthorizedAdmin(cred.user.uid, claims)
+      ) {
+        await signOut(auth).catch(() => undefined);
+        setAuthError('Administrator accounts must sign in via the Admin Portal.');
+        return 'error';
+      }
+
+      if (!cred.user.emailVerified) {
+        await sendEmailVerification(cred.user).catch(() => undefined);
+        setVerificationPendingEmail(cred.user.email);
+        setAuthError('Verify your email address before continuing.');
+        return 'error';
+      }
+
+      const result = await fetchStudentProfileCached(cred.user.uid);
+      if (!result.exists || !result.data) {
+        return 'onboarding';
+      }
+      if (result.data.status === 'Suspended') {
+        await signOut(auth).catch(() => undefined);
+        setAuthError(
+          'Your student account has been suspended. Contact Student Welfare or an administrator.',
+        );
+        return 'error';
+      }
+      return 'ok';
+    },
+    [],
+  );
+
+  // Process any pending Google signInWithRedirect result once on startup without looping.
+  useEffect(() => {
+    if (redirectCheckedRef.current) return;
+    redirectCheckedRef.current = true;
+    const storage = getSafeSessionStorage();
+    const hadPendingRedirect = isRedirectAttemptFresh(storage);
+
+    let active = true;
+    void (async () => {
+      try {
+        const cred = await getRedirectResult(auth);
+        if (!cred) {
+          if (hadPendingRedirect) {
+            clearRedirectPending(storage);
+          }
+          return;
+        }
+        clearRedirectPending(storage);
+        if (!active) return;
+        setLoading(true);
+        await finalizeGoogleCredential(cred);
+      } catch (err) {
+        clearRedirectPending(storage);
+        if (!active) return;
+        const kind = classifyGoogleSignInError(err);
+        if (kind !== 'user-cancelled') {
+          setAuthError(mapStudentAuthError(err));
+        }
+      } finally {
+        if (active && hadPendingRedirect) {
+          setLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [finalizeGoogleCredential]);
 
   useEffect(() => {
     let active = true;
@@ -322,66 +428,65 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
 
   const clearAuthError = () => setAuthError(null);
 
-  const signInWithGoogle = async (): Promise<'ok' | 'onboarding' | 'error'> => {
+  const signInWithGoogle = async (): Promise<
+    'ok' | 'onboarding' | 'redirect' | 'cancelled' | 'error'
+  > => {
+    if (googleAuthInFlightRef.current) {
+      return 'cancelled';
+    }
+    googleAuthInFlightRef.current = true;
     setAuthError(null);
     setVerificationPendingEmail(null);
-    setLoading(true);
-    try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({
-        prompt: 'select_account',
-      });
-      await setPersistence(auth, browserLocalPersistence);
-      const cred = await signInWithPopup(auth, provider);
-      const isNewUser = Boolean(getAdditionalUserInfo(cred)?.isNewUser);
 
-      if (!isValidStudentEmail(cred.user.email)) {
-        if (isNewUser) {
-          await deleteUser(cred.user).catch(() => undefined);
-        } else {
-          await signOut(auth).catch(() => undefined);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({
+      prompt: 'select_account',
+    });
+
+    // IMPORTANT: Call signInWithPopup synchronously within the user click gesture
+    // with NO preceding await (e.g. setPersistence) so browsers preserve user activation.
+    // browserLocalPersistence is already initialized eagerly in src/lib/firebase.ts.
+    try {
+      const cred = await signInWithPopup(auth, provider);
+      clearRedirectPending(getSafeSessionStorage());
+      setLoading(true);
+      try {
+        return await finalizeGoogleCredential(cred);
+      } finally {
+        setLoading(false);
+      }
+    } catch (err) {
+      const kind = classifyGoogleSignInError(err);
+      if (kind === 'user-cancelled') {
+        clearRedirectPending(getSafeSessionStorage());
+        setAuthError(mapStudentAuthError(err));
+        return 'cancelled';
+      }
+
+      if (kind === 'popup-blocked') {
+        const storage = getSafeSessionStorage();
+        if (canAttemptRedirectFallback(storage)) {
+          markRedirectPending(storage);
+          setAuthError(null);
+          try {
+            await signInWithRedirect(auth, provider);
+            return 'redirect';
+          } catch (redirectErr) {
+            clearRedirectPending(storage);
+            setAuthError(mapStudentAuthError(redirectErr));
+            return 'error';
+          }
         }
         setAuthError(
-          'Please sign in with a Google account that has a valid email address.',
+          'Your browser blocked the sign-in window. Please try clicking Continue with Google again.',
         );
         return 'error';
       }
 
-      const tokenResult = await cred.user.getIdTokenResult(false);
-      const claims = tokenResult.claims as Record<string, unknown>;
-      if (
-        isAuthorizedSuperAdmin(cred.user.uid, claims) ||
-        isAuthorizedAdmin(cred.user.uid, claims)
-      ) {
-        await signOut(auth).catch(() => undefined);
-        setAuthError('Administrator accounts must sign in via the Admin Portal.');
-        return 'error';
-      }
-
-      if (!cred.user.emailVerified) {
-        await sendEmailVerification(cred.user).catch(() => undefined);
-        setVerificationPendingEmail(cred.user.email);
-        setAuthError('Verify your email address before continuing.');
-        return 'error';
-      }
-
-      const result = await fetchStudentProfileCached(cred.user.uid);
-      if (!result.exists || !result.data) {
-        return 'onboarding';
-      }
-      if (result.data.status === 'Suspended') {
-        await signOut(auth).catch(() => undefined);
-        setAuthError(
-          'Your student account has been suspended. Contact Student Welfare or an administrator.',
-        );
-        return 'error';
-      }
-      return 'ok';
-    } catch (err) {
       setAuthError(mapStudentAuthError(err));
       return 'error';
     } finally {
-      setLoading(false);
+      googleAuthInFlightRef.current = false;
     }
   };
 

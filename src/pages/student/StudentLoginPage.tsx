@@ -53,8 +53,12 @@ export function StudentLoginPage() {
 
   const handleGoogleSignIn = async () => {
     if (submitting) return;
+    const outcomePromise = signInWithGoogle();
     setSubmitting(true);
-    const outcome = await signInWithGoogle();
+    const outcome = await outcomePromise;
+    if (outcome === 'redirect') {
+      return;
+    }
     setSubmitting(false);
     if (outcome === 'onboarding') {
       navigate('/student/onboarding', { replace: true });

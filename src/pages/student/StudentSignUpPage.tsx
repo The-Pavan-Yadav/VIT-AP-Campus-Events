@@ -51,9 +51,15 @@ export function StudentSignUpPage() {
   const handleGoogleSignUp = async () => {
     if (submitLockRef.current || submitting) return;
     submitLockRef.current = true;
+    const outcomePromise = signInWithGoogle();
     setSubmitting(true);
+    let redirecting = false;
     try {
-      const outcome = await signInWithGoogle();
+      const outcome = await outcomePromise;
+      if (outcome === 'redirect') {
+        redirecting = true;
+        return;
+      }
       if (outcome === 'onboarding') {
         navigate('/student/onboarding', { replace: true });
       } else if (outcome === 'ok') {
@@ -61,8 +67,10 @@ export function StudentSignUpPage() {
         navigate('/', { replace: true });
       }
     } finally {
-      submitLockRef.current = false;
-      setSubmitting(false);
+      if (!redirecting) {
+        submitLockRef.current = false;
+        setSubmitting(false);
+      }
     }
   };
 
