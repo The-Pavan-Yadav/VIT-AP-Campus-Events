@@ -313,29 +313,80 @@ export function CalendarPage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-7xl mx-auto px-3.5 md:px-gutter-lg pt-3.5 pb-20 md:py-6 flex flex-col gap-4 md:gap-5">
-        {/* Top Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 pb-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant">
+      <div className="max-w-7xl mx-auto px-3.5 md:px-gutter-lg pt-2.5 pb-20 md:py-6 flex flex-col gap-2.5 md:gap-5">
+        {/* Mobile Compact Header + Segmented View Control (hidden on md+ to preserve desktop header) */}
+        <div className="flex md:hidden items-center justify-between gap-2">
+          <h1 className="font-display text-[20px] leading-7 font-semibold tracking-[-0.02em] text-light-on-surface dark:text-dark-on-surface">
+            Calendar
+          </h1>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedIso(istNow.todayIso);
+                setCursor({ year: istYear, month: istMonthNum - 1 });
+              }}
+              className="inline-flex items-center justify-center h-8 px-3 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/80 dark:border-dark-outline-variant/80 font-label text-[12px] font-medium text-light-primary dark:text-dark-primary active:scale-[0.97] active:bg-light-primary-container/50 dark:active:bg-dark-primary-container/40 transition-[background-color,color,transform] duration-[180ms] ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+            >
+              Today
+            </button>
+
+            <div
+              role="group"
+              aria-label="Calendar view mode"
+              className="inline-flex h-8 rounded-full bg-light-surface-container/90 dark:bg-dark-surface-container/90 p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={viewMode === 'week'}
+                onClick={() => setViewMode('week')}
+                className={`px-3 h-full rounded-full font-label text-[12px] font-medium transition-[background-color,color,transform] duration-[180ms] ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+                  viewMode === 'week'
+                    ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                }`}
+              >
+                Week
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'month'}
+                onClick={() => setViewMode('month')}
+                className={`px-3 h-full rounded-full font-label text-[12px] font-medium transition-[background-color,color,transform] duration-[180ms] ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+                  viewMode === 'month'
+                    ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                }`}
+              >
+                Month
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Desktop Header (preserved verbatim on md+) */}
+        <div className="hidden md:flex md:items-end justify-between gap-3 pb-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant">
           <div className="flex flex-col gap-1 min-w-0">
-            <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] md:text-[11px] leading-4 uppercase tracking-[0.08em] text-light-primary dark:text-dark-primary">
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] leading-4 uppercase tracking-[0.08em] text-light-primary dark:text-dark-primary">
               <span
                 aria-hidden="true"
                 className="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0"
               />
               <span>{monthLabel} · IST</span>
             </span>
-            <h1 className="font-display text-[22px] leading-[28px] md:text-[30px] md:leading-[36px] font-semibold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface">
+            <h1 className="font-display text-[30px] leading-[36px] font-semibold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface">
               Campus Event Calendar
             </h1>
           </div>
 
-          <div className="flex items-center justify-between sm:justify-start gap-2 shrink-0">
-            <div className="inline-flex items-center h-10 md:h-9 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-0.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]">
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="inline-flex items-center h-9 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-0.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]">
               <button
                 type="button"
                 onClick={() => shiftMonth(-1)}
                 aria-label="Previous month"
-                className="inline-flex items-center justify-center w-9 md:w-8 h-full rounded-[6px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                className="inline-flex items-center justify-center w-8 h-full rounded-[6px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   chevron_left
@@ -347,7 +398,7 @@ export function CalendarPage() {
                   setSelectedIso(istNow.todayIso);
                   setCursor({ year: istYear, month: istMonthNum - 1 });
                 }}
-                className="px-3 md:px-2.5 h-full rounded-[6px] font-label text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.97] transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                className="px-2.5 h-full rounded-[6px] font-label text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.97] transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
               >
                 Today
               </button>
@@ -355,7 +406,7 @@ export function CalendarPage() {
                 type="button"
                 onClick={() => shiftMonth(1)}
                 aria-label="Next month"
-                className="inline-flex items-center justify-center w-9 md:w-8 h-full rounded-[6px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                className="inline-flex items-center justify-center w-8 h-full rounded-[6px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
               >
                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   chevron_right
@@ -366,7 +417,7 @@ export function CalendarPage() {
             <div
               role="group"
               aria-label="Calendar view mode"
-              className="inline-flex h-10 md:h-9 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-0.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
+              className="inline-flex h-9 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-0.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
             >
               <button
                 type="button"
@@ -400,7 +451,7 @@ export function CalendarPage() {
         <div
           role="group"
           aria-label="Filter calendar by category"
-          className="flex items-center gap-1.5 md:gap-2 overflow-x-auto no-scrollbar -mx-3.5 px-3.5 scroll-px-3.5 py-1 snap-x md:mx-0 md:px-0 md:scroll-px-0 md:py-0 md:flex-wrap"
+          className="flex items-center gap-1.5 md:gap-2 overflow-x-auto no-scrollbar -mx-3.5 px-3.5 scroll-px-3.5 py-0.5 snap-x md:mx-0 md:px-0 md:scroll-px-0 md:py-0 md:flex-wrap"
         >
           {filterCategories.map((cat) => {
             const active = category === cat;
@@ -412,7 +463,7 @@ export function CalendarPage() {
                 onClick={() => setCategory(cat)}
                 className={`shrink-0 snap-start h-8 px-3 md:px-3.5 rounded-full border font-label text-[12px] leading-none font-medium tracking-[-0.01em] whitespace-nowrap active:scale-[0.97] transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
                   active
-                    ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary shadow-[0_1px_2px_rgba(124,29,46,0.22)]'
+                    ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary md:shadow-[0_1px_2px_rgba(124,29,46,0.22)]'
                     : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline/60 dark:hover:border-dark-outline/60 hover:text-light-on-surface dark:hover:text-dark-on-surface'
                 }`}
               >
@@ -422,28 +473,57 @@ export function CalendarPage() {
           })}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 xl:gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-5 xl:gap-6 items-start">
           {/* Calendar Grid */}
-          <section className="lg:col-span-7 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden shadow-[0_1px_2px_rgba(24,24,27,0.04),0_1px_1px_rgba(24,24,27,0.02)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)] min-w-0">
-            <div className="flex items-center justify-between gap-2 px-3.5 md:px-5 py-3 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70">
-              <h2 className="font-title text-[16px] md:text-[17px] leading-6 font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface">
-                {viewMode === 'week' ? weekRangeLabel : monthLabel}
-              </h2>
-              {selectedIso !== null && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedIso(null)}
-                  className="inline-flex items-center gap-1 h-9 md:h-7 px-3 md:px-2.5 rounded-[6px] font-label text-[12px] md:text-[11.5px] font-medium text-light-primary dark:text-dark-primary hover:bg-light-primary-container/70 dark:hover:bg-dark-primary-container/50 active:scale-[0.97] transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
-                >
-                  Show all
-                </button>
-              )}
+          <section className="lg:col-span-7 bg-light-surface dark:bg-dark-surface border border-light-outline-variant/65 dark:border-dark-outline-variant/65 md:border-light-outline-variant md:dark:border-dark-outline-variant rounded-xl md:rounded-md overflow-hidden md:shadow-[0_1px_2px_rgba(24,24,27,0.04),0_1px_1px_rgba(24,24,27,0.02)] md:dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)] min-w-0">
+            <div className="flex items-center justify-between gap-2 px-3.5 md:px-5 py-2 md:py-3 md:border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70">
+              <div className="flex items-center gap-1 min-w-0">
+                <h2 className="font-title text-[16px] md:text-[17px] leading-6 font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface truncate">
+                  {viewMode === 'week' ? weekRangeLabel : monthLabel}
+                </h2>
+              </div>
+
+              <div className="flex items-center gap-1 shrink-0">
+                {selectedIso !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIso(null)}
+                    className="inline-flex items-center gap-1 h-8 md:h-7 px-2.5 rounded-full md:rounded-[6px] font-label text-[12px] md:text-[11.5px] font-medium text-light-primary dark:text-dark-primary hover:bg-light-primary-container/70 dark:hover:bg-dark-primary-container/50 active:scale-[0.97] transition-[background-color,color,transform] duration-[180ms] ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                  >
+                    Show all
+                  </button>
+                )}
+
+                {/* Mobile inline month chevrons (keeps single cohesive toolbar, avoids duplicate header) */}
+                <div className="flex md:hidden items-center">
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(-1)}
+                    aria-label="Previous month"
+                    className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant active:bg-light-surface-container/80 dark:active:bg-dark-surface-container/80 active:scale-95 transition-[background-color,color,transform] duration-[180ms] ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                  >
+                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                      chevron_left
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => shiftMonth(1)}
+                    aria-label="Next month"
+                    className="inline-flex items-center justify-center w-9 h-9 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant active:bg-light-surface-container/80 dark:active:bg-dark-surface-container/80 active:scale-95 transition-[background-color,color,transform] duration-[180ms] ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                  >
+                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                      chevron_right
+                    </span>
+                  </button>
+                </div>
+              </div>
             </div>
 
             {viewMode === 'week' ? (
               <div
                 key={`week-${weekDays[0].iso}`}
-                className="p-3 md:p-4 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2 transition-opacity duration-200 ease-out motion-reduce:transition-none"
+                className="px-2.5 pb-2.5 pt-1 md:p-4 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2 transition-opacity duration-200 ease-out motion-reduce:transition-none"
               >
                 {weekDays.map((wd) => {
                   const dayEvents = eventDayMap.get(wd.iso) ?? [];
@@ -455,17 +535,17 @@ export function CalendarPage() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setSelectedIso(active ? null : wd.iso)}
-                      className={`p-2 rounded-[8px] border text-left flex flex-col gap-2 min-h-[104px] transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+                      className={`p-2 rounded-[10px] md:rounded-[8px] border text-left flex flex-col gap-2 min-h-[84px] md:min-h-[104px] transition-[background-color,border-color,box-shadow] duration-[180ms] ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
                         active
-                          ? 'border-light-primary dark:border-dark-primary bg-light-primary-container/50 dark:bg-dark-primary-container/40 ring-1 ring-light-primary/20 dark:ring-dark-primary/25'
+                          ? 'border-light-primary/70 md:border-light-primary dark:border-dark-primary/70 md:dark:border-dark-primary bg-light-primary-container/35 md:bg-light-primary-container/50 dark:bg-dark-primary-container/30 md:dark:bg-dark-primary-container/40 md:ring-1 md:ring-light-primary/20 md:dark:ring-dark-primary/25'
                           : wd.isWeekend
-                            ? 'border-light-outline-variant/80 dark:border-dark-outline-variant bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/70 hover:border-light-outline/60 dark:hover:border-dark-outline/60'
-                            : 'border-light-outline-variant/80 dark:border-dark-outline-variant hover:border-light-outline/60 dark:hover:border-dark-outline/60'
+                            ? 'border-light-outline-variant/60 md:border-light-outline-variant/80 dark:border-dark-outline-variant/60 md:dark:border-dark-outline-variant bg-transparent md:bg-light-surface-container-low/70 md:dark:bg-dark-surface-container-low/70 hover:border-light-outline/60 dark:hover:border-dark-outline/60'
+                            : 'border-light-outline-variant/60 md:border-light-outline-variant/80 dark:border-dark-outline-variant/60 md:dark:border-dark-outline-variant hover:border-light-outline/60 dark:hover:border-dark-outline/60'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1 w-full">
                         <span
-                          className={`font-mono text-[10px] uppercase tracking-wider ${
+                          className={`font-label md:font-mono text-[11px] md:text-[10px] font-medium uppercase tracking-wider ${
                             wd.isWeekend
                               ? 'text-light-outline dark:text-dark-outline'
                               : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
@@ -474,10 +554,14 @@ export function CalendarPage() {
                           {wd.weekday}
                         </span>
                         <span
-                          className={`inline-flex items-center justify-center min-w-[22px] h-[22px] px-1 rounded-full font-mono text-[11px] tabular-nums font-medium ${
-                            isToday
-                              ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-                              : 'text-light-on-surface dark:text-dark-on-surface'
+                          className={`inline-flex items-center justify-center w-6 h-6 md:w-auto md:min-w-[22px] md:h-[22px] md:px-1 rounded-full font-label md:font-mono text-[12px] md:text-[11px] tabular-nums font-medium transition-colors duration-[180ms] ease-out ${
+                            active && isToday
+                              ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold'
+                              : active
+                                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary md:bg-transparent md:dark:bg-transparent md:text-light-on-surface md:dark:text-dark-on-surface font-semibold'
+                                : isToday
+                                  ? 'border border-light-primary/70 dark:border-dark-primary/70 text-light-primary dark:text-dark-primary md:border-0 md:bg-light-primary md:dark:bg-dark-primary md:text-light-on-primary md:dark:text-dark-on-primary font-semibold'
+                                  : 'text-light-on-surface dark:text-dark-on-surface'
                           }`}
                         >
                           {String(wd.dayNum).padStart(2, '0')}
@@ -507,15 +591,15 @@ export function CalendarPage() {
             ) : (
               <div key={monthPrefix} className="transition-opacity duration-200 ease-out motion-reduce:transition-none">
                 {/* Weekday Header Row */}
-                <div className="grid grid-cols-7 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/60 dark:bg-dark-surface-container-low/60">
+                <div className="grid grid-cols-7 px-1.5 md:px-0 md:border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 md:bg-light-surface-container-low/60 md:dark:bg-dark-surface-container-low/60">
                   {WEEKDAY_MON_FIRST.map((d, idx) => {
                     const isWeekend = idx >= 5;
                     return (
                       <div
                         key={d}
-                        className={`py-2 text-center font-mono text-[10.5px] md:text-[11px] leading-4 font-medium uppercase tracking-[0.06em] ${
+                        className={`pt-0.5 pb-1 md:py-2 text-center font-label md:font-mono text-[11px] leading-4 font-medium md:uppercase md:tracking-[0.06em] ${
                           isWeekend
-                            ? 'text-light-outline dark:text-dark-outline'
+                            ? 'text-light-on-surface-variant/70 dark:text-dark-on-surface-variant/70 md:text-light-outline md:dark:text-dark-outline'
                             : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                         }`}
                       >
@@ -526,8 +610,8 @@ export function CalendarPage() {
                   })}
                 </div>
 
-                {/* Hairline 7-Column Date Grid */}
-                <div className="grid grid-cols-7 gap-px bg-light-outline-variant/50 dark:bg-dark-outline-variant/70">
+                {/* Borderless Apple-style grid on mobile, hairline 7-col spreadsheet grid on md+ */}
+                <div className="grid grid-cols-7 gap-y-0.5 md:gap-px px-1.5 pb-1.5 md:p-0 bg-transparent md:bg-light-outline-variant/50 md:dark:bg-dark-outline-variant/70">
                   {monthCells.map((cell) => {
                     const dayEvents = eventDayMap.get(cell.iso) ?? [];
                     const isToday = cell.iso === istNow.todayIso;
@@ -545,29 +629,31 @@ export function CalendarPage() {
                           isToday ? ', Today' : ''
                         }${dayEvents.length > 0 ? `, ${formatEventCount(dayEvents.length)}` : ''}`}
                         onClick={() => handleCellClick(cell)}
-                        className={`relative min-h-[54px] sm:min-h-[64px] md:min-h-[94px] min-w-0 p-1.5 md:p-2 flex flex-col items-center md:items-stretch justify-between gap-1 text-left touch-manipulation transition-colors duration-200 ease-out motion-reduce:transition-none overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
+                        className={`relative min-h-[46px] sm:min-h-[52px] md:min-h-[94px] min-w-0 py-1 px-0.5 md:p-2 flex flex-col items-center md:items-stretch justify-center md:justify-between gap-[3px] md:gap-1 text-left touch-manipulation rounded-lg md:rounded-none transition-colors duration-[180ms] ease-out motion-reduce:transition-none overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
                           active
-                            ? 'bg-light-primary-container/70 dark:bg-dark-primary-container/50 z-[1] ring-2 ring-inset ring-light-primary dark:ring-dark-primary'
+                            ? 'bg-transparent md:bg-light-primary-container/70 md:dark:bg-dark-primary-container/50 md:z-[1] md:ring-2 md:ring-inset md:ring-light-primary md:dark:ring-dark-primary'
                             : !cell.isCurrentMonth
-                              ? 'bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/60 hover:bg-light-surface-container dark:hover:bg-dark-surface-container/80'
+                              ? 'bg-transparent active:bg-light-surface-container/60 dark:active:bg-dark-surface-container/60 md:bg-light-surface-container-low/70 md:dark:bg-dark-surface-container-low/60 md:hover:bg-light-surface-container md:dark:hover:bg-dark-surface-container/80'
                               : cell.isWeekend
-                                ? 'bg-light-surface-container-low/40 dark:bg-dark-surface-container-low/40 hover:bg-light-surface-container/80 dark:hover:bg-dark-surface-container/70'
-                                : 'bg-light-surface dark:bg-dark-surface hover:bg-light-surface-container-low/80 dark:hover:bg-dark-surface-container/60'
+                                ? 'bg-transparent active:bg-light-surface-container/60 dark:active:bg-dark-surface-container/60 md:bg-light-surface-container-low/40 md:dark:bg-dark-surface-container-low/40 md:hover:bg-light-surface-container/80 md:dark:hover:bg-dark-surface-container/70'
+                                : 'bg-transparent active:bg-light-surface-container/60 dark:active:bg-dark-surface-container/60 md:bg-light-surface md:dark:bg-dark-surface md:hover:bg-light-surface-container-low/80 md:dark:hover:bg-dark-surface-container/60'
                         }`}
                       >
-                        {/* Date Number */}
+                        {/* Date Number: pure circle selection on mobile, desktop preserved */}
                         <div className="flex items-center justify-center md:justify-between gap-1 w-full">
                           <span
-                            className={`inline-flex items-center justify-center w-6 h-6 rounded-full font-mono text-[11.5px] md:text-[12px] leading-none tabular-nums transition-colors duration-200 ease-out motion-reduce:transition-none ${
-                              isToday
-                                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold shadow-[0_1px_2px_rgba(124,29,46,0.3)]'
-                                : !cell.isCurrentMonth
-                                  ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant font-normal'
-                                  : active
-                                    ? 'text-light-primary dark:text-dark-primary font-semibold'
-                                    : cell.isWeekend
-                                      ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant font-medium'
-                                      : 'text-light-on-surface dark:text-dark-on-surface font-medium'
+                            className={`inline-flex items-center justify-center w-8 h-8 md:w-6 md:h-6 rounded-full font-label md:font-mono text-[13.5px] md:text-[12px] leading-none tabular-nums transition-[background-color,color,border-color,transform] duration-[180ms] ease-out motion-reduce:transition-none ${
+                              active && isToday
+                                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold md:shadow-[0_1px_2px_rgba(124,29,46,0.3)]'
+                                : active
+                                  ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold md:bg-transparent md:dark:bg-transparent md:text-light-primary md:dark:text-dark-primary'
+                                  : isToday
+                                    ? 'border border-light-primary/70 dark:border-dark-primary/70 text-light-primary dark:text-dark-primary font-semibold md:border-0 md:bg-light-primary md:dark:bg-dark-primary md:text-light-on-primary md:dark:text-dark-on-primary md:shadow-[0_1px_2px_rgba(124,29,46,0.3)]'
+                                    : !cell.isCurrentMonth
+                                      ? 'text-light-outline/75 dark:text-dark-outline/75 md:text-light-on-surface-variant md:dark:text-dark-on-surface-variant font-normal'
+                                      : cell.isWeekend
+                                        ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant font-medium'
+                                        : 'text-light-on-surface dark:text-dark-on-surface font-medium'
                             }`}
                           >
                             {cell.day}
@@ -579,25 +665,27 @@ export function CalendarPage() {
                           )}
                         </div>
 
-                        {/* Mobile compact dot indicators */}
-                        {dayEvents.length > 0 && (
-                          <div className="flex md:hidden items-center justify-center gap-1 min-h-[10px]">
-                            {mobileDots.map((ev) => (
-                              <span
-                                key={ev.id}
-                                aria-hidden="true"
-                                className={`w-1.5 h-1.5 rounded-full ${getEventDotColorClass(ev)} ${
-                                  !cell.isCurrentMonth ? 'opacity-50' : ''
-                                }`}
-                              />
-                            ))}
-                            {dayEvents.length > 3 && (
-                              <span className="font-mono text-[8.5px] leading-none text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                                +{dayEvents.length - 3}
-                              </span>
-                            )}
-                          </div>
-                        )}
+                        {/* Mobile compact dot indicators (fixed 8px slot keeps date rows evenly aligned; dots stay dead-center under date) */}
+                        <div className="relative flex md:hidden items-center justify-center w-full h-[8px]">
+                          {dayEvents.length > 0 && (
+                            <span className="inline-flex items-center justify-center gap-[3px]">
+                              {mobileDots.map((ev) => (
+                                <span
+                                  key={ev.id}
+                                  aria-hidden="true"
+                                  className={`w-[5px] h-[5px] rounded-full ${getEventDotColorClass(ev)} ${
+                                    !cell.isCurrentMonth ? 'opacity-45' : ''
+                                  }`}
+                                />
+                              ))}
+                            </span>
+                          )}
+                          {dayEvents.length > 3 && (
+                            <span className="absolute left-[calc(50%+12px)] font-label text-[9px] leading-none font-semibold tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                              +{dayEvents.length - 3}
+                            </span>
+                          )}
+                        </div>
 
                         {/* Desktop event text pills */}
                         {dayEvents.length > 0 && (
@@ -635,51 +723,51 @@ export function CalendarPage() {
               </div>
             )}
 
-            {/* Subtle Legend Footer */}
-            <div className="px-3.5 md:px-5 py-2.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/50 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10px] md:text-[10.5px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-light-primary dark:bg-dark-primary" aria-hidden="true" />
+            {/* Legend Footer: clean 2x2 grid on mobile, inline flex wrap on desktop */}
+            <div className="px-3.5 md:px-5 py-2 md:py-2.5 border-t border-light-outline-variant/45 md:border-light-outline-variant/60 dark:border-dark-outline-variant/45 md:dark:border-dark-outline-variant/60 bg-transparent md:bg-light-surface-container-low/50 md:dark:bg-dark-surface-container-low/50 grid grid-cols-2 gap-x-3 gap-y-1.5 md:flex md:flex-wrap md:items-center md:gap-x-4 md:gap-y-1 font-label md:font-mono text-[11px] md:text-[10.5px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="w-[7px] h-[7px] md:w-2 md:h-2 rounded-full bg-light-primary dark:bg-dark-primary shrink-0" aria-hidden="true" />
                 Active
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-warning dark:bg-dark-on-warning-container" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="w-[7px] h-[7px] md:w-2 md:h-2 rounded-full bg-warning dark:bg-dark-on-warning-container shrink-0" aria-hidden="true" />
                 Closing Soon
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-light-error/75 dark:bg-dark-error/75" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="w-[7px] h-[7px] md:w-2 md:h-2 rounded-full bg-light-error/75 dark:bg-dark-error/75 shrink-0" aria-hidden="true" />
                 Registration Closed
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-light-outline/60 dark:bg-dark-outline/70" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <span className="w-[7px] h-[7px] md:w-2 md:h-2 rounded-full bg-light-outline/60 dark:bg-dark-outline/70 shrink-0" aria-hidden="true" />
                 Completed
               </span>
             </div>
           </section>
 
           {/* Agenda List */}
-          <aside className="lg:col-span-5 flex flex-col gap-3 min-w-0">
+          <aside className="lg:col-span-5 flex flex-col gap-2.5 md:gap-3 min-w-0">
             <div className="flex items-center justify-between gap-2 px-0.5">
               <h2 className="font-title text-[16px] md:text-[17px] leading-6 font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface truncate">
                 {agendaHeading}
               </h2>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/80 dark:border-dark-outline-variant/80 font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/70 md:border-light-outline-variant/80 dark:border-dark-outline-variant/70 md:dark:border-dark-outline-variant/80 font-label md:font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0">
                 {formatEventCount(agendaEvents.length)}
               </span>
             </div>
 
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-2 md:gap-2.5">
               {(eventsLoading || pastEventsLoading) && published.length === 0 ? (
-                <div className="p-6 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-body text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant shadow-[0_1px_2px_rgba(24,24,27,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]">
+                <div className="p-4 md:p-6 rounded-xl md:rounded-md border border-light-outline-variant/70 md:border-light-outline-variant dark:border-dark-outline-variant/70 md:dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-body text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant md:shadow-[0_1px_2px_rgba(24,24,27,0.04)] md:dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]">
                   Loading...
                 </div>
               ) : eventsError && published.length === 0 ? (
-                <div className="p-6 rounded-md border border-light-error/30 bg-light-surface dark:bg-dark-surface font-body text-[14px] text-light-error dark:text-dark-error shadow-[0_1px_2px_rgba(24,24,27,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]">
+                <div className="p-4 md:p-6 rounded-xl md:rounded-md border border-light-error/30 bg-light-surface dark:bg-dark-surface font-body text-[14px] text-light-error dark:text-dark-error md:shadow-[0_1px_2px_rgba(24,24,27,0.04)] md:dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]">
                   {eventsError}
                 </div>
               ) : agendaEvents.length === 0 ? (
-                <div className="p-6 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface flex flex-col items-center text-center gap-2.5 shadow-[0_1px_2px_rgba(24,24,27,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]">
-                  <span className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/80 dark:border-dark-outline-variant/80 text-light-outline dark:text-dark-outline">
-                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                <div className="p-4 md:p-6 rounded-xl md:rounded-md border border-light-outline-variant/70 md:border-light-outline-variant dark:border-dark-outline-variant/70 md:dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface flex flex-col items-center text-center gap-2 md:gap-2.5 md:shadow-[0_1px_2px_rgba(24,24,27,0.04)] md:dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]">
+                  <span className="inline-flex items-center justify-center w-9 h-9 md:w-10 md:h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/80 dark:border-dark-outline-variant/80 text-light-outline dark:text-dark-outline">
+                    <span className="material-symbols-outlined text-[18px] md:text-[20px]" aria-hidden="true">
                       event_available
                     </span>
                   </span>
@@ -687,7 +775,7 @@ export function CalendarPage() {
                     <p className="font-title text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
                       No events scheduled
                     </p>
-                    <p className="font-body text-[13px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    <p className="font-body text-[12.5px] md:text-[13px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       No published events match this date and filter.
                     </p>
                   </div>
@@ -695,7 +783,7 @@ export function CalendarPage() {
                     <button
                       type="button"
                       onClick={() => setSelectedIso(null)}
-                      className="mt-1 inline-flex items-center gap-1 h-8 px-3 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface hover:border-light-primary/50 dark:hover:border-dark-primary/50 font-label text-[12px] font-medium text-light-primary dark:text-dark-primary transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                      className="mt-0.5 md:mt-1 inline-flex items-center gap-1 h-8 px-3 rounded-full md:rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface hover:border-light-primary/50 dark:hover:border-dark-primary/50 font-label text-[12px] font-medium text-light-primary dark:text-dark-primary transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
                     >
                       Show all {monthLabel} events
                     </button>
@@ -720,12 +808,12 @@ export function CalendarPage() {
                     <Link
                       key={ev.id}
                       to={`/events/${ev.id}`}
-                      className="group bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline/70 dark:hover:border-dark-outline/70 rounded-md p-3.5 flex items-start justify-between gap-3 shadow-[0_1px_2px_rgba(24,24,27,0.04),0_1px_1px_rgba(24,24,27,0.02)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)] hover:shadow-[0_6px_16px_-6px_rgba(24,24,27,0.10),0_2px_4px_-2px_rgba(24,24,27,0.04)] dark:hover:shadow-[0_8px_20px_-6px_rgba(0,0,0,0.5)] md:hover:-translate-y-0.5 transition-[transform,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none motion-reduce:md:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                      className="group bg-light-surface dark:bg-dark-surface border border-light-outline-variant/75 md:border-light-outline-variant dark:border-dark-outline-variant/75 md:dark:border-dark-outline-variant hover:border-light-outline/70 dark:hover:border-dark-outline/70 rounded-xl md:rounded-md p-3 md:p-3.5 flex items-start justify-between gap-2.5 md:gap-3 md:shadow-[0_1px_2px_rgba(24,24,27,0.04),0_1px_1px_rgba(24,24,27,0.02)] md:dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)] md:hover:shadow-[0_6px_16px_-6px_rgba(24,24,27,0.10),0_2px_4px_-2px_rgba(24,24,27,0.04)] md:dark:hover:shadow-[0_8px_20px_-6px_rgba(0,0,0,0.5)] md:hover:-translate-y-0.5 transition-[transform,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none motion-reduce:md:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
                     >
-                      <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+                      <div className="flex flex-col gap-1 md:gap-1.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           {dateTimeText && (
-                            <span className="font-mono text-[11px] leading-4 font-medium text-light-primary dark:text-dark-primary tabular-nums">
+                            <span className="font-label md:font-mono text-[11.5px] md:text-[11px] leading-4 font-medium text-light-primary dark:text-dark-primary tabular-nums">
                               {dateTimeText}
                             </span>
                           )}
