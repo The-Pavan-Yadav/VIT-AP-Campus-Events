@@ -5,6 +5,7 @@ import { getEventMonetaryDetails } from '../../lib/eventFormatting';
 import { getEventRegistrationState } from '../../lib/eventLifecycle';
 import { CampusEvent } from '../../types';
 import { EventPosterImage } from './EventPosterImage';
+import { LifecycleBadge } from './LifecycleBadge';
 import { OdBadge } from './OdBadge';
 
 interface FeaturedEventCardProps {
@@ -40,13 +41,14 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
       <div className="flex-1 min-w-0 flex flex-col justify-between gap-2.5">
         <div className="flex flex-col gap-1.5 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 min-w-0">
-            {event.category ? (
-              <span className="font-label text-[10.5px] md:text-[11px] leading-4 text-light-primary dark:text-dark-primary font-medium tracking-[-0.01em] truncate">
-                {event.category}
-              </span>
-            ) : (
-              <span />
-            )}
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              {event.category && (
+                <span className="font-label text-[11.5px] leading-4 text-light-primary dark:text-dark-primary font-medium tracking-[-0.01em] truncate">
+                  {event.category}
+                </span>
+              )}
+              {regState.isClosed && <LifecycleBadge status="Registration Closed" compact />}
+            </div>
             <OdBadge status={event.odStatus} compact />
           </div>
 
@@ -54,7 +56,7 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
             to={`/events/${event.id}`}
             className="rounded-sm hover:text-light-primary dark:hover:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 transition-colors duration-200 ease-out motion-reduce:transition-none"
           >
-            <h3 className="font-title text-[14px] sm:text-[15px] md:text-[16.5px] leading-[19px] md:leading-[22px] font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface line-clamp-2">
+            <h3 className="font-title text-[14.5px] sm:text-[15.5px] md:text-[17px] leading-[20px] md:leading-[23px] font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface line-clamp-2">
               {event.title}
             </h3>
           </Link>
@@ -63,31 +65,40 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
             <div className="flex flex-col gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0">
               {dateTimeText && (
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="material-symbols-outlined text-[12px] md:text-[13px] text-light-outline dark:text-dark-outline shrink-0" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[13px] md:text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">
                     calendar_today
                   </span>
-                  <span className="font-mono text-[10.5px] md:text-[11.5px] leading-4 tabular-nums truncate">
+                  <span className="font-mono text-[11.5px] md:text-[12px] leading-4 tabular-nums truncate">
                     {dateTimeText}
                   </span>
                 </div>
               )}
               {event.venue && (
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="material-symbols-outlined text-[12px] md:text-[13px] text-light-outline dark:text-dark-outline shrink-0" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[13px] md:text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">
                     location_on
                   </span>
-                  <span className="font-body text-[11px] md:text-[12px] leading-4 truncate">
+                  <span className="font-body text-[11.5px] md:text-[12.5px] leading-4 truncate">
                     {event.venue}
                   </span>
                 </div>
               )}
               {shortDeadline && (
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="material-symbols-outlined text-[12px] md:text-[13px] text-light-outline dark:text-dark-outline shrink-0" aria-hidden="true">
+                  <span
+                    className={`material-symbols-outlined text-[13px] md:text-[14px] shrink-0 ${
+                      regState.isClosed
+                        ? 'text-light-error dark:text-dark-error'
+                        : regState.status === 'closing-soon'
+                          ? 'text-warning dark:text-dark-on-warning-container'
+                          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                    }`}
+                    aria-hidden="true"
+                  >
                     schedule
                   </span>
                   <span
-                    className={`font-mono text-[10.5px] md:text-[11px] leading-4 tabular-nums truncate ${
+                    className={`font-mono text-[11.5px] md:text-[12px] leading-4 tabular-nums truncate ${
                       regState.isClosed
                         ? 'text-light-error dark:text-dark-error'
                         : regState.status === 'closing-soon'
@@ -100,7 +111,7 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
                 </div>
               )}
               {(entryFee || prizePool) && (
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 font-mono text-[10.5px] md:text-[11px] leading-4 tabular-nums min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 font-mono text-[11.5px] md:text-[12px] leading-4 tabular-nums min-w-0">
                   {entryFee && (
                     <span
                       className={
@@ -113,7 +124,7 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
                     </span>
                   )}
                   {entryFee && prizePool && (
-                    <span className="text-light-outline/70 dark:text-dark-outline/70" aria-hidden="true">
+                    <span className="text-light-on-surface-variant/70 dark:text-dark-on-surface-variant/70" aria-hidden="true">
                       ·
                     </span>
                   )}
@@ -131,21 +142,19 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
         <div className="flex items-center justify-between gap-2 pt-2 border-t border-light-outline-variant/70 dark:border-dark-outline-variant/70">
           <Link
             to={`/events/${event.id}`}
-            className={`group/cta inline-flex items-center justify-center gap-1 h-8 md:h-9 px-3.5 md:px-4 rounded-[8px] font-label text-[11.5px] md:text-[12.5px] leading-none font-medium whitespace-nowrap active:scale-[0.98] transition-[background-color,color,opacity,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 focus-visible:ring-offset-1 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface ${
+            className={`group/cta inline-flex items-center justify-center gap-1 h-8 md:h-9 px-3.5 md:px-4 rounded-[8px] font-label text-[12px] md:text-[12.5px] leading-none font-medium whitespace-nowrap active:scale-[0.98] transition-[background-color,color,border-color,opacity,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 focus-visible:ring-offset-1 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface ${
               regState.isClosed
-                ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/80 dark:border-dark-outline-variant/80'
+                ? 'bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-primary/50 dark:hover:border-dark-primary/50 hover:text-light-primary dark:hover:text-dark-primary'
                 : 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90'
             }`}
           >
-            <span>{regState.buttonLabel}</span>
-            {!regState.isClosed && (
-              <span
-                className="material-symbols-outlined text-[14px] transition-transform duration-200 ease-out group-hover/cta:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover/cta:translate-x-0"
-                aria-hidden="true"
-              >
-                arrow_forward
-              </span>
-            )}
+            <span>{regState.isClosed ? 'View Details' : regState.buttonLabel}</span>
+            <span
+              className="material-symbols-outlined text-[14px] transition-transform duration-200 ease-out group-hover/cta:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover/cta:translate-x-0"
+              aria-hidden="true"
+            >
+              arrow_forward
+            </span>
           </Link>
 
           <button

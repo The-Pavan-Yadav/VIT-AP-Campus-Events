@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  getCanonicalCategoryKey,
+  matchesEventCategory,
+  normalizeCategoryKey,
+} from '../src/lib/categoryMatching.ts';
+
+test('normalizeCategoryKey trims, lowercases, and collapses whitespace/separators', () => {
+  assert.equal(normalizeCategoryKey('  Cultural   Events '), 'cultural events');
+  assert.equal(normalizeCategoryKey('club_activities'), 'club activities');
+  assert.equal(normalizeCategoryKey('Tech-Events'), 'tech events');
+  assert.equal(normalizeCategoryKey(''), '');
+  assert.equal(normalizeCategoryKey(null), '');
+});
+
+test('matchesEventCategory maps Cultural Events to Cultural and preserves other known aliases', () => {
+  assert.equal(matchesEventCategory('Cultural Events', 'Cultural'), true);
+  assert.equal(matchesEventCategory('cultural  event', 'Cultural'), true);
+  assert.equal(matchesEventCategory('Cultural', 'Cultural Events'), true);
+  assert.equal(matchesEventCategory('Club Activities', 'Clubs'), true);
+  assert.equal(matchesEventCategory('Hackathon', 'Hackathons'), true);
+  assert.equal(matchesEventCategory('Workshop', 'Workshops'), true);
+  assert.equal(matchesEventCategory('Seminar', 'Seminars'), true);
+  assert.equal(matchesEventCategory('Technical Events', 'Technical'), true);
+  assert.equal(matchesEventCategory('Competition', 'Competitions'), true);
+  assert.equal(matchesEventCategory('Career Opportunity', 'Career Opportunities'), true);
+  assert.equal(matchesEventCategory('Sport', 'Sports'), true);
+});
+
+test('matchesEventCategory avoids loose substring false positives and handles All/blank values', () => {
+  assert.equal(matchesEventCategory('Cultural Events', 'All'), true);
+  assert.equal(matchesEventCategory('Cultural Events', 'Hackathons'), false);
+  assert.equal(matchesEventCategory('Agricultural Fair', 'Cultural'), false);
+  assert.equal(matchesEventCategory('eSports', 'Sports'), false);
+  assert.equal(matchesEventCategory('Technical Workshops', 'Technical'), false);
+  assert.equal(matchesEventCategory('', 'Cultural'), false);
+  assert.equal(matchesEventCategory(undefined, 'Cultural'), false);
+});
+
+test('getCanonicalCategoryKey falls back safely for unknown custom categories', () => {
+  assert.equal(getCanonicalCategoryKey('Alumni Meet'), 'alumni meet');
+  assert.equal(matchesEventCategory('  Alumni Meet ', 'alumni meet'), true);
+});

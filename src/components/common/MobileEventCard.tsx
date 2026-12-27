@@ -34,7 +34,7 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
         className="flex flex-col flex-1 group active:bg-light-surface-container-low/60 dark:active:bg-dark-surface-container-low/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary min-w-0 transition-colors duration-200 ease-out motion-reduce:transition-none"
       >
         {showPosterFrame ? (
-          <div className="relative aspect-[2/3] w-full bg-light-surface-container/70 dark:bg-dark-surface-container/70 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 flex items-center justify-center p-1.5 overflow-hidden">
+          <div className="relative aspect-[2/3] w-full bg-light-surface-container/70 dark:bg-dark-surface-container/70 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 flex items-center justify-center p-1 overflow-hidden">
             <EventPosterImage
               src={event.posterUrl}
               alt={event.title}
@@ -44,7 +44,7 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
           </div>
         ) : (
           !isCompleted && (
-            <div className="relative aspect-[2/3] w-full bg-light-surface-container/50 dark:bg-dark-surface-container/50 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 flex items-center justify-center p-1.5 overflow-hidden">
+            <div className="relative aspect-[2/3] w-full bg-light-surface-container/50 dark:bg-dark-surface-container/50 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 flex items-center justify-center p-1 overflow-hidden">
               <div className="w-full h-full rounded-[5px] bg-light-surface dark:bg-dark-surface/60 border border-dashed border-light-outline-variant dark:border-dark-outline-variant flex flex-col items-center justify-center gap-1.5 p-2 text-center">
                 <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/80 dark:border-dark-outline-variant/80 text-light-primary dark:text-dark-primary">
                   <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -52,7 +52,7 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
                   </span>
                 </span>
                 {event.category && (
-                  <span className="font-mono text-[9px] leading-3 uppercase tracking-[0.06em] text-light-outline dark:text-dark-outline truncate max-w-full">
+                  <span className="font-mono text-[9.5px] leading-3 uppercase tracking-[0.06em] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate max-w-full">
                     {event.category}
                   </span>
                 )}
@@ -64,7 +64,7 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
         <div className={`${isCompleted ? 'p-2.5' : 'p-2'} flex-1 flex flex-col justify-between gap-1.5 min-w-0`}>
           <div className="flex flex-col gap-1 min-w-0">
             {(event.category || shortDate) && (
-              <div className="flex items-center justify-between gap-1 font-mono text-[10px] leading-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <div className="flex items-center justify-between gap-1 font-mono text-[10.5px] leading-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {event.category ? (
                   <span className="text-light-primary dark:text-dark-primary font-medium truncate">
                     {event.category}
@@ -76,16 +76,16 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
               </div>
             )}
 
-            <h3 className="font-title text-[12.5px] sm:text-[13px] leading-[17px] font-semibold tracking-[-0.01em] text-light-on-surface dark:text-dark-on-surface line-clamp-2">
+            <h3 className="font-title text-[13px] leading-[17px] font-semibold tracking-[-0.01em] text-light-on-surface dark:text-dark-on-surface line-clamp-2">
               {event.title}
             </h3>
 
             {event.venue && (
               <div className="flex items-center gap-1 min-w-0 text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                <span className="material-symbols-outlined text-[11px] text-light-outline dark:text-dark-outline shrink-0" aria-hidden="true">
+                <span className="material-symbols-outlined text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" aria-hidden="true">
                   location_on
                 </span>
-                <span className="font-body text-[10.5px] leading-3.5 truncate">
+                <span className="font-body text-[11px] leading-3.5 truncate">
                   {event.venue}
                 </span>
               </div>
@@ -96,7 +96,7 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
             <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1 min-w-0">
               <OdBadge status={event.odStatus} compact />
               <span
-                className={`inline-flex items-center gap-1 shrink-0 font-mono text-[9.5px] leading-3.5 font-medium whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 shrink-0 font-mono text-[10px] leading-3.5 font-medium whitespace-nowrap ${
                   regState.isClosed
                     ? 'text-light-error dark:text-dark-error'
                     : regState.status === 'closing-soon'
@@ -109,7 +109,7 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
             </div>
             {compactMonetary && (
               <span
-                className={`font-mono text-[10px] leading-3.5 tabular-nums truncate ${
+                className={`font-mono text-[10.5px] leading-3.5 tabular-nums truncate ${
                   entryFee?.isFree
                     ? 'text-success dark:text-dark-on-success-container font-semibold'
                     : entryFee
@@ -148,15 +148,15 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
 
         <Link
           to={`/events/${event.id}`}
-          className={`inline-flex items-center justify-center h-8 px-3 rounded-[8px] font-label text-[11px] leading-none font-medium whitespace-nowrap active:scale-[0.97] transition-[background-color,color,opacity,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+          className={`inline-flex items-center justify-center h-8 px-3 rounded-[8px] font-label text-[11.5px] leading-none font-medium whitespace-nowrap active:scale-[0.97] transition-[background-color,color,border-color,opacity,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
             regState.isClosed
-              ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant/70 dark:border-dark-outline-variant/70'
+              ? 'bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant'
               : slideMode
                 ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90'
                 : 'bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary hover:opacity-90'
           }`}
         >
-          {regState.isClosed ? regState.shortLabel : slideMode ? 'Register Now' : 'View'}
+          {!regState.isClosed && slideMode ? 'Register Now' : 'View'}
         </Link>
       </div>
     </article>
