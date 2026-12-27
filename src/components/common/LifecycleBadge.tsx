@@ -26,7 +26,7 @@ export function LifecycleBadge({
     <span
       className={`inline-flex items-center gap-1 rounded-full font-label font-medium whitespace-nowrap shrink-0 border ${
         compact
-          ? 'px-1.5 py-0.5 text-[10px] leading-[14px]'
+          ? 'px-2 py-0.5 text-[10.5px] leading-[14px]'
           : 'px-2 py-0.5 text-[11.5px] leading-4'
       } ${styles[status]}`}
     >

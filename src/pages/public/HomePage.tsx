@@ -599,9 +599,9 @@ export function HomePage() {
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Search hackathons, clubs, venues..."
                       aria-label="Search campus events"
-                      className={`w-full h-10 pl-10 ${
+                      className={`w-full h-[42px] pl-10 ${
                         search ? 'pr-10' : 'pr-4'
-                      } rounded-lg bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[13.5px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-on-surface-variant shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:bg-light-surface dark:focus:bg-dark-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/25 focus:outline-none transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
+                      } rounded-lg bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[13.5px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:font-normal placeholder:text-light-outline dark:placeholder:text-dark-on-surface-variant hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:bg-light-surface dark:focus:bg-dark-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary/35 dark:focus:ring-dark-primary/35 focus:outline-none transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
                     />
                     {search && (
                       <button
@@ -646,7 +646,23 @@ export function HomePage() {
                   })}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 flex-nowrap">
+                <div className="flex items-center gap-2 shrink-0 flex-nowrap lg:justify-end">
+                  {/* Reset sits LEFT of dropdowns so both dropdowns stay right-aligned with the search field (0px gap) and never shift */}
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    tabIndex={hasAnyFilter ? 0 : -1}
+                    aria-hidden={!hasAnyFilter}
+                    className={`inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg font-label text-[12px] font-medium whitespace-nowrap text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.97] transition-[opacity,background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+                      hasAnyFilter ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                      close
+                    </span>
+                    Reset
+                  </button>
+
                   <div className="relative inline-flex items-center shrink-0">
                     <select
                       aria-label="Filter by date"
@@ -700,24 +716,6 @@ export function HomePage() {
                     >
                       expand_more
                     </span>
-                  </div>
-
-                  {/* Fixed-width reserved slot prevents dropdown layout shift when Reset appears */}
-                  <div className="w-[70px] shrink-0 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={resetFilters}
-                      tabIndex={hasAnyFilter ? 0 : -1}
-                      aria-hidden={!hasAnyFilter}
-                      className={`inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg font-label text-[12px] font-medium whitespace-nowrap text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.97] transition-[opacity,background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
-                        hasAnyFilter ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-                      }`}
-                    >
-                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                        close
-                      </span>
-                      Reset
-                    </button>
                   </div>
                 </div>
               </div>

@@ -110,7 +110,7 @@ export function FeaturedEventCard({ event, priority = false }: FeaturedEventCard
                           : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                     }`}
                   >
-                    {regState.isClosed ? `Closed ${shortDeadline}` : `Closes ${shortDeadline}`}
+                    {regState.isClosed ? `Deadline · ${shortDeadline}` : `Closes ${shortDeadline}`}
                   </span>
                 </div>
               )}

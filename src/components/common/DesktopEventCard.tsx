@@ -37,8 +37,10 @@ export function DesktopEventCard({
         {showPosterFrame ? (
           <Link
             to={`/events/${event.id}`}
+            tabIndex={-1}
+            aria-hidden="true"
             onClick={previewOnly ? (e) => e.preventDefault() : undefined}
-            className="relative aspect-[2/3] max-h-[300px] w-full p-1.5 bg-light-surface-container/70 dark:bg-dark-surface-container/70 overflow-hidden border-b border-light-outline-variant/80 dark:border-dark-outline-variant/80 flex items-center justify-center group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary"
+            className="relative aspect-[2/3] max-h-[300px] w-full p-1.5 bg-light-surface-container/70 dark:bg-dark-surface-container/70 overflow-hidden border-b border-light-outline-variant/80 dark:border-dark-outline-variant/80 flex items-center justify-center group"
           >
             <EventPosterImage
               src={event.posterUrl}
@@ -54,8 +56,10 @@ export function DesktopEventCard({
           !isCompleted && (
             <Link
               to={`/events/${event.id}`}
+              tabIndex={-1}
+              aria-hidden="true"
               onClick={previewOnly ? (e) => e.preventDefault() : undefined}
-              className="relative aspect-[2/3] max-h-[300px] w-full p-1.5 bg-light-surface-container/50 dark:bg-dark-surface-container/50 overflow-hidden border-b border-light-outline-variant/80 dark:border-dark-outline-variant/80 flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary"
+              className="relative aspect-[2/3] max-h-[300px] w-full p-1.5 bg-light-surface-container/50 dark:bg-dark-surface-container/50 overflow-hidden border-b border-light-outline-variant/80 dark:border-dark-outline-variant/80 flex items-center justify-center"
             >
               <div className="w-full h-full rounded-[6px] bg-light-surface dark:bg-dark-surface/60 border border-dashed border-light-outline-variant dark:border-dark-outline-variant flex flex-col items-center justify-center gap-2 p-4 text-center">
                 <span className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/80 dark:border-dark-outline-variant/80 text-light-primary dark:text-dark-primary">
@@ -73,10 +77,10 @@ export function DesktopEventCard({
           )
         )}
 
-        <div className={`${isCompleted ? 'p-4' : 'p-2.5'} flex flex-col gap-1.5 min-w-0 flex-1`}>
+        <div className={`${isCompleted ? 'p-4' : 'p-3'} flex flex-col gap-2 min-w-0 flex-1`}>
           <div className="flex items-center justify-between gap-2 min-w-0">
             {event.category ? (
-              <span className="font-label text-[11.5px] leading-4 font-medium tracking-[-0.01em] text-light-primary dark:text-dark-primary truncate">
+              <span className="font-label text-[12px] leading-4 font-medium tracking-[-0.01em] text-light-primary dark:text-dark-primary truncate">
                 {event.category}
               </span>
             ) : (
@@ -85,17 +89,17 @@ export function DesktopEventCard({
             <LifecycleBadge status={event.lifecycleStatus} compact />
           </div>
 
-          <header className="min-w-0">
+          <div className="min-w-0">
             <Link
               to={`/events/${event.id}`}
               onClick={previewOnly ? (e) => e.preventDefault() : undefined}
               className="rounded-sm hover:text-light-primary dark:hover:text-dark-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 transition-colors duration-200 ease-out motion-reduce:transition-none"
             >
-              <h3 className="font-title text-[15px] leading-[20px] font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface line-clamp-2">
+              <h3 className="font-title text-[15px] leading-[21px] font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface line-clamp-2">
                 {event.title}
               </h3>
             </Link>
-          </header>
+          </div>
 
           {isCompleted && event.shortDescription && (
             <p className="font-body text-[12.5px] leading-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2">
@@ -145,7 +149,7 @@ export function DesktopEventCard({
                         : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                   }`}
                 >
-                  {regState.isClosed ? `Closed ${shortDeadline}` : `Closes ${shortDeadline}`}
+                  {regState.isClosed ? `Deadline · ${shortDeadline}` : `Closes ${shortDeadline}`}
                 </span>
               </div>
             )}

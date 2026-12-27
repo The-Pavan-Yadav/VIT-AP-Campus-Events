@@ -8,9 +8,9 @@ interface OdBadgeProps {
 
 export function OdBadge({ status, compact = false, overlay = false }: OdBadgeProps) {
   const sizeClass = compact
-    ? 'px-1.5 py-0.5 text-[10px] leading-[14px]'
+    ? 'px-2 py-0.5 text-[10.5px] leading-[14px]'
     : 'px-2 py-0.5 text-[11.5px] leading-4';
-  const iconSize = compact ? 'text-[11px]' : 'text-[13px]';
+  const iconSize = compact ? 'text-[11.5px]' : 'text-[13px]';
 
   if (status === 'available') {
     return (

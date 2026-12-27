@@ -212,7 +212,7 @@ export function EventDetailsPage() {
       {/* Registration Status */}
       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70">
         <span className="font-label text-[12px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          Registration Status
+          Registration
         </span>
         <span
           aria-live="polite"
@@ -741,7 +741,7 @@ export function EventDetailsPage() {
           </div>
 
           {/* Right Column: Sticky Registration, Date, Deadline, Fee & Quick Actions */}
-          <aside className="order-5 lg:col-span-4 lg:sticky lg:top-[84px] lg:col-start-9 lg:row-start-1 lg:row-span-2 flex flex-col gap-3">
+          <aside className="order-5 lg:col-span-4 lg:sticky lg:top-[84px] lg:col-start-9 lg:row-start-1 lg:row-span-2 lg:max-h-[calc(100dvh-108px)] lg:overflow-y-auto flex flex-col gap-3">
             <div className={`p-4 lg:p-5 flex flex-col gap-4 ${cardSurfaceClass}`}>
               <div className="hidden lg:block">{essentialRows}</div>
 
