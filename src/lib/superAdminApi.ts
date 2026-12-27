@@ -241,6 +241,42 @@ export const studentApi = {
     callBackendEndpoint<{ ok: true }>('/api/student/account', 'DELETE', idToken),
 };
 
+export interface AuthEmailActionResponse {
+  ok: boolean;
+  sent?: boolean;
+  alreadyVerified?: boolean;
+  fallbackToFirebase?: boolean;
+  reason?: string;
+  cooldownSeconds?: number;
+  message?: string;
+  error?: string;
+  retryAfterSec?: number;
+}
+
+async function callAuthEmailEndpoint(
+  path: string,
+  body: unknown,
+  idToken?: string,
+): Promise<{ status: number; data: AuthEmailActionResponse }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (idToken) headers.Authorization = `Bearer ${idToken}`;
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body ?? {}),
+  });
+  const data = (await res.json().catch(() => ({}))) as AuthEmailActionResponse;
+  return { status: res.status, data };
+}
+
+export const authEmailApi = {
+  sendVerification: (idToken: string) =>
+    callAuthEmailEndpoint('/api/auth/email/verify', {}, idToken),
+
+  sendPasswordReset: (email: string) =>
+    callAuthEmailEndpoint('/api/auth/email/password-reset', { email }),
+};
+
 export interface AnnouncementPayload {
   text: string;
   linkText?: string;

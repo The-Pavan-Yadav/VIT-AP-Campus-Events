@@ -92,6 +92,9 @@ const SuperAdminNotificationsPage = lazyNamed(
   () => import('./pages/superadmin/SuperAdminNotificationsPage'),
   'SuperAdminNotificationsPage',
 );
+const DevEmailPreviewPage = import.meta.env.DEV
+  ? lazyNamed(() => import('./pages/dev/EmailPreviewPage'), 'EmailPreviewPage')
+  : null;
 
 function RouteFallback() {
   return (
@@ -135,6 +138,9 @@ export function App() {
             <Route path="/saved-events" element={<SavedEventsPage />} />
             <Route path="/submit-event" element={<SubmitEventPage />} />
             <Route path="/download" element={<DownloadAppPage />} />
+            {import.meta.env.DEV && DevEmailPreviewPage && (
+              <Route path="/dev/emails" element={<DevEmailPreviewPage />} />
+            )}
 
             {/* Student Auth & Profile */}
             <Route path="/student/login" element={<StudentLoginPage />} />

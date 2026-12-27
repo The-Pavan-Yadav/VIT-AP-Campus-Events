@@ -76,6 +76,12 @@ import {
 } from './appUpdatesService.mjs';
 import { verifyAndExtractApkMetadata } from './apkVerifier.mjs';
 import { extractEventWithGemini } from './aiEventImportService.mjs';
+import {
+  getPublicAuthEmailStatus,
+  handlePreviewEmailTest,
+  handleSendPasswordResetEmail,
+  handleSendVerificationEmail,
+} from './authEmailService.mjs';
 
 loadServerEnvFile();
 
@@ -1307,6 +1313,8 @@ function sendJson(res, req, statusCode, payload, extraHeaders = {}) {
     reqUrl.includes('/api/admin/') ||
     reqUrl.includes('/api/super-admin/') ||
     reqUrl.includes('/api/student/') ||
+    reqUrl.includes('/api/auth/email/') ||
+    reqUrl.includes('/api/preview/') ||
     reqUrl.includes('/api/media/');
   const defaultCacheHeaders = isPrivateRoute ? { 'Cache-Control': 'private, no-store' } : {};
   res.writeHead(statusCode, {
@@ -1490,6 +1498,29 @@ export async function handleApiRequest(req, res, deps = {}) {
     return;
   }
 
+  // Preview-only Resend template test (runs strictly BEFORE initAdminSdk; never requires Firebase credentials)
+  if (req.method === 'POST' && url.pathname === '/api/preview/email-test') {
+    try {
+      const body = await readJsonBody(req, 16 * 1024);
+      const outcome = await handlePreviewEmailTest({
+        authorizationHeader: req.headers.authorization,
+        template: body?.template,
+        dryRun: body?.dryRun === true,
+        recipientName: body?.recipientName,
+        resendClient: deps?.resendClient ?? null,
+        renderVerify: deps?.renderVerifyEmail,
+        renderReset: deps?.renderPasswordReset,
+        env: deps?.env ?? process.env,
+        nowMs: deps?.nowMs ?? Date.now(),
+      });
+      send(outcome.statusCode, outcome.payload, outcome.extraHeaders);
+    } catch (err) {
+      const code = Number(err?.statusCode) || 500;
+      send(code, { error: err instanceof Error ? err.message : 'Preview email test failed.' });
+    }
+    return;
+  }
+
   try {
     if (!deps?.adminAuth || !deps?.adminDb) {
       initAdminSdk();
@@ -1524,6 +1555,46 @@ export async function handleApiRequest(req, res, deps = {}) {
         estWrites: (result.promotedCount || 0) + (result.notificationsDispatched || 0) + (result.posterCleanup?.archivedCount || 0),
       });
       send(200, { ok: true, ...result });
+      return;
+    }
+
+    // Transactional Auth Email Status (safe non-secret flag)
+    if (req.method === 'GET' && url.pathname === '/api/auth/email/status') {
+      send(200, getPublicAuthEmailStatus(deps?.env ?? process.env));
+      return;
+    }
+
+    // Custom Email Address Verification via Resend (authenticated user only; email derived from Firebase Auth)
+    if (req.method === 'POST' && url.pathname === '/api/auth/email/verify') {
+      const decoded = await verifyBearerToken(req, adminAuth);
+      const outcome = await handleSendVerificationEmail({
+        adminAuth,
+        adminDb,
+        decodedToken: decoded,
+        ip: clientIp,
+        resendClient: deps?.resendClient ?? null,
+        renderVerify: deps?.renderVerifyEmail,
+        env: deps?.env ?? process.env,
+        nowMs: deps?.nowMs ?? Date.now(),
+      });
+      send(outcome.statusCode, outcome.payload, outcome.extraHeaders);
+      return;
+    }
+
+    // Custom Password Reset Email via Resend (generic response prevents user enumeration)
+    if (req.method === 'POST' && url.pathname === '/api/auth/email/password-reset') {
+      const body = await readJsonBody(req, 16 * 1024);
+      const outcome = await handleSendPasswordResetEmail({
+        adminAuth,
+        adminDb,
+        email: body?.email,
+        ip: clientIp,
+        resendClient: deps?.resendClient ?? null,
+        renderReset: deps?.renderPasswordReset,
+        env: deps?.env ?? process.env,
+        nowMs: deps?.nowMs ?? Date.now(),
+      });
+      send(outcome.statusCode, outcome.payload, outcome.extraHeaders);
       return;
     }
 

@@ -31,6 +31,7 @@ import {
   setPendingChangeEmailTarget,
 } from '../lib/studentAuthActions';
 import {
+  authEmailApi,
   studentApi,
   StudentOnboardingPayload,
   StudentProfilePatchPayload,
@@ -359,7 +360,19 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       }
 
       if (!cred.user.emailVerified) {
-        await sendEmailVerification(cred.user).catch(() => undefined);
+        const actionSettings = buildStudentActionCodeSettings(
+          undefined,
+          '/student/verify-email?verified=1',
+        );
+        try {
+          const token = await cred.user.getIdToken(false);
+          const customRes = await authEmailApi.sendVerification(token);
+          if (customRes.data.fallbackToFirebase || customRes.status >= 500) {
+            await sendEmailVerification(cred.user, actionSettings).catch(() => undefined);
+          }
+        } catch {
+          await sendEmailVerification(cred.user, actionSettings).catch(() => undefined);
+        }
         setVerificationPendingEmail(cred.user.email);
         setAuthError('Verify your email address before continuing.');
         return 'error';
@@ -475,7 +488,19 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
       await updateProfile(cred.user, { displayName: trimmedName });
       const actionSettings = buildStudentActionCodeSettings(undefined, '/student/verify-email?verified=1');
-      await sendEmailVerification(cred.user, actionSettings);
+      let deliveredViaCustom = false;
+      try {
+        const idToken = await cred.user.getIdToken(true);
+        const customRes = await authEmailApi.sendVerification(idToken);
+        if (customRes.status === 200 && customRes.data.ok && customRes.data.sent) {
+          deliveredViaCustom = true;
+        }
+      } catch {
+        deliveredViaCustom = false;
+      }
+      if (!deliveredViaCustom) {
+        await sendEmailVerification(cred.user, actionSettings);
+      }
       markVerificationEmailSent(cred.user.uid);
       markVerificationEmailSent(trimmedEmail);
       setPendingChangeEmailTarget(cred.user.uid, null);
@@ -505,7 +530,26 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         markVerificationEmailSent(current.uid);
         markVerificationEmailSent(pendingTarget);
       } else {
-        await sendEmailVerification(current, actionSettings);
+        let shouldFallback = true;
+        try {
+          const idToken = await current.getIdToken(false);
+          const customRes = await authEmailApi.sendVerification(idToken);
+          if (customRes.status === 429) {
+            setAuthError(
+              customRes.data.error ||
+                'Please wait a moment before requesting another verification email.',
+            );
+            return false;
+          }
+          if (customRes.status === 200 && customRes.data.ok) {
+            shouldFallback = false;
+          }
+        } catch {
+          shouldFallback = true;
+        }
+        if (shouldFallback) {
+          await sendEmailVerification(current, actionSettings);
+        }
         markVerificationEmailSent(current.uid);
         if (current.email) markVerificationEmailSent(current.email);
       }
@@ -656,11 +700,32 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       return false;
     }
     try {
-      await sendPasswordResetEmail(
-        auth,
-        trimmed,
-        buildStudentActionCodeSettings(undefined, '/student/login'),
-      );
+      let shouldFallback = true;
+      try {
+        const customRes = await authEmailApi.sendPasswordReset(trimmed);
+        if (customRes.status === 429) {
+          setAuthError(
+            customRes.data.error ||
+              'Too many password reset requests. Please try again later.',
+          );
+          return false;
+        }
+        if (customRes.status === 200 && customRes.data.ok) {
+          shouldFallback = false;
+        } else if (!customRes.data.fallbackToFirebase && customRes.status === 400) {
+          setAuthError(customRes.data.error || 'Enter a valid email address to reset your password.');
+          return false;
+        }
+      } catch {
+        shouldFallback = true;
+      }
+      if (shouldFallback) {
+        await sendPasswordResetEmail(
+          auth,
+          trimmed,
+          buildStudentActionCodeSettings(undefined, '/student/login'),
+        );
+      }
       return true;
     } catch (err) {
       setAuthError(mapStudentAuthError(err));
