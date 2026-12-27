@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  dedupeFilterCategories,
   getCanonicalCategoryKey,
   matchesEventCategory,
   normalizeCategoryKey,
@@ -41,4 +42,39 @@ test('matchesEventCategory avoids loose substring false positives and handles Al
 test('getCanonicalCategoryKey falls back safely for unknown custom categories', () => {
   assert.equal(getCanonicalCategoryKey('Alumni Meet'), 'alumni meet');
   assert.equal(matchesEventCategory('  Alumni Meet ', 'alumni meet'), true);
+});
+
+test('dedupeFilterCategories removes alias duplicates while preserving distinct categories', () => {
+  const raw = [
+    'Hackathons',
+    'Workshops',
+    'Cultural',
+    'Sports',
+    'Clubs',
+    'Seminars',
+    'Technical Events',
+    'Competitions',
+    'Cultural Events',
+    'Club Activities',
+    'cultural  event',
+  ];
+  assert.deepEqual(dedupeFilterCategories(raw), [
+    'Hackathons',
+    'Workshops',
+    'Cultural',
+    'Sports',
+    'Clubs',
+    'Seminars',
+    'Technical Events',
+    'Competitions',
+  ]);
+});
+
+test('CalendarPage reuses categoryMatching helpers and includes Registration Closed legend', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const src = fs.readFileSync(path.resolve('src/pages/public/CalendarPage.tsx'), 'utf8');
+  assert.match(src, /dedupeFilterCategories/);
+  assert.match(src, /matchesEventCategory/);
+  assert.match(src, /Registration Closed/);
 });

@@ -55,3 +55,19 @@ export function matchesEventCategory(
   if (!eventKey) return false;
   return eventKey === filterKey;
 }
+
+/**
+ * Deduplicates category filter options by canonical key while preserving
+ * the first display label and keeping genuinely distinct categories intact.
+ */
+export function dedupeFilterCategories<T extends string>(categories: ReadonlyArray<T>): T[] {
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const raw of categories) {
+    const key = getCanonicalCategoryKey(raw);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(raw);
+  }
+  return result;
+}

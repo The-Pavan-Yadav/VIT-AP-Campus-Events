@@ -4,6 +4,7 @@ import { LifecycleBadge } from '../../components/common/LifecycleBadge';
 import { OdBadge } from '../../components/common/OdBadge';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
+import { dedupeFilterCategories, matchesEventCategory } from '../../lib/categoryMatching';
 import { formatEventCount } from '../../lib/eventFormatting';
 import {
   formatIstDisplayDate,
@@ -208,15 +209,10 @@ export function CalendarPage() {
   const filterCategories = useMemo<Array<'All' | EventCategory>>(() => {
     const enabledNames = categories.filter((c) => c.enabled).map((c) => c.name);
     const base = (enabledNames.length > 0 ? enabledNames : FALLBACK_PUBLIC_FILTER_CATEGORIES) as EventCategory[];
-    const seen = new Set<string>(base);
-    const extra: EventCategory[] = [];
-    for (const ev of published) {
-      if (ev.category && !seen.has(ev.category)) {
-        seen.add(ev.category);
-        extra.push(ev.category);
-      }
-    }
-    return ['All', ...base, ...extra];
+    const eventCats = published
+      .map((ev) => ev.category)
+      .filter((c): c is EventCategory => Boolean(c));
+    return ['All', ...dedupeFilterCategories<EventCategory>([...base, ...eventCats])];
   }, [categories, published]);
 
   const monthLabel = `${MONTH_NAMES[cursor.month]} ${cursor.year}`;
@@ -266,7 +262,7 @@ export function CalendarPage() {
   const eventDayMap = useMemo(() => {
     const map = new Map<string, CampusEvent[]>();
     for (const ev of published) {
-      if (category !== 'All' && ev.category !== category) continue;
+      if (!matchesEventCategory(ev.category, category)) continue;
       const spannedDays = getEventIstCalendarDays(ev);
       for (const dayIso of spannedDays) {
         const list = map.get(dayIso) ?? [];
@@ -283,7 +279,7 @@ export function CalendarPage() {
 
   const agendaEvents = useMemo(() => {
     return published.filter((ev) => {
-      if (category !== 'All' && ev.category !== category) return false;
+      if (!matchesEventCategory(ev.category, category)) return false;
       const spannedDays = getEventIstCalendarDays(ev);
       if (spannedDays.length === 0) return false;
       if (selectedIso !== null) {
@@ -646,6 +642,10 @@ export function CalendarPage() {
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-warning dark:bg-dark-on-warning-container" aria-hidden="true" />
                 Closing Soon
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-light-error/75 dark:bg-dark-error/75" aria-hidden="true" />
+                Registration Closed
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-light-outline/60 dark:bg-dark-outline/70" aria-hidden="true" />
