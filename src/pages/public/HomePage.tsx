@@ -312,25 +312,25 @@ export function HomePage() {
     <PublicLayout hideFooterOnMobile>
       {!isDesktop ? (
         /* ===================== MOBILE VIEW (Compact Native-Style App) ===================== */
-        <div className="flex flex-col gap-3 pt-2.5 pb-5">
+        <div className="flex flex-col gap-3 pt-2.5 pb-6">
           {/* Compact Hero + Search & Category Strip */}
           <section className="px-3 flex flex-col gap-2">
-            <div className="flex flex-col gap-0.5">
-              <span className="inline-flex items-center gap-1.5 font-label text-[10px] leading-3.5 font-medium tracking-[0.06em] uppercase text-light-primary dark:text-dark-primary">
+            <div className="flex flex-col gap-1">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] leading-4 font-medium tracking-[0.08em] uppercase text-light-primary dark:text-dark-primary">
                 <span
                   aria-hidden="true"
                   className="w-1.5 h-1.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0"
                 />
                 <span>VIT-AP &middot; {istTodayLabel}</span>
               </span>
-              <h1 className="font-headline text-[19px] leading-[24px] sm:text-[20px] sm:leading-[26px] font-semibold tracking-[-0.02em] text-light-on-surface dark:text-dark-on-surface">
+              <h1 className="font-headline text-[21px] leading-[27px] sm:text-[23px] sm:leading-[29px] font-semibold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface">
                 Your campus. Your opportunities.
               </h1>
             </div>
 
             <div className="relative flex items-center">
               <span
-                className="material-symbols-outlined text-[16px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-2.5 pointer-events-none"
+                className="material-symbols-outlined text-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 pointer-events-none"
                 aria-hidden="true"
               >
                 search
@@ -341,18 +341,18 @@ export function HomePage() {
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search events, clubs, venues..."
                 aria-label="Search campus events"
-                className={`w-full h-[38px] pl-8 ${
-                  search ? 'pr-[68px]' : 'pr-9'
-                } rounded-[12px] bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-[16px] leading-5 font-normal text-light-on-surface dark:text-dark-on-surface placeholder:text-[13px] placeholder:font-normal placeholder:text-light-outline dark:placeholder:text-dark-on-surface-variant hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/25 focus:outline-none transition-[border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
+                className={`w-full h-11 pl-9 ${
+                  search ? 'pr-[76px]' : 'pr-11'
+                } rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-[13.5px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-on-surface-variant shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/25 focus:outline-none transition-[border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
               />
               {search && (
                 <button
                   type="button"
                   onClick={clearSearch}
                   aria-label="Clear search"
-                  className="absolute right-8 inline-flex items-center justify-center w-7 h-7 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none after:absolute after:-inset-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                  className="absolute right-9 inline-flex items-center justify-center w-8 h-8 rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
                 >
-                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     close
                   </span>
                 </button>
@@ -361,7 +361,7 @@ export function HomePage() {
                 type="button"
                 onClick={() => setFilterSheetOpen(true)}
                 aria-label="Open filters"
-                className={`absolute right-1 inline-flex items-center justify-center w-7 h-7 rounded-[8px] active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none after:absolute after:-inset-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+                className={`absolute right-1 inline-flex items-center justify-center w-8 h-8 rounded-md active:scale-95 transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
                   hasActiveSheetFilter
                     ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary border border-light-primary/30 dark:border-dark-primary/30'
                     : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container'
@@ -391,9 +391,9 @@ export function HomePage() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setSelectedCategory(cat)}
-                    className={`relative shrink-0 snap-start h-7 px-2.5 rounded-full font-label text-[11.5px] leading-none font-medium tracking-[-0.01em] whitespace-nowrap border active:scale-[0.97] transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none after:absolute after:-inset-y-1.5 after:inset-x-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+                    className={`shrink-0 snap-start h-8 px-3 rounded-full font-label text-[12px] leading-none font-medium tracking-[-0.01em] whitespace-nowrap border active:scale-[0.97] transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
                       active
-                        ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary'
+                        ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary shadow-[0_1px_2px_rgba(124,29,46,0.22)]'
                         : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:border-light-outline/60 dark:hover:border-dark-outline/60'
                     }`}
                   >
@@ -415,17 +415,17 @@ export function HomePage() {
 
           {/* Mobile Feed Sections */}
           {eventsLoading && publishedEvents.length === 0 ? (
-            <div className="px-3 grid grid-cols-2 gap-2.5 min-h-[52vh]" aria-busy="true" aria-label="Loading events">
+            <div className="px-3 grid grid-cols-2 gap-2.5 min-h-[56vh]" aria-busy="true" aria-label="Loading events">
               {[0, 1].map((i) => (
                 <div
                   key={i}
-                  className="rounded-[11px] bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden"
+                  className="rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden"
                 >
-                  <div className="h-[168px] sm:h-[180px] w-full bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
-                  <div className="p-2 flex flex-col gap-1.5">
+                  <div className="aspect-[2/3] w-full bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                  <div className="p-2 flex flex-col gap-2">
                     <div className="h-3 w-2/3 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
-                    <div className="h-7 w-full rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
-                    <div className="h-8 w-full rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                    <div className="h-4 w-full rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+                    <div className="h-9 w-full rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
                   </div>
                 </div>
               ))}
@@ -503,13 +503,13 @@ export function HomePage() {
               )}
 
               {upcomingEvents.length > 0 && (
-                <section className="px-3 flex flex-col gap-1.5">
+                <section className="px-3 flex flex-col gap-2">
                   <div className="flex items-baseline justify-between gap-2">
-                    <div className="flex items-baseline gap-1.5 min-w-0">
-                      <h2 className="font-title text-[14px] leading-5 font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface">
+                    <div className="flex items-baseline gap-2 min-w-0">
+                      <h2 className="font-title text-[14.5px] leading-5 font-semibold tracking-tight text-light-on-surface dark:text-dark-on-surface">
                         Upcoming Events
                       </h2>
-                      <span className="font-label text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                      <span className="font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
                         {formatEventCount(upcomingEvents.length)}
                       </span>
                     </div>
