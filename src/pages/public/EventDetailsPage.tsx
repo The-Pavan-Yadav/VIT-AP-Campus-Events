@@ -55,8 +55,8 @@ export function EventDetailsPage() {
     return (
       <PublicLayout>
         <div className="max-w-3xl mx-auto px-4 md:px-gutter-lg py-gutter-xl">
-          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
-            <span className="material-symbols-outlined text-[36px] text-light-outline dark:text-dark-outline">
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md shadow-[0_1px_2px_rgba(24,24,27,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]">
+            <span className="material-symbols-outlined text-[36px] text-light-outline dark:text-dark-outline" aria-hidden="true">
               {eventsLoading ? 'hourglass_top' : eventsError ? 'cloud_off' : 'event_busy'}
             </span>
             {eventsLoading ? (
@@ -75,7 +75,7 @@ export function EventDetailsPage() {
             )}
             <Link
               to="/"
-              className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
+              className="px-gutter-md py-gutter-sm rounded-[8px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-90 transition-opacity duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
             >
               Back to Campus Events
             </Link>
@@ -108,20 +108,26 @@ export function EventDetailsPage() {
   };
 
   const hasValidOrganizer = isValidOrganizerValue(event.organizer);
-  const validOrganizerContacts = [
-    event.organizerContactName,
-    event.organizerEmail,
-    event.organizerPhone,
-  ].filter(isValidOrganizerValue);
+  const hasContactName = isValidOrganizerValue(event.organizerContactName);
+  const hasContactEmail = isValidOrganizerValue(event.organizerEmail);
+  const hasContactPhone = isValidOrganizerValue(event.organizerPhone);
+  const hasOrganizerSection = Boolean(
+    hasValidOrganizer ||
+      hasContactName ||
+      hasContactEmail ||
+      hasContactPhone ||
+      event.officialAnnouncementUrl,
+  );
 
   const dateTimeDisplay = [event.dateLabel, event.timeLabel].filter(Boolean).join(' · ');
+  const hasTeamSize = Boolean(event.minTeamSize || event.maxTeamSize);
+  const hasCapacity = Boolean(event.capacity);
   const hasAboutContent = Boolean(
     event.shortDescription?.trim() ||
       event.description?.trim() ||
       event.eligibility?.trim() ||
-      event.minTeamSize ||
-      event.maxTeamSize ||
-      event.capacity,
+      hasTeamSize ||
+      hasCapacity,
   );
 
   const handleDownloadIcs = () => {
@@ -148,23 +154,46 @@ export function EventDetailsPage() {
 
   const regStatusPillClass =
     regState.status === 'cancelled' || regState.status === 'closed'
-      ? 'bg-light-error-container/75 dark:bg-dark-error-container/60 text-light-on-error-container dark:text-dark-on-error-container border-light-error/25 dark:border-dark-error/25'
+      ? 'bg-light-error-container/80 dark:bg-dark-error-container/70 text-light-on-error-container dark:text-dark-on-error-container border-light-error/25 dark:border-dark-error/25'
       : regState.status === 'completed'
         ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant'
         : regState.status === 'closing-soon'
-          ? 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container border-warning/25'
-          : 'bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container border-success/25';
+          ? 'bg-light-warning-container/80 dark:bg-dark-warning-container/80 text-light-on-warning-container dark:text-dark-on-warning-container border-warning/25 dark:border-dark-on-warning-container/25'
+          : 'bg-light-success-container/80 dark:bg-dark-success-container/80 text-light-on-success-container dark:text-dark-on-success-container border-success/20 dark:border-dark-on-success-container/20';
+
+  const odPanelClass =
+    event.odStatus === 'available'
+      ? 'bg-light-success-container/40 dark:bg-dark-success-container/30 border-success/25 dark:border-dark-on-success-container/25'
+      : event.odStatus === 'none'
+        ? 'bg-light-surface-container/60 dark:bg-dark-surface-container/60 border-light-outline-variant dark:border-dark-outline-variant'
+        : 'bg-light-warning-container/40 dark:bg-dark-warning-container/30 border-warning/25 dark:border-dark-on-warning-container/25';
+
+  const odIconColorClass =
+    event.odStatus === 'available'
+      ? 'text-success dark:text-dark-on-success-container'
+      : event.odStatus === 'none'
+        ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+        : 'text-warning dark:text-dark-on-warning-container';
+
+  const cardSurfaceClass =
+    'bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md shadow-[0_1px_2px_rgba(24,24,27,0.04),0_1px_1px_rgba(24,24,27,0.02)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]';
 
   const essentialRows = (
     <div className="flex flex-col gap-3">
       {/* Registration Status */}
       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70">
-        <span className="font-label text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <span className="font-label text-[12px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
           Registration Status
         </span>
         <span
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-mono text-[11px] font-medium ${regStatusPillClass}`}
+          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-mono text-[11px] font-medium whitespace-nowrap ${regStatusPillClass}`}
         >
+          {regState.status === 'closing-soon' && (
+            <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-warning dark:bg-dark-on-warning-container" />
+          )}
+          {regState.status === 'open' && (
+            <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-success dark:bg-dark-on-success-container" />
+          )}
           {regState.badgeLabel}
         </span>
       </div>
@@ -172,16 +201,16 @@ export function EventDetailsPage() {
       {dateTimeDisplay && (
         <div className="flex items-start gap-2.5 text-light-on-surface dark:text-dark-on-surface">
           <span
-            className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary mt-0.5 shrink-0"
+            className="material-symbols-outlined text-[17px] text-light-primary dark:text-dark-primary mt-0.5 shrink-0"
             aria-hidden="true"
           >
             calendar_today
           </span>
           <div className="min-w-0">
-            <span className="block font-label text-[11.5px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span className="block font-label text-[11px] leading-4 uppercase tracking-[0.04em] text-light-outline dark:text-dark-outline">
               Date &amp; Time
             </span>
-            <span className="font-mono text-[12.5px] leading-snug tabular-nums">
+            <span className="font-mono text-[12.5px] leading-snug tabular-nums font-medium">
               {dateTimeDisplay}
             </span>
           </div>
@@ -191,13 +220,13 @@ export function EventDetailsPage() {
       {event.venue && (
         <div className="flex items-start gap-2.5 text-light-on-surface dark:text-dark-on-surface">
           <span
-            className="material-symbols-outlined text-[18px] text-light-primary dark:text-dark-primary mt-0.5 shrink-0"
+            className="material-symbols-outlined text-[17px] text-light-primary dark:text-dark-primary mt-0.5 shrink-0"
             aria-hidden="true"
           >
             location_on
           </span>
           <div className="min-w-0">
-            <span className="block font-label text-[11.5px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span className="block font-label text-[11px] leading-4 uppercase tracking-[0.04em] text-light-outline dark:text-dark-outline">
               Venue
             </span>
             <span className="font-body text-[13.5px] leading-snug">{event.venue}</span>
@@ -208,22 +237,28 @@ export function EventDetailsPage() {
       {event.registrationDeadline && (
         <div className="flex items-start gap-2.5 text-light-on-surface dark:text-dark-on-surface">
           <span
-            className={`material-symbols-outlined text-[18px] mt-0.5 shrink-0 ${
+            className={`material-symbols-outlined text-[17px] mt-0.5 shrink-0 ${
               regState.isClosed
                 ? 'text-light-error dark:text-dark-error'
-                : 'text-light-primary dark:text-dark-primary'
+                : regState.status === 'closing-soon'
+                  ? 'text-warning dark:text-dark-on-warning-container'
+                  : 'text-light-primary dark:text-dark-primary'
             }`}
             aria-hidden="true"
           >
             schedule
           </span>
           <div className="min-w-0">
-            <span className="block font-label text-[11.5px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span className="block font-label text-[11px] leading-4 uppercase tracking-[0.04em] text-light-outline dark:text-dark-outline">
               Registration Deadline
             </span>
             <span
-              className={`font-mono text-[12.5px] leading-snug tabular-nums ${
-                regState.isClosed ? 'text-light-error dark:text-dark-error' : ''
+              className={`font-mono text-[12.5px] leading-snug tabular-nums font-medium ${
+                regState.isClosed
+                  ? 'text-light-error dark:text-dark-error'
+                  : regState.status === 'closing-soon'
+                    ? 'text-warning dark:text-dark-on-warning-container'
+                    : ''
               }`}
             >
               {event.registrationDeadline}
@@ -237,7 +272,7 @@ export function EventDetailsPage() {
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2 font-label text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <span
-              className="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary"
+              className="material-symbols-outlined text-[16px] text-light-outline dark:text-dark-outline"
               aria-hidden="true"
             >
               confirmation_number
@@ -247,7 +282,7 @@ export function EventDetailsPage() {
           <span
             className={`font-mono text-[13px] font-medium tabular-nums ${
               entryFee?.isFree
-                ? 'text-success dark:text-dark-on-success-container'
+                ? 'text-success dark:text-dark-on-success-container font-semibold'
                 : entryFee
                   ? 'text-light-on-surface dark:text-dark-on-surface'
                   : 'text-light-on-surface-variant dark:text-dark-on-surface-variant font-normal'
@@ -261,7 +296,7 @@ export function EventDetailsPage() {
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 font-label text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
               <span
-                className="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary"
+                className="material-symbols-outlined text-[16px] text-light-outline dark:text-dark-outline"
                 aria-hidden="true"
               >
                 emoji_events
@@ -277,10 +312,10 @@ export function EventDetailsPage() {
         <div className="flex items-center justify-between gap-2 sm:col-span-2 lg:col-span-1">
           <span className="inline-flex items-center gap-2 font-label text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <span
-              className="material-symbols-outlined text-[16px] text-light-primary dark:text-dark-primary"
+              className="material-symbols-outlined text-[16px] text-light-outline dark:text-dark-outline"
               aria-hidden="true"
             >
-              verified
+              verified_user
             </span>
             OD Status
           </span>
@@ -292,31 +327,35 @@ export function EventDetailsPage() {
 
   return (
     <PublicLayout>
-      <div className="max-w-7xl mx-auto px-3 md:px-gutter-lg py-3 md:py-5 flex flex-col gap-3 md:gap-5">
+      <div className="max-w-7xl mx-auto px-3.5 md:px-gutter-lg pt-3.5 pb-20 md:py-6 flex flex-col gap-4 md:gap-5">
         {/* Breadcrumb */}
         <nav
           aria-label="Breadcrumb"
-          className="flex items-center gap-1.5 md:gap-gutter-sm font-label text-[12px] md:text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0"
+          className="flex items-center gap-1.5 font-label text-[12px] md:text-[12.5px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0"
         >
           <Link
             to="/"
-            className="hover:text-light-on-surface dark:hover:text-dark-on-surface inline-flex items-center gap-1 shrink-0"
+            className="hover:text-light-on-surface dark:hover:text-dark-on-surface inline-flex items-center gap-1 shrink-0 rounded-sm py-0.5 transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
           >
-            <span className="material-symbols-outlined text-[15px] md:text-[16px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
               arrow_back
             </span>
             Discover
           </Link>
           {event.category && (
             <>
-              <span className="shrink-0">/</span>
-              <span className="text-light-primary dark:text-dark-primary shrink-0">
+              <span className="text-light-outline/60 dark:text-dark-outline/60 shrink-0" aria-hidden="true">
+                /
+              </span>
+              <span className="text-light-primary dark:text-dark-primary font-medium shrink-0">
                 {event.category}
               </span>
             </>
           )}
-          <span className="shrink-0">/</span>
-          <span className="text-light-on-surface dark:text-dark-on-surface truncate">
+          <span className="text-light-outline/60 dark:text-dark-outline/60 shrink-0" aria-hidden="true">
+            /
+          </span>
+          <span className="text-light-on-surface dark:text-dark-on-surface font-medium truncate">
             {event.title}
           </span>
         </nav>
@@ -325,26 +364,32 @@ export function EventDetailsPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 xl:gap-6 items-start">
           {/* Left Column: Complete Event Poster (omitted cleanly for completed / text-only events) */}
           {showPoster && (
-            <div className="lg:col-span-3 lg:sticky lg:top-20">
+            <div className="lg:col-span-3 lg:sticky lg:top-[84px]">
               <button
                 type="button"
                 onClick={() => setPosterZoomOpen(true)}
                 aria-label={`View full-screen poster for ${event.title}`}
-                className="w-full max-w-[260px] sm:max-w-[290px] lg:max-w-none mx-auto rounded-xl lg:rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container flex flex-col group"
+                className={`w-full max-w-[216px] sm:max-w-[250px] lg:max-w-none mx-auto overflow-hidden flex flex-col group transition-[border-color,box-shadow,transform] duration-200 ease-out motion-reduce:transition-none hover:border-light-outline/70 dark:hover:border-dark-outline/70 hover:shadow-[0_8px_20px_-6px_rgba(24,24,27,0.10),0_2px_6px_-2px_rgba(24,24,27,0.04)] dark:hover:shadow-[0_10px_24px_-6px_rgba(0,0,0,0.52)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-background dark:focus-visible:ring-offset-dark-background ${cardSurfaceClass}`}
               >
-                <div className="w-full aspect-[2/3] p-1.5 flex items-center justify-center overflow-hidden">
+                <div className="relative w-full aspect-[2/3] p-2 bg-light-surface-container/70 dark:bg-dark-surface-container/70 flex items-center justify-center overflow-hidden">
                   <EventPosterImage
                     src={event.posterUrl}
                     alt={event.title}
-                    sizes="(max-width: 1024px) 290px, 300px"
-                    className="w-full h-full object-contain group-hover:scale-[1.01] transition-transform duration-surface-enter"
+                    sizes="(max-width: 1024px) 250px, 300px"
+                    className="max-w-full max-h-full w-auto h-auto object-contain rounded-[6px] shadow-[0_3px_12px_rgba(24,24,27,0.12)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.48)] ring-1 ring-black/5 dark:ring-white/10 group-hover:scale-[1.015] motion-reduce:group-hover:scale-100"
                   />
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-3 right-3 w-7 h-7 rounded-full bg-black/60 text-white inline-flex items-center justify-center opacity-90 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100 transition-opacity duration-200 ease-out motion-reduce:transition-none"
+                  >
+                    <span className="material-symbols-outlined text-[15px]">open_in_full</span>
+                  </span>
                 </div>
-                <span className="w-full px-3 py-1.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-[11px] inline-flex items-center justify-center gap-1.5">
+                <span className="w-full px-3 py-2 border-t border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low/80 dark:bg-dark-surface-container-low/80 text-light-on-surface-variant dark:text-dark-on-surface-variant group-hover:text-light-primary dark:group-hover:text-dark-primary font-label text-[11.5px] font-medium inline-flex items-center justify-center gap-1.5 transition-colors duration-200 ease-out motion-reduce:transition-none">
                   <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                     zoom_in
                   </span>
-                  Tap poster to zoom
+                  View full poster
                 </span>
               </button>
             </div>
@@ -354,30 +399,30 @@ export function EventDetailsPage() {
           <div
             className={`${
               showPoster ? 'lg:col-span-5' : 'lg:col-span-8'
-            } flex flex-col gap-3.5 md:gap-4 min-w-0`}
+            } flex flex-col gap-4 min-w-0`}
           >
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 {event.category && (
-                  <span className="font-label text-label-md font-medium text-light-primary dark:text-dark-primary">
+                  <span className="font-label text-[12px] font-medium tracking-[-0.01em] text-light-primary dark:text-dark-primary">
                     {event.category}
                   </span>
                 )}
                 <LifecycleBadge status={liveLifecycleStatus} />
                 <OdBadge status={event.odStatus} />
                 {event.mode && (
-                  <span className="px-2 py-0.5 rounded-full border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  <span className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     {event.mode}
                   </span>
                 )}
               </div>
 
-              <h1 className="font-headline text-headline-lg-mobile md:text-[28px] md:leading-[34px] font-semibold tracking-[-0.02em] text-light-on-surface dark:text-dark-on-surface">
+              <h1 className="font-display text-[23px] leading-[29px] sm:text-[26px] sm:leading-[32px] lg:text-[29px] lg:leading-[35px] font-semibold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface">
                 {event.title}
               </h1>
 
               {hasValidOrganizer && (
-                <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <p className="font-body text-[14px] leading-5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Organized by{' '}
                   <strong className="font-semibold text-light-on-surface dark:text-dark-on-surface">
                     {event.organizer}
@@ -386,15 +431,15 @@ export function EventDetailsPage() {
               )}
 
               {/* Mobile / Tablet Priority Summary Card + Primary CTA (right below Title/Organizer) */}
-              <div className="lg:hidden mt-1 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-xl p-3.5 flex flex-col gap-3">
+              <div className={`lg:hidden mt-1 p-4 flex flex-col gap-3.5 ${cardSurfaceClass}`}>
                 {essentialRows}
 
-                <div className="flex flex-col gap-1.5 pt-1">
+                <div className="flex flex-col gap-1.5 pt-1 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
                   <button
                     type="button"
                     disabled={!regState.canRegister}
                     onClick={openOfficialRegistration}
-                    className="w-full h-10 px-4 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 active:scale-[0.99] transition-all duration-state-change font-label text-[13px] font-medium inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-45 disabled:cursor-not-allowed"
+                    className="w-full h-10 px-4 rounded-[8px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 active:scale-[0.99] transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none font-label text-[13.5px] font-medium inline-flex items-center justify-center gap-1.5 shadow-[0_1px_2px_rgba(124,29,46,0.2)] disabled:bg-light-surface-container-high dark:disabled:bg-dark-surface-container-high disabled:text-light-on-surface-variant dark:disabled:text-dark-on-surface-variant disabled:border disabled:border-light-outline-variant/80 dark:disabled:border-dark-outline-variant/80 disabled:shadow-none disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface"
                   >
                     <span>
                       {regState.isUnavailable
@@ -420,7 +465,7 @@ export function EventDetailsPage() {
                   {event.tags.map((tag) => (
                     <span
                       key={tag}
-                      className="px-2 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                      className="px-2 py-0.5 rounded-[6px] bg-light-surface-container/80 dark:bg-dark-surface-container border border-light-outline-variant/80 dark:border-dark-outline-variant font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant"
                     >
                       {tag}
                     </span>
@@ -431,50 +476,62 @@ export function EventDetailsPage() {
 
             {/* About the Event */}
             {hasAboutContent && (
-              <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-3.5 md:p-5 flex flex-col gap-2.5">
-                <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
+              <section className={`p-4 md:p-5 flex flex-col gap-3 ${cardSurfaceClass}`}>
+                <h2 className="font-title text-[16px] leading-6 font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface">
                   About the Event
                 </h2>
                 {event.shortDescription && (
-                  <p className="font-body text-body-md font-medium text-light-on-surface dark:text-dark-on-surface">
+                  <p className="font-body text-[14.5px] leading-[22px] font-medium text-light-on-surface dark:text-dark-on-surface">
                     {event.shortDescription}
                   </p>
                 )}
                 {event.description && event.description !== event.shortDescription && (
-                  <p className="font-body text-[15px] leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-pre-line">
+                  <p className="font-body text-[14.5px] leading-[24px] text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-pre-line">
                     {event.description}
                   </p>
                 )}
 
-                {(event.eligibility || event.minTeamSize || event.maxTeamSize || event.capacity) && (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 mt-1 border-t border-light-outline-variant dark:border-dark-outline-variant">
+                {(event.eligibility || hasTeamSize || hasCapacity) && (
+                  <div className="flex flex-col gap-3 pt-3.5 mt-1 border-t border-light-outline-variant/70 dark:border-dark-outline-variant/70">
                     {event.eligibility && (
                       <div>
-                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        <span className="block font-label text-[11px] leading-4 uppercase tracking-[0.04em] text-light-outline dark:text-dark-outline mb-1">
                           Eligibility
                         </span>
-                        <span className="font-body text-body-sm">{event.eligibility}</span>
+                        <p className="font-body text-[13.5px] leading-[21px] text-light-on-surface dark:text-dark-on-surface">
+                          {event.eligibility}
+                        </p>
                       </div>
                     )}
-                    {(event.minTeamSize || event.maxTeamSize) && (
-                      <div>
-                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          Team Size
-                        </span>
-                        <span className="font-mono text-mono-sm">
-                          {event.minTeamSize && event.maxTeamSize
-                            ? `${event.minTeamSize}–${event.maxTeamSize}`
-                            : `${event.minTeamSize ?? event.maxTeamSize}`}{' '}
-                          members
-                        </span>
-                      </div>
-                    )}
-                    {event.capacity && (
-                      <div>
-                        <span className="block font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                          Capacity
-                        </span>
-                        <span className="font-mono text-mono-sm">{event.capacity} seats/teams</span>
+                    {(hasTeamSize || hasCapacity) && (
+                      <div
+                        className={`grid gap-3 ${
+                          hasTeamSize && hasCapacity ? 'grid-cols-2' : 'grid-cols-1'
+                        } ${event.eligibility ? 'pt-3 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50' : ''}`}
+                      >
+                        {hasTeamSize && (
+                          <div>
+                            <span className="block font-label text-[11px] leading-4 uppercase tracking-[0.04em] text-light-outline dark:text-dark-outline mb-0.5">
+                              Team Size
+                            </span>
+                            <span className="font-mono text-[13px] font-medium tabular-nums text-light-on-surface dark:text-dark-on-surface">
+                              {event.minTeamSize && event.maxTeamSize
+                                ? `${event.minTeamSize}–${event.maxTeamSize}`
+                                : `${event.minTeamSize ?? event.maxTeamSize}`}{' '}
+                              members
+                            </span>
+                          </div>
+                        )}
+                        {hasCapacity && (
+                          <div>
+                            <span className="block font-label text-[11px] leading-4 uppercase tracking-[0.04em] text-light-outline dark:text-dark-outline mb-0.5">
+                              Capacity
+                            </span>
+                            <span className="font-mono text-[13px] font-medium tabular-nums text-light-on-surface dark:text-dark-on-surface">
+                              {event.capacity} seats/teams
+                            </span>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -484,102 +541,183 @@ export function EventDetailsPage() {
 
             {/* Schedule & Rules */}
             {(event.schedule.length > 0 || event.rules.length > 0) && (
-              <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-3.5 md:p-5 flex flex-col gap-3">
-                <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
-                  Schedule &amp; Rules
-                </h2>
+              <section className={`p-4 md:p-5 flex flex-col gap-4 ${cardSurfaceClass}`}>
                 {event.schedule.length > 0 && (
-                  <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant border border-light-outline-variant dark:border-dark-outline-variant rounded">
-                    {event.schedule.map((slot) => (
-                      <div
-                        key={slot.time + slot.title}
-                        className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5"
-                      >
-                        <div className="flex items-center gap-3">
+                  <div className="flex flex-col gap-2">
+                    <h2 className="font-title text-[16px] leading-6 font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface">
+                      Event Schedule
+                    </h2>
+                    <div className="divide-y divide-light-outline-variant/60 dark:divide-dark-outline-variant/60">
+                      {event.schedule.map((slot) => (
+                        <div
+                          key={slot.time + slot.title}
+                          className="py-2.5 first:pt-1 last:pb-0.5 flex items-start gap-3.5"
+                        >
                           {slot.time && (
-                            <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums shrink-0">
+                            <span className="font-mono text-[11.5px] leading-5 font-medium text-light-primary dark:text-dark-primary tabular-nums shrink-0 w-[68px]">
                               {slot.time}
                             </span>
                           )}
-                          <span className="font-title text-[14px] font-semibold text-light-on-surface dark:text-dark-on-surface">
-                            {slot.title}
-                          </span>
+                          <div className="min-w-0 flex flex-col gap-0.5">
+                            <span className="font-title text-[13.5px] leading-5 font-semibold text-light-on-surface dark:text-dark-on-surface">
+                              {slot.title}
+                            </span>
+                            {slot.detail && (
+                              <span className="font-body text-[13px] leading-[19px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                {slot.detail}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        {slot.detail && (
-                          <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            {slot.detail}
-                          </span>
-                        )}
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 )}
 
                 {event.rules.length > 0 && (
-                  <ul className="flex flex-col gap-1.5 pt-0.5 list-disc pl-5">
-                    {event.rules.map((rule) => (
-                      <li
-                        key={rule}
-                        className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                      >
-                        {rule}
-                      </li>
-                    ))}
-                  </ul>
+                  <div
+                    className={`flex flex-col gap-2 ${
+                      event.schedule.length > 0
+                        ? 'pt-4 border-t border-light-outline-variant/70 dark:border-dark-outline-variant/70'
+                        : ''
+                    }`}
+                  >
+                    <h2 className="font-title text-[16px] leading-6 font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface">
+                      Rules &amp; Regulations
+                    </h2>
+                    <ul className="flex flex-col gap-2 list-disc pl-5 marker:text-light-primary/70 dark:marker:text-dark-primary/70">
+                      {event.rules.map((rule) => (
+                        <li
+                          key={rule}
+                          className="font-body text-[13.5px] leading-[21px] text-light-on-surface-variant dark:text-dark-on-surface-variant pl-0.5"
+                        >
+                          {rule}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </section>
             )}
 
-            {/* On Duty (OD) Information & Organizer Contact */}
-            <section className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-3.5 md:p-5 flex flex-col gap-3">
+            {/* On Duty (OD) Information */}
+            <section className={`p-4 md:p-5 rounded-md border flex flex-col gap-2.5 ${odPanelClass}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
-                  On Duty (OD) Status
-                </h2>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`material-symbols-outlined text-[19px] shrink-0 ${odIconColorClass}`}
+                    aria-hidden="true"
+                  >
+                    {event.odStatus === 'available'
+                      ? 'verified_user'
+                      : event.odStatus === 'none'
+                        ? 'block'
+                        : 'schedule'}
+                  </span>
+                  <h2 className="font-title text-[15.5px] leading-6 font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface">
+                    On Duty (OD) Status
+                  </h2>
+                </div>
                 <OdBadge status={event.odStatus} />
               </div>
 
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <p className="font-body text-[13.5px] leading-[21px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {event.odStatus === 'available'
-                  ? 'On Duty (OD) is available for this event. Follow coordinator verification instructions at the venue.'
+                  ? 'On Duty (OD) is available for this event. Follow the organizer’s verification instructions at the venue to record your attendance.'
                   : event.odStatus === 'none'
                     ? 'On Duty (OD) is not provided for this event.'
-                    : 'On Duty (OD) availability has not been confirmed yet. Check back or contact the organizers for updates.'}
+                    : 'On Duty (OD) availability has not been confirmed yet. Check back later or contact the organizer for updates.'}
               </p>
+            </section>
 
-              {(validOrganizerContacts.length > 0 || event.officialAnnouncementUrl) && (
-                <div className="pt-2.5 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
-                  {validOrganizerContacts.length > 0 && (
-                    <>
-                      <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        Organizer Contact
+            {/* Organizer Information & Contact Details */}
+            {hasOrganizerSection && (
+              <section className={`p-4 md:p-5 flex flex-col gap-3 ${cardSurfaceClass}`}>
+                <h2 className="font-title text-[16px] leading-6 font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface">
+                  Organizer &amp; Contact
+                </h2>
+                <div className="flex flex-col gap-2 text-[13.5px]">
+                  {hasValidOrganizer && (
+                    <div className="flex items-center gap-2.5 text-light-on-surface dark:text-dark-on-surface">
+                      <span
+                        className="material-symbols-outlined text-[17px] text-light-outline dark:text-dark-outline shrink-0"
+                        aria-hidden="true"
+                      >
+                        groups
                       </span>
-                      <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
-                        {validOrganizerContacts.join(' · ')}
-                      </p>
-                    </>
+                      <span className="font-medium">{event.organizer}</span>
+                    </div>
                   )}
-                  {event.officialAnnouncementUrl && (
+                  {hasContactName && (
+                    <div className="flex items-center gap-2.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      <span
+                        className="material-symbols-outlined text-[17px] text-light-outline dark:text-dark-outline shrink-0"
+                        aria-hidden="true"
+                      >
+                        person
+                      </span>
+                      <span>{event.organizerContactName}</span>
+                    </div>
+                  )}
+                  {hasContactEmail && (
+                    <div className="flex items-center gap-2.5 text-light-on-surface-variant dark:text-dark-on-surface-variant min-w-0">
+                      <span
+                        className="material-symbols-outlined text-[17px] text-light-outline dark:text-dark-outline shrink-0"
+                        aria-hidden="true"
+                      >
+                        mail
+                      </span>
+                      <a
+                        href={`mailto:${event.organizerEmail}`}
+                        className="hover:text-light-primary dark:hover:text-dark-primary hover:underline truncate rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                      >
+                        {event.organizerEmail}
+                      </a>
+                    </div>
+                  )}
+                  {hasContactPhone && (
+                    <div className="flex items-center gap-2.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      <span
+                        className="material-symbols-outlined text-[17px] text-light-outline dark:text-dark-outline shrink-0"
+                        aria-hidden="true"
+                      >
+                        call
+                      </span>
+                      <a
+                        href={`tel:${event.organizerPhone?.replace(/\s+/g, '')}`}
+                        className="font-mono text-[12.5px] tabular-nums hover:text-light-primary dark:hover:text-dark-primary hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
+                      >
+                        {event.organizerPhone}
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                {event.officialAnnouncementUrl && (
+                  <div className="pt-2.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
                     <a
                       href={event.officialAnnouncementUrl}
                       target="_blank"
-                      rel="noreferrer"
-                      className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline w-fit"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 font-label text-[12.5px] font-medium text-light-primary dark:text-dark-primary hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
                     >
-                      Official Announcement Link →
+                      <span>Official Announcement Link</span>
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        open_in_new
+                      </span>
                     </a>
-                  )}
-                </div>
-              )}
-            </section>
+                  </div>
+                )}
+              </section>
+            )}
           </div>
 
           {/* Right Column: Sticky Registration, Date, Deadline, Fee & Quick Actions */}
-          <aside className="lg:col-span-4 lg:sticky lg:top-20 flex flex-col gap-3">
-            <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-xl lg:rounded-md p-4 lg:p-5 flex flex-col gap-4">
+          <aside className="lg:col-span-4 lg:sticky lg:top-[84px] flex flex-col gap-3">
+            <div className={`p-4 lg:p-5 flex flex-col gap-4 ${cardSurfaceClass}`}>
               <div className="hidden lg:block">{essentialRows}</div>
 
-              <div className="flex flex-col gap-2.5 lg:pt-3 lg:border-t lg:border-light-outline-variant lg:dark:border-dark-outline-variant">
+              <div className="flex flex-col gap-2.5 lg:pt-3.5 lg:border-t lg:border-light-outline-variant/70 lg:dark:border-dark-outline-variant/70">
                 <button
                   type="button"
                   onClick={() => {
@@ -587,13 +725,13 @@ export function EventDetailsPage() {
                     setRegisterModalOpen(true);
                   }}
                   disabled={regState.isUnavailable || !regState.hasExternalUrl}
-                  className="hidden lg:inline-flex w-full h-10 items-center justify-center gap-1.5 px-4 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 active:scale-[0.99] transition-all duration-state-change font-label text-label-lg disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="hidden lg:inline-flex w-full h-10 items-center justify-center gap-1.5 px-4 rounded-[8px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 active:scale-[0.99] transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none font-label text-[13.5px] font-medium shadow-[0_1px_2px_rgba(124,29,46,0.2)] disabled:bg-light-surface-container-high dark:disabled:bg-dark-surface-container-high disabled:text-light-on-surface-variant dark:disabled:text-dark-on-surface-variant disabled:border disabled:border-light-outline-variant/80 dark:disabled:border-dark-outline-variant/80 disabled:shadow-none disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface"
                 >
                   <span>
                     {regState.isUnavailable ? regState.buttonLabel : 'Register on Official Portal'}
                   </span>
                   {regState.canRegister && (
-                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                       open_in_new
                     </span>
                   )}
@@ -608,11 +746,12 @@ export function EventDetailsPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
+                    aria-pressed={isSaved}
                     onClick={() => toggleBookmark(event.id)}
-                    className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded border font-label text-label-md transition-colors duration-state-change ${
+                    className={`inline-flex items-center justify-center gap-1.5 h-10 lg:h-9 px-3 rounded-[8px] border font-label text-[12.5px] font-medium active:scale-[0.98] transition-[background-color,border-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
                       isSaved
-                        ? 'border-light-primary dark:border-dark-primary bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
-                        : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/60 dark:hover:bg-dark-surface-container/60'
+                        ? 'border-light-primary/40 dark:border-dark-primary/40 bg-light-primary-container dark:bg-dark-primary-container text-light-primary dark:text-dark-primary'
+                        : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline/70 dark:hover:border-dark-outline/70 hover:bg-light-surface-container/60 dark:hover:bg-dark-surface-container/60'
                     }`}
                   >
                     <span
@@ -629,7 +768,7 @@ export function EventDetailsPage() {
                   <button
                     type="button"
                     onClick={handleShare}
-                    className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/60 dark:hover:bg-dark-surface-container/60 font-label text-label-md transition-colors duration-state-change"
+                    className="inline-flex items-center justify-center gap-1.5 h-10 lg:h-9 px-3 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline/70 dark:hover:border-dark-outline/70 hover:bg-light-surface-container/60 dark:hover:bg-dark-surface-container/60 active:scale-[0.98] font-label text-[12.5px] font-medium transition-[background-color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
                   >
                     <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                       share
@@ -641,9 +780,9 @@ export function EventDetailsPage() {
                 <button
                   type="button"
                   onClick={handleDownloadIcs}
-                  className="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-md transition-colors duration-state-change"
+                  className="w-full inline-flex items-center justify-center gap-1.5 h-10 lg:h-9 px-3 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline/70 dark:hover:border-dark-outline/70 hover:bg-light-surface-container/60 dark:hover:bg-dark-surface-container/60 active:scale-[0.98] font-label text-[12.5px] font-medium transition-[background-color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
                 >
-                  <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     calendar_add_on
                   </span>
                   Add to Calendar (.ics)
@@ -653,9 +792,9 @@ export function EventDetailsPage() {
 
             <Link
               to={`/report-issue?event=${encodeURIComponent(event.title)}`}
-              className="inline-flex items-center justify-center gap-1.5 py-1.5 font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-error dark:hover:text-dark-error transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 py-2 font-label text-[12.5px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-error dark:hover:text-dark-error rounded-[8px] transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
             >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                 bug_report
               </span>
               Report an incorrect link, date, or OD detail
@@ -678,12 +817,12 @@ export function EventDetailsPage() {
                 ? 'Registrations are completed directly on the organizer’s official portal. Opening the link logs an anonymous registration click and does not guarantee or confirm your seat.'
                 : 'No external registration URL was provided for this event. Please contact the organizer listed on this page for registration instructions.'}
           </p>
-          <div className="p-gutter-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+          <div className="p-gutter-md rounded-[8px] bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
             <span className="font-label text-label-md">OD Eligibility</span>
             <OdBadge status={event.odStatus} />
           </div>
           {regState.canRegister && (
-            <div className="p-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant break-all">
+            <div className="p-gutter-sm rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant break-all">
               {event.registrationUrl}
             </div>
           )}
@@ -691,7 +830,7 @@ export function EventDetailsPage() {
             <button
               type="button"
               onClick={() => setRegisterModalOpen(false)}
-              className="px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md"
+              className="px-gutter-md py-gutter-sm rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md hover:bg-light-surface-container/60 dark:hover:bg-dark-surface-container/60 transition-colors duration-200 ease-out motion-reduce:transition-none"
             >
               Close
             </button>
@@ -702,7 +841,7 @@ export function EventDetailsPage() {
                   openOfficialRegistration();
                   setRegisterModalOpen(false);
                 }}
-                className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md inline-flex items-center gap-1.5"
+                className="px-gutter-md py-gutter-sm rounded-[8px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity duration-200 ease-out motion-reduce:transition-none"
               >
                 <span>Open Registration Portal</span>
                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
