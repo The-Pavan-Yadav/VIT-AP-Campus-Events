@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getResponsivePosterProps } from '../../lib/cloudinaryUrl';
 
 interface EventPosterImageProps {
@@ -15,23 +15,28 @@ export function EventPosterImage({
   sizes,
 }: EventPosterImageProps) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setFailed(false);
+    const el = imgRef.current;
+    setLoaded(Boolean(el && el.complete && el.naturalWidth > 0));
   }, [src]);
 
   if (failed || !src) {
     return (
       <div
-        className={`w-full h-full bg-light-surface-container-high dark:bg-dark-surface-container-high flex flex-col items-center justify-center gap-1 p-4 text-center ${className}`}
+        role="img"
+        aria-label={alt || 'Event poster unavailable'}
+        className="w-full h-full rounded-[6px] bg-light-surface-container-high/60 dark:bg-dark-surface-container-high/50 border border-dashed border-light-outline-variant dark:border-dark-outline-variant flex flex-col items-center justify-center gap-2 p-3 text-center"
       >
-        <span
-          className="material-symbols-outlined text-[24px] text-light-on-surface-variant dark:text-dark-on-surface-variant"
-          aria-hidden="true"
-        >
-          event_note
+        <span className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant/80 dark:border-dark-outline-variant/80 text-light-outline dark:text-dark-outline">
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            event_note
+          </span>
         </span>
-        <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2">
+        <span className="font-label text-[11px] leading-[15px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant line-clamp-2 max-w-[90%]">
           {alt}
         </span>
       </div>
@@ -41,15 +46,27 @@ export function EventPosterImage({
   const responsive = getResponsivePosterProps(src, sizes);
 
   return (
-    <img
-      src={responsive.src}
-      srcSet={responsive.srcSet}
-      sizes={responsive.sizes}
-      alt={alt}
-      loading="lazy"
-      decoding="async"
-      onError={() => setFailed(true)}
-      className={className}
-    />
+    <span className="relative w-full h-full flex items-center justify-center">
+      {!loaded && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 rounded-[6px] bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none"
+        />
+      )}
+      <img
+        ref={imgRef}
+        src={responsive.src}
+        srcSet={responsive.srcSet}
+        sizes={responsive.sizes}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+        className={`relative z-[1] transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${
+          loaded ? 'opacity-100' : 'opacity-0'
+        } ${className}`}
+      />
+    </span>
   );
 }
