@@ -400,7 +400,7 @@ export function EventDetailsPage() {
                   />
                   <span
                     aria-hidden="true"
-                    className="absolute top-3 right-3 w-7 h-7 rounded-full bg-black/60 text-white inline-flex items-center justify-center opacity-90 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100 transition-opacity duration-200 ease-out motion-reduce:transition-none"
+                    className="absolute top-3 right-3 z-[2] w-7 h-7 rounded-full bg-black/65 text-white inline-flex items-center justify-center opacity-95 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100 transition-opacity duration-200 ease-out motion-reduce:transition-none shadow-sm"
                   >
                     <span className="material-symbols-outlined text-[15px]">open_in_full</span>
                   </span>

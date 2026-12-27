@@ -58,7 +58,7 @@ export function EventPosterImage({
 
   return (
     <span className="relative w-full h-full flex items-center justify-center">
-      {!loaded && !priority && (
+      {!loaded && (
         <span
           aria-hidden="true"
           className="absolute inset-0 rounded-[6px] bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none"
@@ -78,7 +78,7 @@ export function EventPosterImage({
         onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
         className={`relative z-[1] transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${
-          loaded || priority ? 'opacity-100' : 'opacity-0'
+          loaded ? 'opacity-100' : 'opacity-0'
         } ${className}`}
       />
     </span>
