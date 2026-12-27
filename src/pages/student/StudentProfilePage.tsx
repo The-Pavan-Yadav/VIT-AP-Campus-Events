@@ -6,6 +6,7 @@ import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { useStudentAuth } from '../../context/StudentAuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { formatEventDateRange } from '../../lib/eventLifecycle';
 import { EventCategory } from '../../types';
 
 const CATEGORIES: EventCategory[] = [
@@ -161,9 +162,9 @@ export function StudentProfilePage() {
                 >
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">
-                      {ev.dateLabel ? (
-                        <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary">
-                          {ev.dateLabel}
+                      {ev.dateLabel || ev.isoDate ? (
+                        <span className="font-mono text-mono-sm text-light-primary dark:text-dark-primary tabular-nums">
+                          {formatEventDateRange(ev).label}
                         </span>
                       ) : (
                         <span />
@@ -342,6 +343,7 @@ export function StudentProfilePage() {
           </p>
           <input
             type="text"
+            aria-label="Type DELETE to confirm account deletion"
             value={deleteConfirmText}
             onChange={(e) => setDeleteConfirmText(e.target.value)}
             placeholder="Type DELETE"
@@ -359,7 +361,7 @@ export function StudentProfilePage() {
               type="button"
               disabled={deleteConfirmText.trim().toUpperCase() !== 'DELETE' || deleting}
               onClick={() => void handleDeleteAccount()}
-              className="px-4 py-1.5 rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md disabled:opacity-40"
+              className="px-4 py-1.5 rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-[#450A0A] font-label text-label-md disabled:opacity-40"
             >
               {deleting ? 'Deleting...' : 'Permanently Delete'}
             </button>

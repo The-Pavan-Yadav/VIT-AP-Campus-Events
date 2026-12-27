@@ -132,6 +132,7 @@ export function SubmitEventPage() {
             {studentProfile?.status !== 'Suspended' && (
               <Link
                 to="/student/login"
+                state={{ from: '/submit-event' }}
                 className="inline-flex items-center justify-center min-h-[44px] md:min-h-0 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
               >
                 Sign In to Continue
@@ -270,25 +271,27 @@ export function SubmitEventPage() {
               </label>
 
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md">Time &amp; Venue *</span>
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    required
-                    type="text"
-                    inputMode="numeric"
-                    value={timeLabel}
-                    onChange={(e) => setTimeLabel(e.target.value)}
-                    className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[16px] md:text-mono-md"
-                  />
-                  <input
-                    required
-                    type="text"
-                    value={venue}
-                    onChange={(e) => setVenue(e.target.value)}
-                    placeholder="AB-1 Auditorium"
-                    className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md"
-                  />
-                </div>
+                <span className="font-label text-label-md">Time *</span>
+                <input
+                  required
+                  type="text"
+                  inputMode="numeric"
+                  value={timeLabel}
+                  onChange={(e) => setTimeLabel(e.target.value)}
+                  className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[16px] md:text-mono-md"
+                />
+              </label>
+
+              <label className="flex flex-col gap-gutter-xs md:col-span-2">
+                <span className="font-label text-label-md">Venue *</span>
+                <input
+                  required
+                  type="text"
+                  value={venue}
+                  onChange={(e) => setVenue(e.target.value)}
+                  placeholder="AB-1 Auditorium"
+                  className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md"
+                />
               </label>
             </div>
 

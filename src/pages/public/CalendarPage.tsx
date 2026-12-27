@@ -412,7 +412,7 @@ export function CalendarPage() {
                 onClick={() => setCategory(cat)}
                 className={`shrink-0 snap-start h-8 px-3 md:px-3.5 rounded-full border font-label text-[12px] leading-none font-medium tracking-[-0.01em] whitespace-nowrap active:scale-[0.97] transition-[background-color,color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
                   active
-                    ? 'bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary border-light-secondary dark:border-dark-secondary shadow-[0_1px_2px_rgba(24,24,27,0.12)]'
+                    ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary border-light-primary dark:border-dark-primary shadow-[0_1px_2px_rgba(124,29,46,0.22)]'
                     : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline/60 dark:hover:border-dark-outline/60 hover:text-light-on-surface dark:hover:text-dark-on-surface'
                 }`}
               >

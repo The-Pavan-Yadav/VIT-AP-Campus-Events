@@ -351,9 +351,9 @@ export function ClubsPage() {
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search clubs, interests..."
                   aria-label="Search clubs"
-                  className={`w-full h-11 md:h-10 pl-9 ${
+                  className={`w-full h-11 md:h-[42px] pl-9 ${
                     search ? 'pr-9' : 'pr-3.5'
-                  } rounded-lg bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-[13.5px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-on-surface-variant shadow-[0_1px_2px_rgba(24,24,27,0.03)] hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:bg-light-surface dark:focus:bg-dark-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-2 focus:ring-light-primary/20 dark:focus:ring-dark-primary/25 focus:outline-none transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
+                  } rounded-lg bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-[13.5px] leading-5 text-light-on-surface dark:text-dark-on-surface placeholder:font-normal placeholder:text-light-outline dark:placeholder:text-dark-on-surface-variant hover:border-light-outline/60 dark:hover:border-dark-outline/60 focus:bg-light-surface dark:focus:bg-dark-surface focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary/35 dark:focus:ring-dark-primary/35 focus:outline-none transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none`}
                 />
                 {search && (
                   <button
@@ -376,7 +376,7 @@ export function ClubsPage() {
                   onChange={(e) =>
                     setRecruitmentFilter(e.target.value as 'All' | ClubRecruitmentStatus)
                   }
-                  className={`appearance-none bg-none w-full sm:w-auto h-10 pl-3 pr-8 rounded-lg border font-label text-[12.5px] leading-none font-medium cursor-pointer transition-[background-color,border-color,color] duration-200 ease-out motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
+                  className={`appearance-none bg-none w-full sm:w-auto h-[42px] pl-3 pr-8 rounded-lg border font-label text-[12.5px] leading-none font-medium cursor-pointer transition-[background-color,border-color,color] duration-200 ease-out motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
                     recruitmentFilter !== 'All'
                       ? 'bg-light-primary-container/70 dark:bg-dark-primary-container/50 border-light-primary/40 dark:border-dark-primary/40 text-light-primary dark:text-dark-primary'
                       : 'bg-light-background dark:bg-dark-background border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:border-light-outline/60 dark:hover:border-dark-outline/60'
@@ -431,22 +431,18 @@ export function ClubsPage() {
               })}
             </div>
 
-            <div className="hidden md:flex w-[70px] shrink-0 justify-end">
+            {hasFilters && (
               <button
                 type="button"
                 onClick={resetAllFilters}
-                tabIndex={hasFilters ? 0 : -1}
-                aria-hidden={!hasFilters}
-                className={`inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg font-label text-[12px] font-medium whitespace-nowrap text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.97] transition-[opacity,background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 ${
-                  hasFilters ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-                }`}
+                className="hidden md:inline-flex shrink-0 items-center justify-center gap-1 h-8 px-2.5 rounded-lg font-label text-[12px] font-medium whitespace-nowrap text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.97] transition-[background-color,color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
               >
                 <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                   close
                 </span>
                 Reset
               </button>
-            </div>
+            )}
           </div>
         </div>
       </section>

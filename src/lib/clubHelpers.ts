@@ -48,7 +48,7 @@ export function getRecruitmentBadgeClasses(status?: ClubRecruitmentStatus): stri
     case 'Recruitment Closed':
       return 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant';
     default:
-      return 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant';
+      return 'bg-light-surface-container-low dark:bg-dark-surface-container/60 text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85';
   }
 }
 

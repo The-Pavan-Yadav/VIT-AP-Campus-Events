@@ -98,10 +98,18 @@ export function ReportIssuePage() {
                 ? 'Your student account is suspended and cannot submit issue reports.'
                 : 'Sign in with a verified student account to flag broken registration links or OD discrepancies. For general inquiries, use Contact Us.'}
             </p>
+            {params.get('event') && (
+              <p className="px-3 py-1.5 rounded-[8px] bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant/80 dark:border-dark-outline-variant/80 font-body text-[13px] text-light-on-surface dark:text-dark-on-surface">
+                Selected event: <strong className="font-semibold">{params.get('event')}</strong>
+              </p>
+            )}
             <div className="flex flex-wrap gap-gutter-sm">
               {studentProfile?.status !== 'Suspended' && (
                 <Link
                   to="/student/login"
+                  state={{
+                    from: `/report-issue${params.get('event') ? `?event=${encodeURIComponent(params.get('event')!)}` : ''}`,
+                  }}
                   className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
                 >
                   Student Sign In

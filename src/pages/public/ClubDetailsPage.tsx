@@ -199,11 +199,13 @@ export function ClubDetailsPage() {
                 </span>
               )}
             </div>
-            <span
-              className={`px-2.5 py-0.5 rounded-full border border-light-outline-variant/60 dark:border-dark-outline-variant/60 font-label text-[11.5px] font-medium ${getRecruitmentBadgeClasses(club.recruitmentStatus)}`}
-            >
-              {getPublicRecruitmentLabel(club.recruitmentStatus)}
-            </span>
+            {club.recruitmentStatus !== 'Not Recruiting' && (
+              <span
+                className={`px-2.5 py-0.5 rounded-full border border-light-outline-variant/60 dark:border-dark-outline-variant/60 font-label text-[11.5px] font-medium ${getRecruitmentBadgeClasses(club.recruitmentStatus)}`}
+              >
+                {getPublicRecruitmentLabel(club.recruitmentStatus)}
+              </span>
+            )}
           </div>
 
           <h1 className="font-display text-[24px] leading-[30px] sm:text-[30px] sm:leading-[36px] font-semibold tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface">
@@ -395,7 +397,7 @@ export function ClubDetailsPage() {
           <aside
             className={`${
               hasLeftColumnContent ? 'lg:col-span-5' : 'lg:col-span-12 w-full'
-            } p-4 md:p-5 flex flex-col gap-3.5 lg:sticky lg:top-[84px] ${cardSurfaceClass}`}
+            } p-4 md:p-5 flex flex-col gap-3.5 lg:sticky lg:top-[84px] lg:max-h-[calc(100dvh-108px)] lg:overflow-y-auto ${cardSurfaceClass}`}
           >
             <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70">
               <h2 className="font-title text-[16px] leading-6 font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface">
