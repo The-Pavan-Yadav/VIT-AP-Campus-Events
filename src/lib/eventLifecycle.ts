@@ -237,9 +237,19 @@ export function getEventRegistrationState(
     };
   }
 
+  const startMs = parseIstDateTime(
+    event.startDateTime || (event.isoDate ? `${event.isoDate}T00:00` : ''),
+  );
   const effectiveEndStr =
     event.endDateTime || (event.isoDate ? `${event.isoDate}T23:59:59` : '');
-  const endMs = parseIstDateTime(effectiveEndStr);
+  const rawEndMs = parseIstDateTime(effectiveEndStr);
+  // Guard against inverted admin typo dates (e.g. endDateTime year before startDateTime).
+  const endMs =
+    !Number.isNaN(rawEndMs) && !Number.isNaN(startMs) && rawEndMs < startMs
+      ? event.isoDate
+        ? parseIstDateTime(`${event.isoDate}T23:59:59`)
+        : NaN
+      : rawEndMs;
   if (
     event.lifecycleStatus === 'Completed' ||
     (!Number.isNaN(endMs) && endMs < nowMs)
@@ -328,7 +338,14 @@ export function calculateEventLifecycleStatus(
     params.endDateTime || (params.isoDate ? `${params.isoDate}T23:59:59` : '');
 
   const startMs = parseIstDateTime(effectiveStartStr);
-  const endMs = parseIstDateTime(effectiveEndStr);
+  const rawEndMs = parseIstDateTime(effectiveEndStr);
+  // Guard against inverted admin typo dates (e.g. endDateTime year before startDateTime).
+  const endMs =
+    !Number.isNaN(rawEndMs) && !Number.isNaN(startMs) && rawEndMs < startMs
+      ? params.isoDate
+        ? parseIstDateTime(`${params.isoDate}T23:59:59`)
+        : NaN
+      : rawEndMs;
   const deadlineMs = parseIstDeadlineMs(
     params.registrationDeadlineIso,
     params.registrationDeadline,
@@ -428,6 +445,227 @@ export function getEventIstCalendarDays(
     days.push(d.toISOString().slice(0, 10));
   }
   return days;
+}
+
+function splitIsoParts(iso: string): { year: number; month: number; day: number; monthLabel: string } | null {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return { year, month, day, monthLabel: MONTHS[month - 1] };
+}
+
+/**
+ * Formats an event date or multi-day IST date range consistently without inventing times:
+ * - Single day: `19 Feb 2027` (compact: `19 Feb`)
+ * - Same month & year: `19–21 Feb 2027` (compact: `19–21 Feb`)
+ * - Different months, same year: `30 Jan – 2 Feb 2027` (compact: `30 Jan – 2 Feb`)
+ * - Different years: `30 Dec 2026 – 2 Jan 2027` (compact: `30 Dec 26 – 2 Jan 27`)
+ */
+export function formatEventDateRange(
+  event: Pick<CampusEvent, 'isoDate' | 'startDateTime' | 'endDateTime' | 'dateLabel'>,
+  options?: { compact?: boolean },
+): {
+  label: string;
+  isMultiDay: boolean;
+  dayCount: number;
+  startIso: string;
+  endIso: string;
+} {
+  const days = getEventIstCalendarDays(event);
+  if (days.length === 0) {
+    return {
+      label: event.dateLabel || '',
+      isMultiDay: false,
+      dayCount: event.dateLabel ? 1 : 0,
+      startIso: '',
+      endIso: '',
+    };
+  }
+
+  const startIso = days[0];
+  const endIso = days[days.length - 1];
+  const startParts = splitIsoParts(startIso);
+  const endParts = splitIsoParts(endIso);
+
+  if (!startParts || !endParts) {
+    return {
+      label: event.dateLabel || startIso,
+      isMultiDay: false,
+      dayCount: 1,
+      startIso,
+      endIso: startIso,
+    };
+  }
+
+  const compact = Boolean(options?.compact);
+  const sDay = String(startParts.day).padStart(2, '0');
+  const eDay = String(endParts.day).padStart(2, '0');
+
+  if (days.length === 1 || startIso === endIso) {
+    return {
+      label: compact
+        ? `${sDay} ${startParts.monthLabel}`
+        : `${sDay} ${startParts.monthLabel} ${startParts.year}`,
+      isMultiDay: false,
+      dayCount: 1,
+      startIso,
+      endIso: startIso,
+    };
+  }
+
+  if (startParts.year === endParts.year && startParts.month === endParts.month) {
+    return {
+      label: compact
+        ? `${sDay}–${eDay} ${startParts.monthLabel}`
+        : `${sDay}–${eDay} ${startParts.monthLabel} ${startParts.year}`,
+      isMultiDay: true,
+      dayCount: days.length,
+      startIso,
+      endIso,
+    };
+  }
+
+  if (startParts.year === endParts.year) {
+    return {
+      label: compact
+        ? `${sDay} ${startParts.monthLabel} – ${eDay} ${endParts.monthLabel}`
+        : `${sDay} ${startParts.monthLabel} – ${eDay} ${endParts.monthLabel} ${startParts.year}`,
+      isMultiDay: true,
+      dayCount: days.length,
+      startIso,
+      endIso,
+    };
+  }
+
+  const sy = compact ? String(startParts.year).slice(-2) : String(startParts.year);
+  const ey = compact ? String(endParts.year).slice(-2) : String(endParts.year);
+  return {
+    label: `${sDay} ${startParts.monthLabel} ${sy} – ${eDay} ${endParts.monthLabel} ${ey}`,
+    isMultiDay: true,
+    dayCount: days.length,
+    startIso,
+    endIso,
+  };
+}
+
+/**
+ * Formats an event's date range together with actual start (and optional end) time.
+ * For multi-day events, explicitly labels start time as `Starts HH:MM AM` (never implying
+ * daily start times when only the overall start time is known).
+ */
+export function formatEventDateTimeText(
+  event: Pick<CampusEvent, 'isoDate' | 'startDateTime' | 'endDateTime' | 'dateLabel' | 'timeLabel'>,
+  options?: { includeEndTime?: boolean },
+): string {
+  const range = formatEventDateRange(event);
+  const startTimeLabel =
+    event.timeLabel?.trim() ||
+    (event.startDateTime?.includes('T')
+      ? formatIstDisplayDate(event.startDateTime).timeLabel
+      : '');
+
+  if (!range.isMultiDay) {
+    return [range.label, startTimeLabel].filter(Boolean).join(' · ');
+  }
+
+  if (options?.includeEndTime && event.endDateTime?.includes('T')) {
+    const startMs = parseIstDateTime(event.startDateTime);
+    const endMs = parseIstDateTime(event.endDateTime);
+    const validEnd = Number.isNaN(startMs) || Number.isNaN(endMs) || endMs >= startMs;
+    const endTimeLabel = validEnd ? formatIstDisplayDate(event.endDateTime).timeLabel : '';
+    if (startTimeLabel && endTimeLabel) {
+      return `${range.label} · Starts ${startTimeLabel}, ends ${endTimeLabel}`;
+    }
+  }
+
+  return startTimeLabel ? `${range.label} · Starts ${startTimeLabel}` : range.label;
+}
+
+function toIcsUtcStamp(ms: number): string {
+  return new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function escapeIcsText(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+}
+
+/**
+ * Generates an RFC 5545 `.ics` calendar invite preserving single-day and multi-day IST dates.
+ */
+export function buildEventIcsContent(
+  event: Pick<
+    CampusEvent,
+    | 'id'
+    | 'title'
+    | 'venue'
+    | 'organizer'
+    | 'odStatus'
+    | 'isoDate'
+    | 'startDateTime'
+    | 'endDateTime'
+    | 'shortDescription'
+  >,
+): string {
+  const startStr = event.startDateTime?.trim() || event.isoDate?.trim() || '';
+  const startMs = parseIstDateTime(startStr);
+  const rawEndMs = event.endDateTime?.trim() ? parseIstDateTime(event.endDateTime) : NaN;
+  const hasStartTime = Boolean(event.startDateTime && event.startDateTime.includes('T'));
+
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//VIT-AP Campus Events//EN',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    `UID:${event.id}@vitap-campus-events`,
+    `DTSTAMP:${toIcsUtcStamp(Date.now())}`,
+  ];
+
+  if (!Number.isNaN(startMs)) {
+    const validEndMs =
+      !Number.isNaN(rawEndMs) && rawEndMs >= startMs ? rawEndMs : NaN;
+
+    if (hasStartTime) {
+      lines.push(`DTSTART:${toIcsUtcStamp(startMs)}`);
+      const endMs = !Number.isNaN(validEndMs) ? validEndMs : startMs + 3_600_000;
+      lines.push(`DTEND:${toIcsUtcStamp(endMs)}`);
+    } else {
+      // All-day event: ICS DTEND is exclusive (next calendar day)
+      const days = getEventIstCalendarDays(event);
+      const startDay = (days[0] || event.isoDate).replace(/-/g, '');
+      const lastIso = days[days.length - 1] || event.isoDate;
+      const exclusiveEnd = new Date(Date.parse(`${lastIso}T00:00:00Z`) + 86_400_000)
+        .toISOString()
+        .slice(0, 10)
+        .replace(/-/g, '');
+      lines.push(`DTSTART;VALUE=DATE:${startDay}`);
+      lines.push(`DTEND;VALUE=DATE:${exclusiveEnd}`);
+    }
+  }
+
+  lines.push(`SUMMARY:${escapeIcsText(event.title)}`);
+  if (event.venue) lines.push(`LOCATION:${escapeIcsText(event.venue)}`);
+  const descParts = [
+    isValidOrganizerValue(event.organizer) ? `Organizer: ${event.organizer}` : '',
+    event.shortDescription?.trim() || '',
+    event.odStatus === 'available'
+      ? 'OD Available'
+      : event.odStatus === 'none'
+        ? 'No OD'
+        : 'OD Not Confirmed',
+  ].filter(Boolean);
+  if (descParts.length > 0) {
+    lines.push(`DESCRIPTION:${escapeIcsText(descParts.join('\n'))}`);
+  }
+  lines.push('END:VEVENT', 'END:VCALENDAR');
+  return lines.join('\r\n');
 }
 
 const INVALID_ORGANIZER_VALUES = new Set([

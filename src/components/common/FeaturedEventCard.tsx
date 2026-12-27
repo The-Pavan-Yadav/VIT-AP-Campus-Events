@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useAppState } from '../../context/AppStateContext';
 import { useIstClock } from '../../hooks/useIstClock';
 import { getEventMonetaryDetails } from '../../lib/eventFormatting';
-import { getEventRegistrationState } from '../../lib/eventLifecycle';
+import { formatEventDateTimeText, getEventRegistrationState } from '../../lib/eventLifecycle';
 import { CampusEvent } from '../../types';
 import { EventPosterImage } from './EventPosterImage';
 import { LifecycleBadge } from './LifecycleBadge';
@@ -19,7 +19,7 @@ export function FeaturedEventCard({ event, priority = false }: FeaturedEventCard
   const isSaved = savedEventIds.includes(event.id);
   const regState = getEventRegistrationState(event, now);
   const shortDeadline = event.registrationDeadline.split('·')[0].trim();
-  const dateTimeText = [event.dateLabel, event.timeLabel].filter(Boolean).join(' · ');
+  const dateTimeText = formatEventDateTimeText(event);
   const { entryFee, prizePool } = getEventMonetaryDetails(event);
 
   return (

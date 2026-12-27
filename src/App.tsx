@@ -6,6 +6,7 @@ import { RequireSuperAdmin } from './components/auth/RequireSuperAdmin';
 import { PublicAnalyticsTracker } from './components/analytics/PublicAnalyticsTracker';
 import { BrandLogo } from './components/common/BrandLogo';
 import { ToastBanner } from './components/common/ToastBanner';
+import { ScrollManager } from './components/routing/ScrollManager';
 import { AdminAuthProvider } from './context/AdminAuthContext';
 import { AppStateProvider } from './context/AppStateContext';
 import { StudentAuthProvider } from './context/StudentAuthContext';
@@ -120,6 +121,7 @@ export function App() {
           <StudentAuthProvider>
             <AppStateProvider>
               <BrowserRouter>
+                <ScrollManager />
                 <PublicAnalyticsTracker />
                 <Suspense fallback={<RouteFallback />}>
                   <Routes>

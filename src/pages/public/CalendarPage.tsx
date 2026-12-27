@@ -7,6 +7,8 @@ import { useAppState } from '../../context/AppStateContext';
 import { dedupeFilterCategories, matchesEventCategory } from '../../lib/categoryMatching';
 import { formatEventCount } from '../../lib/eventFormatting';
 import {
+  formatEventDateRange,
+  formatEventDateTimeText,
   formatIstDisplayDate,
   getEventIstCalendarDays,
   getEventRegistrationState,
@@ -702,6 +704,18 @@ export function CalendarPage() {
               ) : (
                 agendaEvents.map((ev) => {
                   const regState = getEventRegistrationState(ev, istNowDate);
+                  const dateRange = formatEventDateRange(ev);
+                  const dateTimeText = formatEventDateTimeText(ev);
+                  const spannedDays = dateRange.isMultiDay ? getEventIstCalendarDays(ev) : [];
+                  const dayIdx =
+                    selectedIso && spannedDays.length > 0
+                      ? spannedDays.indexOf(selectedIso)
+                      : -1;
+                  const multiDayLabel = dateRange.isMultiDay
+                    ? dayIdx >= 0
+                      ? `Day ${dayIdx + 1} of ${dateRange.dayCount}`
+                      : `${dateRange.dayCount} days`
+                    : '';
                   return (
                     <Link
                       key={ev.id}
@@ -710,9 +724,14 @@ export function CalendarPage() {
                     >
                       <div className="flex flex-col gap-1.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          {(ev.dateLabel || ev.isoDate || ev.timeLabel) && (
+                          {dateTimeText && (
                             <span className="font-mono text-[11px] leading-4 font-medium text-light-primary dark:text-dark-primary tabular-nums">
-                              {[ev.dateLabel || ev.isoDate, ev.timeLabel].filter(Boolean).join(' · ')}
+                              {dateTimeText}
+                            </span>
+                          )}
+                          {multiDayLabel && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/80 dark:border-dark-outline-variant/80 font-mono text-[10px] leading-3.5 text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                              {multiDayLabel}
                             </span>
                           )}
                           {ev.lifecycleStatus === 'Completed' ? (

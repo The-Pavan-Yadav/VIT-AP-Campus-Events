@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useAppState } from '../../context/AppStateContext';
 import { useIstClock } from '../../hooks/useIstClock';
 import { getEventMonetaryDetails } from '../../lib/eventFormatting';
-import { getEventRegistrationState } from '../../lib/eventLifecycle';
+import { formatEventDateTimeText, getEventRegistrationState } from '../../lib/eventLifecycle';
 import { CampusEvent } from '../../types';
 import { EventPosterImage } from './EventPosterImage';
 import { LifecycleBadge } from './LifecycleBadge';
@@ -29,7 +29,7 @@ export function DesktopEventCard({
   const showPosterFrame = !isCompleted && Boolean(event.posterUrl);
   const shortDeadline = event.registrationDeadline.split('·')[0].trim();
   const { entryFee, prizePool } = getEventMonetaryDetails(event);
-  const dateTimeText = [event.dateLabel, event.timeLabel].filter(Boolean).join(' · ');
+  const dateTimeText = formatEventDateTimeText(event);
 
   return (
     <article className="w-full h-full bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline/70 dark:hover:border-dark-outline/70 rounded-md overflow-hidden flex flex-col justify-between shadow-[0_1px_2px_rgba(24,24,27,0.04),0_1px_1px_rgba(24,24,27,0.02)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)] hover:shadow-[0_8px_20px_-6px_rgba(24,24,27,0.10),0_2px_6px_-2px_rgba(24,24,27,0.04)] dark:hover:shadow-[0_10px_24px_-6px_rgba(0,0,0,0.52)] hover:-translate-y-0.5 transition-[transform,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none motion-reduce:hover:translate-y-0">

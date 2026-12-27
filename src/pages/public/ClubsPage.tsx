@@ -3,6 +3,7 @@ import { Link, useNavigationType } from 'react-router-dom';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { matchesEventCategory } from '../../lib/categoryMatching';
+import { matchesSearchQuery } from '../../lib/searchMatching';
 import {
   CLUB_CATEGORIES,
   CLUB_RECRUITMENT_STATUSES,
@@ -198,14 +199,19 @@ export function ClubsPage() {
   );
 
   const filteredClubs = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return publishedClubs.filter((c) => {
       if (!matchesEventCategory(c.category, selectedCategory)) return false;
       if (recruitmentFilter !== 'All' && c.recruitmentStatus !== recruitmentFilter) return false;
-      if (!q) return true;
-      return `${c.name} ${c.category ?? ''} ${c.shortDescription ?? ''} ${c.eligibility ?? ''}`
-        .toLowerCase()
-        .includes(q);
+      return matchesSearchQuery(search, [
+        c.name,
+        c.category,
+        c.shortDescription,
+        c.detailedDescription,
+        c.activities,
+        c.eligibility,
+        c.facultyCoordinator,
+        c.studentCoordinator,
+      ]);
     });
   }, [publishedClubs, search, selectedCategory, recruitmentFilter]);
 

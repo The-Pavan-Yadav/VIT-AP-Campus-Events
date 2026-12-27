@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useAppState } from '../../context/AppStateContext';
 import { useIstClock } from '../../hooks/useIstClock';
 import { getEventMonetaryDetails } from '../../lib/eventFormatting';
-import { getEventRegistrationState } from '../../lib/eventLifecycle';
+import { formatEventDateRange, getEventRegistrationState } from '../../lib/eventLifecycle';
 import { CampusEvent } from '../../types';
 import { EventPosterImage } from './EventPosterImage';
 import { OdBadge } from './OdBadge';
@@ -24,7 +24,7 @@ export function MobileEventCard({
   const regState = getEventRegistrationState(event, now);
   const isCompleted = regState.status === 'completed';
   const showPosterFrame = !isCompleted && Boolean(event.posterUrl);
-  const shortDate = event.dateLabel.replace(/,?\s*20\d{2}$/, '');
+  const shortDate = formatEventDateRange(event, { compact: true }).label;
   const { entryFee, prizePool } = getEventMonetaryDetails(event);
   const compactMonetary = entryFee ? entryFee.display : prizePool || '';
 

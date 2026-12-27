@@ -8,6 +8,8 @@ import {
   type TouchEvent as ReactTouchEvent,
   type WheelEvent as ReactWheelEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
+import { useModalFocusTrap } from '../../hooks/useFocusTrap';
 import { getOriginalCloudinaryUrl } from '../../lib/cloudinaryUrl';
 
 interface PosterLightboxModalProps {
@@ -40,11 +42,10 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
   const [entered, setEntered] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const prevFocusRef = useRef<HTMLElement | null>(null);
-  const prevScrollRef = useRef<number>(0);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -80,6 +81,14 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
     [clampPan],
   );
 
+  useModalFocusTrap({
+    open: open && Boolean(src),
+    containerRef: dialogRef,
+    initialFocusRef: closeBtnRef,
+    onClose,
+    portaled: true,
+  });
+
   useEffect(() => {
     if (!open) {
       setEntered(false);
@@ -87,25 +96,15 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
       return;
     }
 
-    prevFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    prevScrollRef.current = window.scrollY;
     const imgEl = imgRef.current;
     setImgLoaded(Boolean(imgEl && imgEl.complete && imgEl.naturalWidth > 0));
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
     const rafId = window.requestAnimationFrame(() => {
       setEntered(true);
-      closeBtnRef.current?.focus({ preventScroll: true });
     });
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCloseRef.current();
-      } else if (e.key === '+' || e.key === '=') {
+      if (e.key === '+' || e.key === '=') {
         e.preventDefault();
         setZoom((z) => {
           const next = Number(clamp(z + ZOOM_STEP, MIN_ZOOM, MAX_ZOOM).toFixed(2));
@@ -128,15 +127,7 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.cancelAnimationFrame(rafId);
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
-      if (window.scrollY !== prevScrollRef.current) {
-        window.scrollTo({ top: prevScrollRef.current, behavior: 'instant' as ScrollBehavior });
-      }
-      const focusTarget = prevFocusRef.current;
-      if (focusTarget && document.contains(focusTarget)) {
-        focusTarget.focus({ preventScroll: true });
-      }
     };
   }, [clampPan, open, resetView]);
 
@@ -275,13 +266,15 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
 
   const isZoomedOrPanned = zoom !== 1 || pan.x !== 0 || pan.y !== 0;
 
-  return (
+  const modalNode = (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={`Full-screen poster viewer: ${alt}`}
       style={{ backgroundColor: `rgba(9, 9, 11, ${backdropOpacity})` }}
-      className="fixed inset-0 z-50 flex flex-col transition-colors duration-200 ease-out motion-reduce:transition-none"
+      className="fixed inset-0 z-50 flex flex-col transition-colors duration-200 ease-out motion-reduce:transition-none focus:outline-none"
     >
       {/* Top toolbar */}
       <div className="flex items-center justify-between gap-2 px-3 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 border-b border-white/10 bg-black/50 text-white shrink-0">
@@ -392,4 +385,6 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }

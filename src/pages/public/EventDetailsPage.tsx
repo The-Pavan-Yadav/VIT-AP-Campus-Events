@@ -10,10 +10,22 @@ import { useAppState } from '../../context/AppStateContext';
 import { useIstClock } from '../../hooks/useIstClock';
 import { getEventMonetaryDetails } from '../../lib/eventFormatting';
 import {
+  buildEventIcsContent,
   calculateEventLifecycleStatus,
+  formatEventDateRange,
+  formatEventDateTimeText,
   getEventRegistrationState,
 } from '../../lib/eventLifecycle';
 import { isValidOrganizerValue } from '../../lib/firestoreData';
+
+function normalizeRuleForComparison(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/^eligibility\s*:\s*/i, '')
+    .replace(/[.\s]+$/g, '')
+    .replace(/\s+/g, ' ');
+}
 
 export function EventDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -136,7 +148,17 @@ export function EventDetailsPage() {
       event.officialAnnouncementUrl,
   );
 
-  const dateTimeDisplay = [event.dateLabel, event.timeLabel].filter(Boolean).join(' · ');
+  const dateRange = formatEventDateRange(event);
+  const dateTimeDisplay = formatEventDateTimeText(event, { includeEndTime: true });
+  const normalizedEligibility = event.eligibility
+    ? normalizeRuleForComparison(event.eligibility)
+    : '';
+  const distinctRules = event.rules.filter((rule) => {
+    const trimmed = rule.trim();
+    if (!trimmed) return false;
+    if (!normalizedEligibility) return true;
+    return normalizeRuleForComparison(trimmed) !== normalizedEligibility;
+  });
   const hasTeamSize = Boolean(event.minTeamSize || event.maxTeamSize);
   const hasCapacity = Boolean(event.capacity);
   const hasAboutContent = Boolean(
@@ -148,18 +170,8 @@ export function EventDetailsPage() {
   );
 
   const handleDownloadIcs = () => {
-    const icsLines = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'BEGIN:VEVENT',
-      `SUMMARY:${event.title}`,
-      ...(event.venue ? [`LOCATION:${event.venue}`] : []),
-      `DESCRIPTION:${hasValidOrganizer ? `${event.organizer} - ` : ''}${event.odStatus}`,
-      'END:VEVENT',
-      'END:VCALENDAR',
-    ];
-    const ics = icsLines.join('\n');
-    const blob = new Blob([ics], { type: 'text/calendar' });
+    const ics = buildEventIcsContent(event);
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -203,6 +215,7 @@ export function EventDetailsPage() {
           Registration Status
         </span>
         <span
+          aria-live="polite"
           className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-mono text-[11px] font-medium whitespace-nowrap ${regStatusPillClass}`}
         >
           {regState.status === 'closing-soon' && (
@@ -325,19 +338,6 @@ export function EventDetailsPage() {
             </span>
           </div>
         )}
-
-        <div className="flex items-center justify-between gap-2 sm:col-span-2 lg:col-span-1">
-          <span className="inline-flex items-center gap-2 font-label text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            <span
-              className="material-symbols-outlined text-[16px] text-light-outline dark:text-dark-outline"
-              aria-hidden="true"
-            >
-              verified_user
-            </span>
-            OD Status
-          </span>
-          <OdBadge status={event.odStatus} compact />
-        </div>
       </div>
     </div>
   );
@@ -428,7 +428,9 @@ export function EventDetailsPage() {
                     {event.category}
                   </span>
                 )}
-                <LifecycleBadge status={liveLifecycleStatus} />
+                {liveLifecycleStatus !== 'Registration Closed' && (
+                  <LifecycleBadge status={liveLifecycleStatus} />
+                )}
                 <OdBadge status={event.odStatus} />
                 {event.mode && (
                   <span className="px-2 py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-[11px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -560,7 +562,7 @@ export function EventDetailsPage() {
             )}
 
             {/* Schedule & Rules */}
-            {(event.schedule.length > 0 || event.rules.length > 0) && (
+            {(event.schedule.length > 0 || distinctRules.length > 0) && (
               <section className={`p-4 md:p-5 flex flex-col gap-4 ${cardSurfaceClass}`}>
                 {event.schedule.length > 0 && (
                   <div className="flex flex-col gap-2">
@@ -594,7 +596,7 @@ export function EventDetailsPage() {
                   </div>
                 )}
 
-                {event.rules.length > 0 && (
+                {distinctRules.length > 0 && (
                   <div
                     className={`flex flex-col gap-2 ${
                       event.schedule.length > 0
@@ -606,7 +608,7 @@ export function EventDetailsPage() {
                       Rules &amp; Regulations
                     </h2>
                     <ul className="flex flex-col gap-2 list-disc pl-5 marker:text-light-primary/70 dark:marker:text-dark-primary/70">
-                      {event.rules.map((rule) => (
+                      {distinctRules.map((rule) => (
                         <li
                           key={rule}
                           className="font-body text-[13.5px] leading-[21px] text-light-on-surface-variant dark:text-dark-on-surface-variant pl-0.5"
@@ -622,23 +624,20 @@ export function EventDetailsPage() {
 
             {/* On Duty (OD) Information */}
             <section className={`p-4 md:p-5 rounded-md border flex flex-col gap-2.5 ${odPanelClass}`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`material-symbols-outlined text-[19px] shrink-0 ${odIconColorClass}`}
-                    aria-hidden="true"
-                  >
-                    {event.odStatus === 'available'
-                      ? 'verified_user'
-                      : event.odStatus === 'none'
-                        ? 'block'
-                        : 'schedule'}
-                  </span>
-                  <h2 className="font-title text-[15.5px] leading-6 font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface">
-                    On Duty (OD) Status
-                  </h2>
-                </div>
-                <OdBadge status={event.odStatus} />
+              <div className="flex items-center gap-2">
+                <span
+                  className={`material-symbols-outlined text-[19px] shrink-0 ${odIconColorClass}`}
+                  aria-hidden="true"
+                >
+                  {event.odStatus === 'available'
+                    ? 'verified_user'
+                    : event.odStatus === 'none'
+                      ? 'block'
+                      : 'schedule'}
+                </span>
+                <h2 className="font-title text-[15.5px] leading-6 font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface">
+                  On Duty (OD) Details
+                </h2>
               </div>
 
               <p className="font-body text-[13.5px] leading-[21px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -827,7 +826,7 @@ export function EventDetailsPage() {
         open={registerModalOpen}
         onClose={() => setRegisterModalOpen(false)}
         title={`Official Registration · ${event.title}`}
-        subtitle={[hasValidOrganizer ? event.organizer : '', event.dateLabel].filter(Boolean).join(' · ')}
+        subtitle={[hasValidOrganizer ? event.organizer : '', dateRange.label].filter(Boolean).join(' · ')}
       >
         <div className="flex flex-col gap-gutter-md">
           <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">

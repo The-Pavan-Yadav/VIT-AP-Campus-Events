@@ -8,6 +8,7 @@ import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { useIstClock } from '../../hooks/useIstClock';
 import { matchesEventCategory } from '../../lib/categoryMatching';
+import { matchesSearchQuery } from '../../lib/searchMatching';
 import { formatEventCount } from '../../lib/eventFormatting';
 import {
   calculateEventLifecycleStatus,
@@ -142,15 +143,24 @@ export function HomePage() {
   const featuredEvents = orderedFeaturedEvents;
 
   const filteredEvents = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return publishedEvents.filter((ev) => {
       if (!matchesEventCategory(ev.category, selectedCategory)) return false;
       if (dateFilter === 'today' && ev.lifecycleStatus !== 'Happening Today') return false;
       if (dateFilter === 'upcoming' && ev.lifecycleStatus === 'Happening Today') return false;
       if (odFilter !== 'all' && ev.odStatus !== odFilter) return false;
-      if (q) {
-        const hay = `${ev.title} ${ev.organizer} ${ev.venue} ${ev.category}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+      if (
+        !matchesSearchQuery(search, [
+          ev.title,
+          ev.organizer,
+          ev.venue,
+          ev.category,
+          ev.tags,
+          ev.shortDescription,
+          ev.description,
+          ev.dateLabel,
+        ])
+      ) {
+        return false;
       }
       return true;
     });

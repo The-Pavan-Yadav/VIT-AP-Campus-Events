@@ -1,10 +1,32 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigationType } from 'react-router-dom';
 import { DesktopEventCard } from '../../components/common/DesktopEventCard';
 import { MobileEventCard } from '../../components/common/MobileEventCard';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
+import { useStudentAuth } from '../../context/StudentAuthContext';
+import { formatEventCount } from '../../lib/eventFormatting';
 import { OdStatus } from '../../types';
+
+const SAVED_STATE_KEY = 'vitap-saved-events-state-v1';
+
+function readSavedOdFilter(): 'all' | OdStatus {
+  try {
+    const raw = sessionStorage.getItem(SAVED_STATE_KEY);
+    if (!raw) return 'all';
+    const parsed = JSON.parse(raw) as { odFilter?: string };
+    if (
+      parsed.odFilter === 'available' ||
+      parsed.odFilter === 'not-confirmed' ||
+      parsed.odFilter === 'none'
+    ) {
+      return parsed.odFilter;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'all';
+}
 
 export function SavedEventsPage() {
   const {
@@ -14,21 +36,54 @@ export function SavedEventsPage() {
     eventsError,
     savedEventIds,
     ensureCollectionLoaded,
+    refreshData,
   } = useAppState();
+  const { user: studentUser, isStudent, emailVerified } = useStudentAuth();
+  const navigationType = useNavigationType();
 
   useEffect(() => {
     void ensureCollectionLoaded('events');
   }, [ensureCollectionLoaded]);
-  const [odFilter, setOdFilter] = useState<'all' | OdStatus>('all');
 
-  const allPublished = [...events, ...pastEvents].filter(
-    (ev) => ev.publishState === 'Published',
+  const [odFilter, setOdFilter] = useState<'all' | OdStatus>(() =>
+    navigationType === 'POP' ? readSavedOdFilter() : 'all',
   );
-  const savedEvents = allPublished.filter(
-    (ev) =>
-      savedEventIds.includes(ev.id) &&
-      (odFilter === 'all' || ev.odStatus === odFilter),
+  const [retrying, setRetrying] = useState(false);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(SAVED_STATE_KEY, JSON.stringify({ odFilter }));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [odFilter]);
+
+  const isSignedInStudent = Boolean(studentUser && isStudent && emailVerified);
+
+  const allPublishedById = new Map<string, (typeof events)[number]>();
+  for (const ev of [...events, ...pastEvents]) {
+    if (ev.publishState === 'Published') {
+      allPublishedById.set(ev.id, ev);
+    }
+  }
+  const allPublished = Array.from(allPublishedById.values());
+
+  // Separate all saved events from filtered saved events so active filters never falsely show "No saved events yet".
+  const allSavedEvents = allPublished.filter((ev) => savedEventIds.includes(ev.id));
+  const filteredSavedEvents = allSavedEvents.filter(
+    (ev) => odFilter === 'all' || ev.odStatus === odFilter,
   );
+  const hasActiveFilter = odFilter !== 'all';
+
+  const handleRetry = async () => {
+    if (retrying) return;
+    setRetrying(true);
+    try {
+      await refreshData('public');
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   return (
     <PublicLayout>
@@ -38,11 +93,33 @@ export function SavedEventsPage() {
             <span className="font-mono text-[10px] md:text-mono-sm uppercase tracking-wider text-light-primary dark:text-dark-primary">
               Personal Shortlist
             </span>
-            <h1 className="font-headline text-[20px] leading-7 md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
-              Saved Events
-            </h1>
+            <div className="flex items-baseline gap-2.5 flex-wrap">
+              <h1 className="font-headline text-[20px] leading-7 md:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+                Saved Events
+              </h1>
+              {allSavedEvents.length > 0 && (
+                <span className="font-mono text-[11px] md:text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                  {hasActiveFilter
+                    ? `${filteredSavedEvents.length} of ${formatEventCount(allSavedEvents.length)}`
+                    : formatEventCount(allSavedEvents.length)}
+                </span>
+              )}
+            </div>
             <p className="font-body text-[13px] md:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Bookmarked events sync across devices for signed-in VIT-AP students.
+              {isSignedInStudent ? (
+                'Bookmarked events sync across devices with your student account.'
+              ) : (
+                <>
+                  Guest bookmarks are kept for this session.{' '}
+                  <Link
+                    to="/student/login"
+                    className="font-medium text-light-primary dark:text-dark-primary hover:underline"
+                  >
+                    Sign in
+                  </Link>{' '}
+                  to sync them across devices.
+                </>
+              )}
             </p>
           </div>
 
@@ -62,8 +139,14 @@ export function SavedEventsPage() {
         </div>
 
         {eventsLoading && allPublished.length === 0 ? (
-          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-xl min-h-[264px] text-center flex flex-col items-center justify-center gap-gutter-md" aria-busy="true">
-            <span className="material-symbols-outlined text-[36px] text-light-primary dark:text-dark-primary animate-pulse motion-reduce:animate-none" aria-hidden="true">
+          <div
+            className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-xl min-h-[264px] text-center flex flex-col items-center justify-center gap-gutter-md"
+            aria-busy="true"
+          >
+            <span
+              className="material-symbols-outlined text-[36px] text-light-primary dark:text-dark-primary animate-pulse motion-reduce:animate-none"
+              aria-hidden="true"
+            >
               hourglass_top
             </span>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -71,13 +154,36 @@ export function SavedEventsPage() {
             </p>
           </div>
         ) : eventsError && allPublished.length === 0 ? (
-          <div className="bg-light-surface dark:bg-dark-surface border border-error/40 rounded-md p-gutter-xl min-h-[264px] text-center flex flex-col items-center justify-center gap-gutter-md">
-            <span className="material-symbols-outlined text-[36px] text-error" aria-hidden="true">cloud_off</span>
-            <p className="font-body text-body-md text-error">{eventsError}</p>
+          <div
+            role="alert"
+            className="bg-light-surface dark:bg-dark-surface border border-error/40 rounded-md p-gutter-xl min-h-[264px] text-center flex flex-col items-center justify-center gap-gutter-md"
+          >
+            <span className="material-symbols-outlined text-[36px] text-error" aria-hidden="true">
+              cloud_off
+            </span>
+            <div className="flex flex-col gap-1">
+              <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                Unable to load saved events
+              </h2>
+              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
+                {eventsError}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={retrying}
+              onClick={() => void handleRetry()}
+              className="px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface font-label text-label-md text-light-primary dark:text-dark-primary hover:border-light-primary/50 dark:hover:border-dark-primary/50 disabled:opacity-50"
+            >
+              {retrying ? 'Retrying...' : 'Try Again'}
+            </button>
           </div>
-        ) : savedEvents.length === 0 ? (
+        ) : allSavedEvents.length === 0 ? (
           <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-xl min-h-[264px] text-center flex flex-col items-center justify-center gap-gutter-md">
-            <span className="material-symbols-outlined text-[40px] text-light-outline dark:text-dark-outline">
+            <span
+              className="material-symbols-outlined text-[40px] text-light-outline dark:text-dark-outline"
+              aria-hidden="true"
+            >
               bookmark
             </span>
             <div className="flex flex-col gap-1">
@@ -85,7 +191,7 @@ export function SavedEventsPage() {
                 No saved events yet
               </h2>
               <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
-                Tap the bookmark icon on any hackathon, workshop, cultural showcase, or sports trial to track deadlines and OD status here.
+                Save events you&apos;re interested in to find them here and keep track of deadlines and OD status.
               </p>
             </div>
             <Link
@@ -95,15 +201,39 @@ export function SavedEventsPage() {
               Browse Campus Events
             </Link>
           </div>
+        ) : filteredSavedEvents.length === 0 ? (
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-xl min-h-[264px] text-center flex flex-col items-center justify-center gap-gutter-md">
+            <span
+              className="material-symbols-outlined text-[40px] text-light-outline dark:text-dark-outline"
+              aria-hidden="true"
+            >
+              filter_alt_off
+            </span>
+            <div className="flex flex-col gap-1">
+              <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
+                No saved events match your filters
+              </h2>
+              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
+                You have {formatEventCount(allSavedEvents.length)} saved. Try changing your OD filter or clearing your filters.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOdFilter('all')}
+              className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg"
+            >
+              Clear Filters
+            </button>
+          </div>
         ) : (
           <>
             <div className="md:hidden grid grid-cols-2 gap-2.5">
-              {savedEvents.map((ev) => (
+              {filteredSavedEvents.map((ev) => (
                 <MobileEventCard key={ev.id} event={ev} />
               ))}
             </div>
             <div className="hidden md:grid md:grid-cols-3 lg:grid-cols-4 gap-3.5 lg:gap-4">
-              {savedEvents.map((ev) => (
+              {filteredSavedEvents.map((ev) => (
                 <DesktopEventCard key={ev.id} event={ev} />
               ))}
             </div>
