@@ -110,3 +110,30 @@ test('vercel.json proxies /__/auth/* to Firebase Auth handler with SAMEORIGIN if
     '/__/auth/(.*) must allow SAMEORIGIN framing for Firebase Auth helper iframe',
   );
 });
+
+test('StudentAuthContext eliminates silent catch, applies Google state atomically, and surfaces dropped redirects', () => {
+  const src = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/context/StudentAuthContext.tsx'),
+    'utf8',
+  );
+  const loginSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/student/StudentLoginPage.tsx'),
+    'utf8',
+  );
+  const signUpSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/pages/student/StudentSignUpPage.tsx'),
+    'utf8',
+  );
+
+  // Deduplicated atomic session loader shared by popup, redirect, and onAuthStateChanged
+  assert.match(src, /const applyAuthenticatedStudent = useCallback/);
+  assert.match(src, /profileApplyInFlightRef\.current\.get\(firebaseUser\.uid\)/);
+  assert.match(src, /await auth\.authStateReady\(\)/);
+  assert.match(src, /blocking cross-site storage/);
+  assert.match(src, /console\.error\('\[student-auth:session\]', code\)/);
+  assert.doesNotMatch(src, /catch\s*\{\s*if \(!active\) return;\s*setUser\(null\)/);
+
+  // Clear loading UX while Google auth / redirect resolves
+  assert.match(loginSrc, /Signing you in\.\.\./);
+  assert.match(signUpSrc, /Signing you in\.\.\./);
+});

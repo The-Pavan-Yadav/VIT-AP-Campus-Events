@@ -55,6 +55,7 @@ interface StudentAuthContextValue {
   needsOnboarding: boolean;
   studentProfile: StudentProfileData | null;
   loading: boolean;
+  googleSigningIn: boolean;
   authError: string | null;
   verificationPendingEmail: string | null;
   clearAuthError: () => void;
@@ -120,6 +121,10 @@ function mapStudentAuthError(err: unknown): string {
       return 'Your browser blocked the Google sign-in window. Redirecting to Google Sign-In instead...';
     case 'auth/unauthorized-domain':
       return 'This domain is not yet authorized for Google Sign-In. Contact an administrator.';
+    case 'auth/web-storage-unsupported':
+      return 'Browser storage is disabled. Enable cookies/storage for this site to sign in with Google.';
+    case 'permission-denied':
+      return 'Unable to verify your student profile permissions right now. Please sign in again.';
     case 'auth/account-exists-with-different-credential':
       return 'An account already exists with this email under another sign-in method.';
     case 'auth/too-many-requests':
@@ -158,153 +163,62 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [studentProfile, setStudentProfile] = useState<StudentProfileData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [googleSigningIn, setGoogleSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [verificationPendingEmail, setVerificationPendingEmail] = useState<string | null>(null);
   const registerInFlightRef = useRef(false);
   const googleAuthInFlightRef = useRef(false);
   const redirectCheckedRef = useRef(false);
+  const profileApplyInFlightRef = useRef<Map<string, Promise<'ok' | 'onboarding' | 'unverified' | 'privileged' | 'error'>>>(new Map());
   const verificationReloadInFlightRef = useRef<Promise<'ok' | 'onboarding' | 'pending' | 'signed-out'> | null>(null);
 
-  const finalizeGoogleCredential = useCallback(
-    async (cred: UserCredential): Promise<'ok' | 'onboarding' | 'error'> => {
-      const isNewUser = Boolean(getAdditionalUserInfo(cred)?.isNewUser);
+  const resetStudentState = useCallback(() => {
+    setUser(null);
+    setIsStudent(false);
+    setEmailVerified(false);
+    setNeedsOnboarding(false);
+    setStudentProfile(null);
+  }, []);
 
-      if (!isValidStudentEmail(cred.user.email)) {
-        if (isNewUser) {
-          await deleteUser(cred.user).catch(() => undefined);
-        } else {
-          await signOut(auth).catch(() => undefined);
-        }
-        setAuthError(
-          'Please sign in with a Google account that has a valid email address.',
-        );
-        return 'error';
-      }
+  const applyAuthenticatedStudent = useCallback(
+    async (
+      firebaseUser: User,
+      options?: { isNewGoogleUser?: boolean; fromGoogle?: boolean },
+    ): Promise<'ok' | 'onboarding' | 'unverified' | 'privileged' | 'error'> => {
+      const existing = profileApplyInFlightRef.current.get(firebaseUser.uid);
+      if (existing) return existing;
 
-      const tokenResult = await cred.user.getIdTokenResult(false);
-      const claims = tokenResult.claims as Record<string, unknown>;
-      if (
-        isAuthorizedSuperAdmin(cred.user.uid, claims) ||
-        isAuthorizedAdmin(cred.user.uid, claims)
-      ) {
-        await signOut(auth).catch(() => undefined);
-        setAuthError('Administrator accounts must sign in via the Admin Portal.');
-        return 'error';
-      }
-
-      if (!cred.user.emailVerified) {
-        await sendEmailVerification(cred.user).catch(() => undefined);
-        setVerificationPendingEmail(cred.user.email);
-        setAuthError('Verify your email address before continuing.');
-        return 'error';
-      }
-
-      const result = await fetchStudentProfileCached(cred.user.uid);
-      if (!result.exists || !result.data) {
-        return 'onboarding';
-      }
-      if (result.data.status === 'Suspended') {
-        await signOut(auth).catch(() => undefined);
-        setAuthError(
-          'Your student account has been suspended. Contact Student Welfare or an administrator.',
-        );
-        return 'error';
-      }
-      return 'ok';
-    },
-    [],
-  );
-
-  // Process any pending Google signInWithRedirect result once on startup without looping.
-  useEffect(() => {
-    if (redirectCheckedRef.current) return;
-    redirectCheckedRef.current = true;
-    const storage = getSafeSessionStorage();
-    const hadPendingRedirect = isRedirectAttemptFresh(storage);
-
-    let active = true;
-    void (async () => {
-      try {
-        const cred = await getRedirectResult(auth);
-        if (!cred) {
-          if (hadPendingRedirect) {
-            clearRedirectPending(storage);
-          }
-          return;
-        }
-        clearRedirectPending(storage);
-        if (!active) return;
-        setLoading(true);
-        await finalizeGoogleCredential(cred);
-      } catch (err) {
-        clearRedirectPending(storage);
-        if (!active) return;
-        const kind = classifyGoogleSignInError(err);
-        if (kind !== 'user-cancelled') {
-          setAuthError(mapStudentAuthError(err));
-        }
-      } finally {
-        if (active && hadPendingRedirect) {
-          setLoading(false);
-        }
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [finalizeGoogleCredential]);
-
-  useEffect(() => {
-    let active = true;
-
-    const unsubAuth = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!active) return;
-
-      if (!firebaseUser) {
-        invalidateCache('auth:student_profile:');
-        setUser(null);
-        setIsStudent(false);
-        setEmailVerified(false);
-        setNeedsOnboarding(false);
-        setStudentProfile(null);
-        setLoading(false);
-        return;
-      }
-
-      try {
+      const runner = (async (): Promise<
+        'ok' | 'onboarding' | 'unverified' | 'privileged' | 'error'
+      > => {
         let tokenResult = await firebaseUser.getIdTokenResult(false);
-        if (!active) return;
-
         let claims = tokenResult.claims as Record<string, unknown>;
+
         if (
           !isAuthorizedSuperAdmin(firebaseUser.uid, claims) &&
           !isAuthorizedAdmin(firebaseUser.uid, claims) &&
           !isValidStudentEmail(firebaseUser.email)
         ) {
-          // Force-refresh claims once before assuming non-student so recently promoted
-          // or cached Admin/Super Admin sessions are never mistakenly signed out.
           try {
             tokenResult = await firebaseUser.getIdTokenResult(true);
             claims = tokenResult.claims as Record<string, unknown>;
           } catch {
             // Ignore transient refresh failure; avoid terminating another portal's session.
           }
-          if (!active) return;
         }
 
         if (
           isAuthorizedSuperAdmin(firebaseUser.uid, claims) ||
           isAuthorizedAdmin(firebaseUser.uid, claims)
         ) {
-          // Privileged accounts keep their Admin/Super Admin session untouched.
-          setUser(null);
-          setIsStudent(false);
-          setEmailVerified(false);
-          setNeedsOnboarding(false);
-          setStudentProfile(null);
-          setLoading(false);
-          return;
+          if (options?.fromGoogle) {
+            await signOut(auth).catch(() => undefined);
+            setAuthError('Administrator accounts must sign in via the Admin Portal.');
+            resetStudentState();
+            return 'error';
+          }
+          resetStudentState();
+          return 'privileged';
         }
 
         if (!isValidStudentEmail(firebaseUser.email)) {
@@ -312,31 +226,33 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
             typeof window !== 'undefined' &&
             (window.location.pathname.startsWith('/admin') ||
               window.location.pathname.startsWith('/super-admin'));
-          if (!onPrivilegedRoute) {
+          if (options?.fromGoogle && options?.isNewGoogleUser) {
+            await deleteUser(firebaseUser).catch(() => undefined);
+            setAuthError(
+              'Please sign in with a Google account that has a valid email address.',
+            );
+          } else if (!onPrivilegedRoute) {
             await signOut(auth).catch(() => undefined);
-            if (!active) return;
             setAuthError('Access requires a valid email address.');
           }
-          setUser(null);
-          setIsStudent(false);
-          setEmailVerified(false);
-          setNeedsOnboarding(false);
-          setStudentProfile(null);
-          setLoading(false);
-          return;
+          resetStudentState();
+          return 'error';
         }
 
         const wasUnverified = !firebaseUser.emailVerified;
-        if (wasUnverified) {
+        if (wasUnverified && !options?.fromGoogle) {
           try {
             await firebaseUser.reload();
           } catch {
             // Ignore transient reload network failures; page monitors will retry cleanly.
           }
-          if (!active) return;
         }
 
         if (!firebaseUser.emailVerified) {
+          if (options?.fromGoogle) {
+            await sendEmailVerification(firebaseUser).catch(() => undefined);
+            setAuthError('Verify your email address before continuing.');
+          }
           const pendingTarget = getPendingChangeEmailTarget(firebaseUser.uid);
           setUser(firebaseUser);
           setIsStudent(true);
@@ -344,8 +260,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
           setNeedsOnboarding(false);
           setStudentProfile(null);
           setVerificationPendingEmail(pendingTarget || firebaseUser.email);
-          setLoading(false);
-          return;
+          return options?.fromGoogle ? 'error' : 'unverified';
         }
 
         if (wasUnverified) {
@@ -354,9 +269,23 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         setPendingChangeEmailTarget(firebaseUser.uid, null);
         setVerificationPendingEmail(null);
 
-        // Fetch student profile via deduplicated 5-minute TTL cache (0 permanent onSnapshot listeners)
-        const result = await fetchStudentProfileCached(firebaseUser.uid);
-        if (!active) return;
+        let result;
+        try {
+          result = await fetchStudentProfileCached(firebaseUser.uid);
+        } catch (profileErr) {
+          const errCode =
+            typeof profileErr === 'object' && profileErr !== null && 'code' in profileErr
+              ? String((profileErr as { code?: unknown }).code)
+              : '';
+          if (errCode === 'permission-denied') {
+            // Retry once with refreshed ID token in case custom claims/token just propagated.
+            await firebaseUser.getIdToken(true).catch(() => undefined);
+            await new Promise((r) => window.setTimeout(r, 250));
+            result = await fetchStudentProfileCached(firebaseUser.uid, true);
+          } else {
+            throw profileErr;
+          }
+        }
 
         if (!result.exists || !result.data) {
           setUser(firebaseUser);
@@ -364,8 +293,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
           setEmailVerified(true);
           setNeedsOnboarding(true);
           setStudentProfile(null);
-          setLoading(false);
-          return;
+          return 'onboarding';
         }
 
         const data = result.data;
@@ -374,14 +302,9 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
           setAuthError(
             'Your student account has been suspended. Contact Student Welfare or an administrator.',
           );
-          setUser(null);
-          setIsStudent(false);
-          setEmailVerified(false);
-          setNeedsOnboarding(false);
-          setStudentProfile(null);
-          setLoading(false);
+          resetStudentState();
           await signOut(auth).catch(() => undefined);
-          return;
+          return 'error';
         }
 
         const name = data.name || firebaseUser.displayName || 'VIT-AP Student';
@@ -408,14 +331,117 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
             ? data.savedEventIds.map(String)
             : [],
         });
-        setLoading(false);
-      } catch {
+        return 'ok';
+      })();
+
+      profileApplyInFlightRef.current.set(firebaseUser.uid, runner);
+      try {
+        return await runner;
+      } finally {
+        profileApplyInFlightRef.current.delete(firebaseUser.uid);
+      }
+    },
+    [resetStudentState],
+  );
+
+  const finalizeGoogleCredential = useCallback(
+    async (cred: UserCredential): Promise<'ok' | 'onboarding' | 'error'> => {
+      const isNewGoogleUser = Boolean(getAdditionalUserInfo(cred)?.isNewUser);
+      const outcome = await applyAuthenticatedStudent(cred.user, {
+        isNewGoogleUser,
+        fromGoogle: true,
+      });
+      if (outcome === 'ok' || outcome === 'onboarding') {
+        return outcome;
+      }
+      return 'error';
+    },
+    [applyAuthenticatedStudent],
+  );
+
+  // Process any pending Google signInWithRedirect result once on startup without looping.
+  useEffect(() => {
+    if (redirectCheckedRef.current) return;
+    redirectCheckedRef.current = true;
+    const storage = getSafeSessionStorage();
+    const hadPendingRedirect = isRedirectAttemptFresh(storage);
+
+    let active = true;
+    if (hadPendingRedirect) {
+      setGoogleSigningIn(true);
+    }
+
+    void (async () => {
+      try {
+        const cred = await getRedirectResult(auth);
+        if (!cred) {
+          if (hadPendingRedirect) {
+            clearRedirectPending(storage);
+            // Wait for Auth persistence hydration before concluding the redirect dropped state.
+            await auth.authStateReady().catch(() => undefined);
+            if (active && !auth.currentUser) {
+              setAuthError(
+                'Google Sign-In could not complete after returning from Google (your browser may be blocking cross-site storage). Try again or enable pop-ups for this site.',
+              );
+            }
+          }
+          return;
+        }
+        clearRedirectPending(storage);
         if (!active) return;
-        setUser(null);
-        setIsStudent(false);
-        setEmailVerified(false);
-        setNeedsOnboarding(false);
-        setStudentProfile(null);
+        setLoading(true);
+        await finalizeGoogleCredential(cred);
+      } catch (err) {
+        clearRedirectPending(storage);
+        if (!active) return;
+        const kind = classifyGoogleSignInError(err);
+        if (kind !== 'user-cancelled') {
+          const code =
+            typeof err === 'object' && err !== null && 'code' in err
+              ? String((err as { code?: unknown }).code)
+              : 'unknown';
+          console.error('[student-auth:redirect]', code);
+          setAuthError(mapStudentAuthError(err));
+        }
+      } finally {
+        if (active && hadPendingRedirect) {
+          setGoogleSigningIn(false);
+          setLoading(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [finalizeGoogleCredential]);
+
+  useEffect(() => {
+    let active = true;
+
+    const unsubAuth = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!active) return;
+
+      if (!firebaseUser) {
+        invalidateCache('auth:student_profile:');
+        resetStudentState();
+        setLoading(false);
+        return;
+      }
+
+      try {
+        await applyAuthenticatedStudent(firebaseUser);
+        if (!active) return;
+        setLoading(false);
+      } catch (err) {
+        if (!active) return;
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code)
+            : 'unknown';
+        console.error('[student-auth:session]', code);
+        setAuthError(mapStudentAuthError(err));
+        resetStudentState();
         setLoading(false);
       }
     });
@@ -424,7 +450,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       active = false;
       unsubAuth();
     };
-  }, []);
+  }, [applyAuthenticatedStudent, resetStudentState]);
 
   const clearAuthError = () => setAuthError(null);
 
@@ -449,16 +475,19 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     try {
       const cred = await signInWithPopup(auth, provider);
       clearRedirectPending(getSafeSessionStorage());
+      setGoogleSigningIn(true);
       setLoading(true);
       try {
         return await finalizeGoogleCredential(cred);
       } finally {
+        setGoogleSigningIn(false);
         setLoading(false);
       }
     } catch (err) {
       const kind = classifyGoogleSignInError(err);
       if (kind === 'user-cancelled') {
         clearRedirectPending(getSafeSessionStorage());
+        setGoogleSigningIn(false);
         setAuthError(mapStudentAuthError(err));
         return 'cancelled';
       }
@@ -467,22 +496,26 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         const storage = getSafeSessionStorage();
         if (canAttemptRedirectFallback(storage)) {
           markRedirectPending(storage);
+          setGoogleSigningIn(true);
           setAuthError(null);
           try {
             await signInWithRedirect(auth, provider);
             return 'redirect';
           } catch (redirectErr) {
             clearRedirectPending(storage);
+            setGoogleSigningIn(false);
             setAuthError(mapStudentAuthError(redirectErr));
             return 'error';
           }
         }
+        setGoogleSigningIn(false);
         setAuthError(
           'Your browser blocked the sign-in window. Please try clicking Continue with Google again.',
         );
         return 'error';
       }
 
+      setGoogleSigningIn(false);
       setAuthError(mapStudentAuthError(err));
       return 'error';
     } finally {
@@ -877,6 +910,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         needsOnboarding,
         studentProfile,
         loading,
+        googleSigningIn,
         authError,
         verificationPendingEmail,
         clearAuthError,
