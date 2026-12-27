@@ -1260,7 +1260,7 @@ export function DownloadAppPage() {
       {hasValidDownload && latestRelease && showStickyCta && (
         <div
           style={{
-            bottom: 'calc(56px + env(safe-area-inset-bottom, 0px))',
+            bottom: 'calc(52px + env(safe-area-inset-bottom, 0px))',
           }}
           className="md:hidden fixed inset-x-0 z-30 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-md px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-[0_-8px_24px_-8px_rgba(24,24,27,0.14)] dark:shadow-[0_-8px_24px_-8px_rgba(0,0,0,0.6)]"
         >

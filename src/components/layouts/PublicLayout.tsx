@@ -177,7 +177,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
 
       {/* Sticky Top Header */}
       <header
-        className={`sticky top-0 z-40 h-14 md:h-[60px] backdrop-blur-md border-b transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none ${
+        className={`sticky top-0 z-40 h-[50px] md:h-[60px] backdrop-blur-md border-b transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none ${
           isScrolled
             ? 'bg-light-surface/95 dark:bg-dark-surface/95 border-light-outline-variant dark:border-dark-outline-variant shadow-[0_1px_2px_rgba(24,24,27,0.04),0_6px_16px_-10px_rgba(24,24,27,0.12)] dark:shadow-[0_1px_0_rgba(255,255,255,0.04),0_8px_20px_-10px_rgba(0,0,0,0.5)]'
             : 'bg-light-surface/95 dark:bg-dark-surface/95 border-light-outline-variant/80 dark:border-dark-outline-variant/80 shadow-none'
@@ -191,10 +191,10 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
             >
               <BrandLogo
                 size="md"
-                rounded="rounded-[7px]"
-                className="w-7 h-7 md:w-8 md:h-8 shrink-0 border-black/[0.08] dark:border-white/[0.12] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-transform duration-200 ease-out group-hover:scale-[1.03]"
+                rounded="rounded-[6px]"
+                className="w-[26px] h-[26px] md:w-8 md:h-8 shrink-0 border-black/[0.08] dark:border-white/[0.12] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-transform duration-200 ease-out group-hover:scale-[1.03]"
               />
-              <span className="font-title text-[13.5px] sm:text-[14.5px] md:text-[15px] font-semibold tracking-[-0.02em] leading-none text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">
+              <span className="font-title text-[13px] sm:text-[14.5px] md:text-[15px] font-semibold tracking-[-0.02em] leading-none text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">
                 <span className="sm:hidden">
                   VIT AP<span className="hidden min-[375px]:inline"> Events</span>
                 </span>
@@ -241,9 +241,9 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
           <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
             <Link
               to="/download"
-              className={`md:hidden inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-[7px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-burgundy-soft dark:hover:opacity-90 active:scale-[0.97] transition-[background-color,opacity,transform] duration-200 ease-out whitespace-nowrap font-label text-[11.5px] font-medium tracking-[-0.01em] leading-none shadow-[0_1px_2px_rgba(124,29,46,0.22)] ${FOCUS_RING_CLASS}`}
+              className={`md:hidden relative inline-flex items-center justify-center gap-1 h-[30px] px-2 rounded-[7px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-burgundy-soft dark:hover:opacity-90 active:scale-[0.97] transition-[background-color,opacity,transform] duration-200 ease-out whitespace-nowrap font-label text-[11px] font-medium tracking-[-0.01em] leading-none shadow-[0_1px_2px_rgba(124,29,46,0.18)] after:absolute after:-inset-y-1.5 after:-inset-x-0.5 ${FOCUS_RING_CLASS}`}
             >
-              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                 download
               </span>
               <span>Get App</span>
@@ -287,7 +287,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
             ) : (
               <Link
                 to="/student/login"
-                className={`inline-flex items-center justify-center h-8 px-3 rounded-[7px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 hover:border-light-outline/40 dark:hover:border-dark-outline/50 active:scale-[0.97] transition-[background-color,border-color,transform] duration-200 ease-out whitespace-nowrap font-label text-[12.5px] font-medium tracking-[-0.01em] leading-none ${FOCUS_RING_CLASS}`}
+                className={`relative inline-flex items-center justify-center h-[30px] md:h-8 px-2.5 md:px-3 rounded-[7px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 hover:border-light-outline/40 dark:hover:border-dark-outline/50 active:scale-[0.97] transition-[background-color,border-color,transform] duration-200 ease-out whitespace-nowrap font-label text-[11.5px] md:text-[12.5px] font-medium tracking-[-0.01em] leading-none after:absolute after:-inset-y-1.5 after:-inset-x-0.5 md:after:hidden ${FOCUS_RING_CLASS}`}
               >
                 Log in
               </Link>
@@ -299,7 +299,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
               aria-label="Toggle navigation menu"
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav-drawer"
-              className={`lg:hidden relative inline-flex items-center justify-center w-9 h-9 md:w-8 md:h-8 rounded-[7px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.95] transition-[background-color,color,border-color,transform] duration-200 ease-out after:absolute after:-inset-1 md:after:hidden ${FOCUS_RING_CLASS}`}
+              className={`lg:hidden relative inline-flex items-center justify-center w-[30px] h-[30px] md:w-8 md:h-8 rounded-[7px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container/70 dark:hover:bg-dark-surface-container/70 active:scale-[0.95] transition-[background-color,color,border-color,transform] duration-200 ease-out after:absolute after:-inset-1.5 md:after:hidden ${FOCUS_RING_CLASS}`}
             >
               <span
                 className={`material-symbols-outlined text-[18px] transition-transform duration-200 ease-out ${
@@ -315,7 +315,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
 
         {/* Mobile / Tablet Dropdown Drawer with Smooth Transition & Backdrop */}
         <div
-          className={`lg:hidden fixed inset-0 top-14 md:top-[60px] z-30 bg-black/25 dark:bg-black/50 backdrop-blur-[1px] transition-opacity duration-200 ease-out ${
+          className={`lg:hidden fixed inset-0 top-[50px] md:top-[60px] z-30 bg-black/25 dark:bg-black/50 backdrop-blur-[1px] transition-opacity duration-200 ease-out ${
             mobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           }`}
           aria-hidden="true"
@@ -563,7 +563,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
         className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-light-surface/95 dark:bg-dark-surface/95 backdrop-blur-sm border-t border-light-outline-variant dark:border-dark-outline-variant"
       >
-        <div className="h-[56px] grid grid-cols-5">
+        <div className="h-[52px] grid grid-cols-5">
           {[
             { to: '/', icon: 'explore', label: 'Discover', end: true },
             { to: '/calendar', icon: 'calendar_month', label: 'Calendar' },
@@ -591,19 +591,19 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
                 <>
                   <span
                     aria-hidden="true"
-                    className={`absolute top-0 left-1/2 -translate-x-1/2 w-7 h-[2px] rounded-b-full bg-light-primary dark:bg-dark-primary transition-opacity duration-200 ease-out motion-reduce:transition-none ${
+                    className={`absolute top-0 left-1/2 -translate-x-1/2 w-6 h-[2px] rounded-b-full bg-light-primary dark:bg-dark-primary transition-opacity duration-200 ease-out motion-reduce:transition-none ${
                       isActive ? 'opacity-100' : 'opacity-0'
                     }`}
                   />
                   <span
-                    className={`material-symbols-outlined text-[20px] transition-transform duration-200 ease-out ${
+                    className={`material-symbols-outlined text-[19px] transition-transform duration-200 ease-out ${
                       isActive ? 'material-symbols-filled' : ''
                     }`}
                     aria-hidden="true"
                   >
                     {tab.icon}
                   </span>
-                  <span className="font-label text-[10.5px] leading-3 font-medium tracking-tight truncate max-w-full px-0.5">
+                  <span className="font-label text-[10px] leading-3 font-medium tracking-tight truncate max-w-full px-0.5">
                     {tab.label}
                   </span>
                 </>
