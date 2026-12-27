@@ -329,6 +329,9 @@ export function calculateEventLifecycleStatus(
   if (params.lifecycleStatus === 'Cancelled') {
     return 'Cancelled';
   }
+  if (params.lifecycleStatus === 'Completed') {
+    return 'Completed';
+  }
 
   const { nowMs, todayIso } = getNowIst(now);
 

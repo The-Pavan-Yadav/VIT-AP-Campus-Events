@@ -156,6 +156,7 @@ test('eventLifecycle handles inverted endDateTime typo (fafafa case) and IST lif
   const now = new Date('2026-12-28T01:00:00+05:30');
 
   // Inverted endDateTime year typo (like live fafafa: start 2027-01-01, end 2026-01-01)
+  // without a stored Completed override must NOT falsely compute Completed.
   const invertedStatus = calculateEventLifecycleStatus(
     {
       isoDate: '2027-01-01',
@@ -167,7 +168,20 @@ test('eventLifecycle handles inverted endDateTime typo (fafafa case) and IST lif
   );
   assert.equal(invertedStatus, 'Upcoming');
 
-  // Explicit manual Completed override is still preserved by registration state
+  // Explicit stored/manual Completed override is consistently preserved everywhere
+  // so Discover, Calendar, and Event Details never disagree.
+  assert.equal(
+    calculateEventLifecycleStatus(
+      {
+        isoDate: '2027-01-01',
+        startDateTime: '2027-01-01T09:00',
+        endDateTime: '2026-01-01T17:00',
+        lifecycleStatus: 'Completed',
+      },
+      now,
+    ),
+    'Completed',
+  );
   const manualCompleted = getEventRegistrationState(
     {
       isoDate: '2027-01-01',
