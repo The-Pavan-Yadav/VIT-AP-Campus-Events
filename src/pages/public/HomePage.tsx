@@ -6,7 +6,13 @@ import { MobileEventCard } from '../../components/common/MobileEventCard';
 import { Modal } from '../../components/common/Modal';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
-import { formatIstShortBannerDate } from '../../lib/eventLifecycle';
+import { useIstClock } from '../../hooks/useIstClock';
+import { formatEventCount } from '../../lib/eventFormatting';
+import {
+  calculateEventLifecycleStatus,
+  formatIstShortBannerDate,
+  getEventRegistrationState,
+} from '../../lib/eventLifecycle';
 import { FALLBACK_PUBLIC_FILTER_CATEGORIES } from '../../lib/firestoreData';
 import { EventCategory, OdStatus } from '../../types';
 
@@ -40,17 +46,23 @@ export function HomePage() {
     return ['All', ...list];
   }, [categories]);
 
-  const istTodayLabel = useMemo(() => formatIstShortBannerDate(), []);
+  const istNow = useIstClock();
+  const istTodayLabel = useMemo(() => formatIstShortBannerDate(istNow), [istNow]);
 
   const publishedEvents = useMemo(
     () =>
-      events.filter(
-        (e) =>
-          e.publishState === 'Published' &&
-          e.lifecycleStatus !== 'Cancelled' &&
-          e.lifecycleStatus !== 'Completed',
-      ),
-    [events],
+      events
+        .map((e) => {
+          const liveLifecycle = calculateEventLifecycleStatus(e, istNow);
+          return liveLifecycle === e.lifecycleStatus ? e : { ...e, lifecycleStatus: liveLifecycle };
+        })
+        .filter(
+          (e) =>
+            e.publishState === 'Published' &&
+            e.lifecycleStatus !== 'Cancelled' &&
+            e.lifecycleStatus !== 'Completed',
+        ),
+    [events, istNow],
   );
 
   const featuredEvents = orderedFeaturedEvents;
@@ -71,9 +83,14 @@ export function HomePage() {
   }, [publishedEvents, selectedCategory, dateFilter, odFilter, search]);
 
   const todayEvents = filteredEvents.filter((e) => e.lifecycleStatus === 'Happening Today');
-  const closingSoonEvents = filteredEvents.filter((e) => e.lifecycleStatus === 'Closing Soon');
+  const closingSoonEvents = filteredEvents.filter((e) => {
+    if (e.lifecycleStatus === 'Happening Today') return false;
+    return getEventRegistrationState(e, istNow).status === 'closing-soon';
+  });
   const upcomingEvents = filteredEvents.filter(
-    (e) => e.lifecycleStatus !== 'Happening Today' && e.lifecycleStatus !== 'Closing Soon',
+    (e) =>
+      e.lifecycleStatus !== 'Happening Today' &&
+      getEventRegistrationState(e, istNow).status !== 'closing-soon',
   );
 
   const hasActiveSheetFilter = dateFilter !== 'all' || odFilter !== 'all';
@@ -356,7 +373,7 @@ export function HomePage() {
               onClick={() => setFilterSheetOpen(false)}
               className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
             >
-              Show {filteredEvents.length} events
+              Show {formatEventCount(filteredEvents.length)}
             </button>
           </div>
         </div>
@@ -537,7 +554,7 @@ export function HomePage() {
                       Happening Today &amp; Closing Soon
                     </h2>
                     <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                      {todayEvents.length + closingSoonEvents.length} events
+                      {formatEventCount(todayEvents.length + closingSoonEvents.length)}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 lg:gap-4">
@@ -555,7 +572,7 @@ export function HomePage() {
                       Upcoming &amp; Recently Announced
                     </h2>
                     <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                      {upcomingEvents.length} events
+                      {formatEventCount(upcomingEvents.length)}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 lg:gap-4">

@@ -4,6 +4,7 @@ import { LifecycleBadge } from '../../components/common/LifecycleBadge';
 import { OdBadge } from '../../components/common/OdBadge';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
+import { formatEventCount } from '../../lib/eventFormatting';
 import {
   formatIstDisplayDate,
   getEventIstCalendarDays,
@@ -414,7 +415,7 @@ export function CalendarPage() {
                 {agendaHeading}
               </h2>
               <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0">
-                {agendaEvents.length} {agendaEvents.length === 1 ? 'event' : 'events'}
+                {formatEventCount(agendaEvents.length)}
               </span>
             </div>
 

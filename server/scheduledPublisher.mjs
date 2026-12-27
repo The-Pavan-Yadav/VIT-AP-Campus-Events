@@ -36,15 +36,25 @@ export function parseIstDateTimeServer(value) {
   return Date.parse(trimmed);
 }
 
+export function parseIstDeadlineMsServer(value) {
+  if (!value || typeof value !== 'string') return NaN;
+  const trimmed = value.trim();
+  if (!trimmed) return NaN;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return Date.parse(`${trimmed}T23:59:59.999+05:30`);
+  }
+  return parseIstDateTimeServer(trimmed);
+}
+
 export function computeIstLifecycleServer(data, now = new Date()) {
   if (data.lifecycleStatus === 'Cancelled') return 'Cancelled';
   const { nowMs, todayIso } = getIstParts(now);
 
   const startStr = data.startDateTime || (data.isoDate ? `${data.isoDate}T00:00` : '');
-  const endStr = data.endDateTime || (data.isoDate ? `${data.isoDate}T23:59` : '');
+  const endStr = data.endDateTime || (data.isoDate ? `${data.isoDate}T23:59:59` : '');
   const startMs = parseIstDateTimeServer(startStr);
   const endMs = parseIstDateTimeServer(endStr);
-  const deadlineMs = parseIstDateTimeServer(data.registrationDeadlineIso);
+  const deadlineMs = parseIstDeadlineMsServer(data.registrationDeadlineIso);
 
   if (!Number.isNaN(endMs) && endMs < nowMs) return 'Completed';
   const startDay = startStr ? String(startStr).split('T')[0] : data.isoDate;
@@ -54,6 +64,7 @@ export function computeIstLifecycleServer(data, now = new Date()) {
   ) {
     return 'Happening Today';
   }
+  if (data.lifecycleStatus === 'Registration Closed') return 'Registration Closed';
   if (!Number.isNaN(deadlineMs)) {
     if (deadlineMs < nowMs) return 'Registration Closed';
     if (deadlineMs - nowMs <= 48 * 3600 * 1000) return 'Closing Soon';

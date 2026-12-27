@@ -23,6 +23,7 @@ import {
   validateImageFileClient,
 } from '../../lib/imageUpload';
 import { adminAiApi } from '../../lib/superAdminApi';
+import { formatEntryFee, formatPrizePool } from '../../lib/eventFormatting';
 import { EventCategory, OdStatus } from '../../types';
 
 const CATEGORY_OPTIONS: EventCategory[] = [
@@ -1472,23 +1473,23 @@ export function AdminAiImportPage() {
                           </dd>
                         </div>
                       )}
-                      {livePreviewEvent.prizePool && (
+                      {formatPrizePool(livePreviewEvent.prizePool) && (
                         <div>
                           <dt className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                             Prize Pool
                           </dt>
-                          <dd className="font-mono text-light-on-surface dark:text-dark-on-surface">
-                            {livePreviewEvent.prizePool}
+                          <dd className="font-mono text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                            {formatPrizePool(livePreviewEvent.prizePool)}
                           </dd>
                         </div>
                       )}
-                      {livePreviewEvent.registrationFee && (
+                      {formatEntryFee(livePreviewEvent.registrationFee) && (
                         <div>
                           <dt className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            Registration Fee
+                            Entry Fee
                           </dt>
-                          <dd className="font-mono text-light-on-surface dark:text-dark-on-surface">
-                            {livePreviewEvent.registrationFee}
+                          <dd className="font-mono text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                            {formatEntryFee(livePreviewEvent.registrationFee)?.display}
                           </dd>
                         </div>
                       )}

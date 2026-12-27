@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal } from '../../components/common/Modal';
 import { AdminLayout } from '../../components/layouts/AdminLayout';
 import { useAppState } from '../../context/AppStateContext';
+import { formatEventCount } from '../../lib/eventFormatting';
 
 export function AdminCategoriesPage() {
   const { categories, events, ensureCollectionLoaded, toggleCategory, addCategory } =
@@ -59,7 +60,7 @@ export function AdminCategoriesPage() {
                   <div className="flex items-center gap-2">
                     <p className="font-title text-title-md">{cat.name}</p>
                     <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {count} events
+                      {formatEventCount(count)}
                     </span>
                   </div>
                   <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">

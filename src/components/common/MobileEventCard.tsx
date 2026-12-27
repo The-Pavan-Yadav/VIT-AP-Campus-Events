@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAppState } from '../../context/AppStateContext';
+import { useIstClock } from '../../hooks/useIstClock';
+import { getEventRegistrationState } from '../../lib/eventLifecycle';
 import { CampusEvent } from '../../types';
 import { EventPosterImage } from './EventPosterImage';
 import { OdBadge } from './OdBadge';
@@ -11,8 +13,10 @@ interface MobileEventCardProps {
 
 export function MobileEventCard({ event, slideMode = false }: MobileEventCardProps) {
   const { savedEventIds, toggleBookmark } = useAppState();
+  const now = useIstClock();
   const isSaved = savedEventIds.includes(event.id);
-  const isCompleted = event.lifecycleStatus === 'Completed';
+  const regState = getEventRegistrationState(event, now);
+  const isCompleted = regState.status === 'completed';
   const showPosterFrame = !isCompleted && Boolean(event.posterUrl);
   const shortDate = event.dateLabel.replace(/,?\s*20\d{2}$/, '');
 
@@ -61,12 +65,14 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
               <OdBadge status={event.odStatus} compact />
               <span
                 className={`shrink-0 font-mono text-[9.5px] font-medium ${
-                  event.lifecycleStatus === 'Registration Closed'
+                  regState.isClosed
                     ? 'text-light-error dark:text-dark-error'
-                    : 'text-light-primary dark:text-dark-primary'
+                    : regState.status === 'closing-soon'
+                      ? 'text-warning'
+                      : 'text-light-primary dark:text-dark-primary'
                 }`}
               >
-                {event.lifecycleStatus === 'Registration Closed' ? 'Closed' : 'Open'}
+                {regState.shortLabel}
               </span>
             </div>
             {event.venue && (
@@ -103,12 +109,14 @@ export function MobileEventCard({ event, slideMode = false }: MobileEventCardPro
         <Link
           to={`/events/${event.id}`}
           className={`inline-flex items-center justify-center h-6 px-2.5 rounded font-label text-[10.5px] font-medium transition-opacity hover:opacity-90 ${
-            slideMode
-              ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-              : 'bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary'
+            regState.isClosed
+              ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant'
+              : slideMode
+                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                : 'bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary'
           }`}
         >
-          {slideMode ? 'Register Now' : 'View'}
+          {regState.isClosed ? regState.shortLabel : slideMode ? 'Register Now' : 'View'}
         </Link>
       </div>
     </article>

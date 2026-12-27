@@ -4,6 +4,7 @@ import { Modal } from '../../components/common/Modal';
 import { useAppState } from '../../context/AppStateContext';
 import { useSuperAdminAuth } from '../../context/SuperAdminAuthContext';
 import { detectCorruptedHistoricalViews } from '../../lib/analyticsTracker';
+import { formatEventCount } from '../../lib/eventFormatting';
 import { superAdminApi } from '../../lib/superAdminApi';
 
 export function AdminAnalyticsPage() {
@@ -201,7 +202,7 @@ export function AdminAnalyticsPage() {
               {totalEventViews.toLocaleString()}
             </p>
             <span className="font-mono text-[10px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Across {allStatsEvents.length} events
+              Across {formatEventCount(allStatsEvents.length)}
             </span>
           </div>
 

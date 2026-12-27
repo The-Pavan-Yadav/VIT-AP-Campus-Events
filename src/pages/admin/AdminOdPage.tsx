@@ -107,7 +107,7 @@ export function AdminOdPage() {
         {hasMoreEvents && (
           <div className="px-gutter-md py-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2 bg-light-surface-container-low/50 dark:bg-dark-surface-container-low/50">
             <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Showing {events.length} active events
+              Showing {events.length} active {events.length === 1 ? 'event' : 'events'}
             </span>
             <button
               type="button"

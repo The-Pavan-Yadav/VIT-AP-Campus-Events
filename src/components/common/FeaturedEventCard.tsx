@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAppState } from '../../context/AppStateContext';
+import { useIstClock } from '../../hooks/useIstClock';
+import { getEventRegistrationState } from '../../lib/eventLifecycle';
 import { CampusEvent } from '../../types';
 import { EventPosterImage } from './EventPosterImage';
 import { OdBadge } from './OdBadge';
@@ -10,7 +12,9 @@ interface FeaturedEventCardProps {
 
 export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
   const { savedEventIds, toggleBookmark } = useAppState();
+  const now = useIstClock();
   const isSaved = savedEventIds.includes(event.id);
+  const regState = getEventRegistrationState(event, now);
   const shortDeadline = event.registrationDeadline.split('·')[0].trim();
   const dateTimeText = [event.dateLabel, event.timeLabel].filter(Boolean).join(' · ');
 
@@ -79,8 +83,8 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
                   <span className="material-symbols-outlined text-[12px] md:text-[13px] shrink-0" aria-hidden="true">
                     schedule
                   </span>
-                  <span className="font-mono text-[10.5px] md:text-[11px] leading-4 tabular-nums truncate">
-                    Closes {shortDeadline}
+                  <span className="font-mono text-[10px] md:text-[11px] leading-4 tabular-nums truncate">
+                    {regState.isClosed ? `Closed ${shortDeadline}` : `Closes ${shortDeadline}`}
                   </span>
                 </div>
               )}
@@ -91,9 +95,13 @@ export function FeaturedEventCard({ event }: FeaturedEventCardProps) {
         <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
           <Link
             to={`/events/${event.id}`}
-            className="inline-flex items-center justify-center gap-1 h-7 md:h-8 px-3 md:px-4 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change font-label text-[11px] md:text-[12px] font-medium whitespace-nowrap"
+            className={`inline-flex items-center justify-center gap-1 h-7 md:h-8 px-3 md:px-4 rounded-md hover:opacity-90 transition-opacity duration-state-change font-label text-[11px] md:text-[12px] font-medium whitespace-nowrap ${
+              regState.isClosed
+                ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant'
+                : 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+            }`}
           >
-            Register Now
+            {regState.buttonLabel}
           </Link>
 
           <button

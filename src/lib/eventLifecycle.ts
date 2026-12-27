@@ -95,6 +95,213 @@ export function formatIstShortBannerDate(now: Date = new Date()): string {
   }).format(now);
 }
 
+const MONTH_INDEX_BY_NAME: Record<string, string> = {
+  jan: '01',
+  january: '01',
+  feb: '02',
+  february: '02',
+  mar: '03',
+  march: '03',
+  apr: '04',
+  april: '04',
+  may: '05',
+  jun: '06',
+  june: '06',
+  jul: '07',
+  july: '07',
+  aug: '08',
+  august: '08',
+  sep: '09',
+  sept: '09',
+  september: '09',
+  oct: '10',
+  october: '10',
+  nov: '11',
+  november: '11',
+  dec: '12',
+  december: '12',
+};
+
+/**
+ * Parses a registration deadline strictly in IST (Asia/Kolkata, UTC+05:30).
+ * - Date-only values (`YYYY-MM-DD` or `DD Mon YYYY`) remain open until end of day (`23:59:59.999+05:30`).
+ * - Explicit times (`YYYY-MM-DDTHH:mm` or `DD Mon YYYY · HH:mm AM/PM`) are respected exactly.
+ * - Explicit timezone offsets (`Z` / `+HH:MM` / `-HH:MM`) are preserved.
+ * - Missing or unparseable deadlines return `NaN`.
+ */
+export function parseIstDeadlineMs(
+  registrationDeadlineIso?: string,
+  registrationDeadlineText?: string,
+): number {
+  const isoTrimmed = (registrationDeadlineIso ?? '').trim();
+  if (isoTrimmed) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(isoTrimmed)) {
+      return Date.parse(`${isoTrimmed}T23:59:59.999+05:30`);
+    }
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(isoTrimmed)) {
+      const withSeconds = isoTrimmed.length === 16 ? `${isoTrimmed}:00` : isoTrimmed;
+      return Date.parse(`${withSeconds}+05:30`);
+    }
+    const parsedIso = Date.parse(isoTrimmed);
+    if (!Number.isNaN(parsedIso)) return parsedIso;
+  }
+
+  const textTrimmed = (registrationDeadlineText ?? '').trim();
+  if (!textTrimmed) return NaN;
+
+  // Match formats like "27 Dec 2026" or "27 Dec 2026 · 05:30 PM" or "27 Dec 2026, 17:30 IST"
+  const match = textTrimmed.match(
+    /\b(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:\s*[·,|–-]\s*(\d{1,2}):(\d{2})(?:\s*(AM|PM))?)?/i,
+  );
+  if (!match) return NaN;
+
+  const day = match[1].padStart(2, '0');
+  const month = MONTH_INDEX_BY_NAME[match[2].toLowerCase()];
+  const year = match[3];
+  if (!month) return NaN;
+
+  if (!match[4]) {
+    return Date.parse(`${year}-${month}-${day}T23:59:59.999+05:30`);
+  }
+
+  let hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const ampm = match[6]?.toUpperCase();
+  if (!Number.isFinite(hour) || !Number.isFinite(minute) || minute < 0 || minute > 59) return NaN;
+
+  if (ampm === 'PM' && hour < 12) hour += 12;
+  if (ampm === 'AM' && hour === 12) hour = 0;
+  if (hour < 0 || hour > 23) return NaN;
+
+  return Date.parse(
+    `${year}-${month}-${day}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+05:30`,
+  );
+}
+
+export type RegistrationStateStatus =
+  | 'open'
+  | 'closing-soon'
+  | 'closed'
+  | 'completed'
+  | 'cancelled';
+
+export interface EventRegistrationState {
+  status: RegistrationStateStatus;
+  badgeLabel: string;
+  buttonLabel: string;
+  shortLabel: string;
+  isClosed: boolean;
+  isUnavailable: boolean;
+  deadlineMs: number | null;
+  hasExternalUrl: boolean;
+  canRegister: boolean;
+}
+
+/**
+ * Authoritative live IST registration state used identically across cards,
+ * Event Details, and registration filters.
+ * Respects manual `Registration Closed` / `Cancelled` controls and checks deadlines
+ * even when an event is currently `Happening Today`.
+ */
+export function getEventRegistrationState(
+  event: Partial<
+    Pick<
+      CampusEvent,
+      | 'startDateTime'
+      | 'endDateTime'
+      | 'isoDate'
+      | 'registrationDeadlineIso'
+      | 'registrationDeadline'
+      | 'lifecycleStatus'
+      | 'registrationUrl'
+    >
+  >,
+  now: Date = new Date(),
+): EventRegistrationState {
+  const hasExternalUrl = /^https?:\/\//i.test((event.registrationUrl ?? '').trim());
+  const nowMs = now.getTime();
+  const deadlineMs = parseIstDeadlineMs(event.registrationDeadlineIso, event.registrationDeadline);
+  const resolvedDeadline = Number.isNaN(deadlineMs) ? null : deadlineMs;
+
+  if (event.lifecycleStatus === 'Cancelled') {
+    return {
+      status: 'cancelled',
+      badgeLabel: 'Cancelled',
+      buttonLabel: 'Event Cancelled',
+      shortLabel: 'Cancelled',
+      isClosed: true,
+      isUnavailable: true,
+      deadlineMs: resolvedDeadline,
+      hasExternalUrl,
+      canRegister: false,
+    };
+  }
+
+  const effectiveEndStr =
+    event.endDateTime || (event.isoDate ? `${event.isoDate}T23:59:59` : '');
+  const endMs = parseIstDateTime(effectiveEndStr);
+  if (
+    event.lifecycleStatus === 'Completed' ||
+    (!Number.isNaN(endMs) && endMs < nowMs)
+  ) {
+    return {
+      status: 'completed',
+      badgeLabel: 'Completed',
+      buttonLabel: 'Event Completed',
+      shortLabel: 'Completed',
+      isClosed: true,
+      isUnavailable: true,
+      deadlineMs: resolvedDeadline,
+      hasExternalUrl,
+      canRegister: false,
+    };
+  }
+
+  // Respect explicit manual registration closed status OR elapsed IST deadline (even on event day)
+  if (
+    event.lifecycleStatus === 'Registration Closed' ||
+    (resolvedDeadline !== null && resolvedDeadline < nowMs)
+  ) {
+    return {
+      status: 'closed',
+      badgeLabel: 'Registration Closed',
+      buttonLabel: 'Registration Closed',
+      shortLabel: 'Closed',
+      isClosed: true,
+      isUnavailable: true,
+      deadlineMs: resolvedDeadline,
+      hasExternalUrl,
+      canRegister: false,
+    };
+  }
+
+  if (resolvedDeadline !== null && resolvedDeadline - nowMs <= 48 * 3600 * 1000) {
+    return {
+      status: 'closing-soon',
+      badgeLabel: 'Closing Soon',
+      buttonLabel: 'Register Now',
+      shortLabel: 'Closing Soon',
+      isClosed: false,
+      isUnavailable: false,
+      deadlineMs: resolvedDeadline,
+      hasExternalUrl,
+      canRegister: hasExternalUrl,
+    };
+  }
+
+  return {
+    status: 'open',
+    badgeLabel: 'Registration Open',
+    buttonLabel: 'Register Now',
+    shortLabel: 'Open',
+    isClosed: false,
+    isUnavailable: false,
+    deadlineMs: resolvedDeadline,
+    hasExternalUrl,
+    canRegister: hasExternalUrl,
+  };
+}
+
 /**
  * Computes authoritative event lifecycle status in IST (Asia/Kolkata).
  */
@@ -104,6 +311,7 @@ export function calculateEventLifecycleStatus(
     endDateTime?: string;
     isoDate?: string;
     registrationDeadlineIso?: string;
+    registrationDeadline?: string;
     lifecycleStatus?: EventLifecycleStatus;
   },
   now: Date = new Date(),
@@ -117,11 +325,14 @@ export function calculateEventLifecycleStatus(
   const effectiveStartStr =
     params.startDateTime || (params.isoDate ? `${params.isoDate}T00:00` : '');
   const effectiveEndStr =
-    params.endDateTime || (params.isoDate ? `${params.isoDate}T23:59` : '');
+    params.endDateTime || (params.isoDate ? `${params.isoDate}T23:59:59` : '');
 
   const startMs = parseIstDateTime(effectiveStartStr);
   const endMs = parseIstDateTime(effectiveEndStr);
-  const deadlineMs = parseIstDateTime(params.registrationDeadlineIso);
+  const deadlineMs = parseIstDeadlineMs(
+    params.registrationDeadlineIso,
+    params.registrationDeadline,
+  );
 
   if (!Number.isNaN(endMs) && endMs < nowMs) {
     return 'Completed';
@@ -133,6 +344,10 @@ export function calculateEventLifecycleStatus(
     (!Number.isNaN(startMs) && startMs <= nowMs && (Number.isNaN(endMs) || endMs >= nowMs))
   ) {
     return 'Happening Today';
+  }
+
+  if (params.lifecycleStatus === 'Registration Closed') {
+    return 'Registration Closed';
   }
 
   if (!Number.isNaN(deadlineMs)) {

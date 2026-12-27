@@ -349,5 +349,8 @@ test('stripPosterMetadataFieldsForPublic and Past Event UI cards stay text-only 
   );
   assert.ok(desktopCard.includes('!isCompleted && Boolean(event.posterUrl)'));
   assert.ok(mobileCard.includes('!isCompleted && Boolean(event.posterUrl)'));
-  assert.ok(detailsPage.includes("event.posterUrl && event.lifecycleStatus !== 'Completed'"));
+  assert.ok(
+    detailsPage.includes("Boolean(event.posterUrl) && liveLifecycleStatus !== 'Completed'") ||
+      detailsPage.includes("event.posterUrl && event.lifecycleStatus !== 'Completed'"),
+  );
 });
