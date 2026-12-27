@@ -172,7 +172,7 @@ export function HomePage() {
           <div
             role="group"
             aria-label="Event categories"
-            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 py-0.5 snap-x"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 scroll-px-3 py-1 snap-x"
           >
             {filterCategories.map((cat) => {
               const active = selectedCategory === cat;
