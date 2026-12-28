@@ -5,6 +5,7 @@ import { RequireStudent } from './components/auth/RequireStudent';
 import { RequireSuperAdmin } from './components/auth/RequireSuperAdmin';
 import { PublicAnalyticsTracker } from './components/analytics/PublicAnalyticsTracker';
 import { BrandLogo } from './components/common/BrandLogo';
+import { AppErrorBoundary } from './components/common/AppErrorBoundary';
 import { ToastBanner } from './components/common/ToastBanner';
 import { ScrollManager } from './components/routing/ScrollManager';
 import { AdminAuthProvider } from './context/AdminAuthContext';
@@ -12,6 +13,7 @@ import { AppStateProvider } from './context/AppStateContext';
 import { StudentAuthProvider } from './context/StudentAuthContext';
 import { SuperAdminAuthProvider } from './context/SuperAdminAuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { isChunkLoadError, triggerSingleChunkReload } from './lib/chunkRecovery';
 import { HomePage } from './pages/public/HomePage';
 
 function lazyNamed<T extends ComponentType<any>>(
@@ -19,8 +21,16 @@ function lazyNamed<T extends ComponentType<any>>(
   name: string,
 ) {
   return lazy(async () => {
-    const mod = await loader();
-    return { default: mod[name] as T };
+    try {
+      const mod = await loader();
+      return { default: mod[name] as T };
+    } catch (error) {
+      if (isChunkLoadError(error) && triggerSingleChunkReload()) {
+        // Keep Suspense mounted while the browser reloads into the latest bundle.
+        return new Promise<never>(() => undefined);
+      }
+      throw error;
+    }
   });
 }
 
@@ -123,8 +133,9 @@ export function App() {
               <BrowserRouter>
                 <ScrollManager />
                 <PublicAnalyticsTracker />
-                <Suspense fallback={<RouteFallback />}>
-                  <Routes>
+                <AppErrorBoundary>
+                  <Suspense fallback={<RouteFallback />}>
+                    <Routes>
             {/* Public & Student Discovery Portal */}
             <Route path="/" element={<HomePage />} />
             <Route path="/mobile" element={<Navigate to="/" replace />} />
@@ -393,8 +404,9 @@ export function App() {
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />
-                  </Routes>
-                </Suspense>
+                    </Routes>
+                  </Suspense>
+                </AppErrorBoundary>
                 <ToastBanner />
               </BrowserRouter>
             </AppStateProvider>

@@ -1,11 +1,24 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { AppErrorBoundary } from './components/common/AppErrorBoundary';
+import { triggerSingleChunkReload } from './lib/chunkRecovery';
 import './index.css';
+
+// Recover automatically (at most once per cooldown) if a stale tab requests a deleted Vite chunk after deploy.
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    if (triggerSingleChunkReload()) {
+      event.preventDefault();
+    }
+  });
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <AppErrorBoundary>
+      <App />
+    </AppErrorBoundary>
   </StrictMode>,
 );
 

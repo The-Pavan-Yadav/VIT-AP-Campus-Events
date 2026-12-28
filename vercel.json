@@ -31,6 +31,12 @@
   ],
   "headers": [
     {
+      "source": "/((?!api/|assets/|__/auth/|__/firebase/|.*\\.(?:png|jpg|jpeg|webp|svg|ico|css|js|json|txt|woff2?)$).*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
       "source": "/index.html",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
