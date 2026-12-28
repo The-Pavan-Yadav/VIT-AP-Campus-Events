@@ -42,7 +42,7 @@ export function MobileEventCard({
       }}
       aria-label={isSaved ? `Unsave ${event.title}` : `Save ${event.title}`}
       aria-pressed={isSaved}
-      className={`z-[3] inline-flex items-center justify-center w-7 h-7 min-[390px]:w-8 min-[390px]:h-8 rounded-full bg-white dark:bg-[#1E1E22] border border-black/[0.06] dark:border-white/[0.12] shadow-[0_2px_8px_rgba(24,24,27,0.12)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.45)] active:scale-95 transition-[transform,background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
+      className={`z-[4] inline-flex items-center justify-center w-7 h-7 min-[390px]:w-8 min-[390px]:h-8 rounded-full bg-white dark:bg-[#1E1E22] border border-black/[0.06] dark:border-white/[0.12] shadow-[0_2px_8px_rgba(24,24,27,0.12)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.45)] active:scale-95 transition-[transform,background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
         isSaved
           ? 'text-[#7C1D2E] dark:text-[#E26B78]'
           : 'text-light-on-surface dark:text-dark-on-surface'
@@ -63,7 +63,7 @@ export function MobileEventCard({
     <article
       className={`${
         slideMode ? 'w-[54%] sm:w-[44%] shrink-0 snap-start' : 'w-full'
-      } group/card relative flex flex-col h-full rounded-[16px] bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden shadow-[0_2px_8px_rgba(24,24,27,0.05),0_1px_2px_rgba(24,24,27,0.03)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.34)] active:bg-light-surface-container-low/40 dark:active:bg-dark-surface-container-low/40 transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none`}
+      } group/card relative flex flex-col h-full cursor-pointer rounded-[16px] bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden shadow-[0_2px_8px_rgba(24,24,27,0.05),0_1px_2px_rgba(24,24,27,0.03)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.34)] active:bg-light-surface-container-low/40 dark:active:bg-dark-surface-container-low/40 transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none`}
     >
       {/* Poster Section */}
       {showPosterFrame ? (
@@ -99,8 +99,8 @@ export function MobileEventCard({
         )
       )}
 
-      {/* Content Section */}
-      <div className={`relative flex-1 flex flex-col px-2.5 ${isCompleted ? 'pt-3' : 'pt-1.5'} pb-2.5 min-w-0`}>
+      {/* Content Section (no relative so stretched Link covers entire article) */}
+      <div className={`flex-1 flex flex-col px-2.5 ${isCompleted ? 'pt-3' : 'pt-1.5'} pb-2.5 min-w-0`}>
         {/* Category + Floating Date Badge Row */}
         <div className="flex items-end justify-between gap-1.5 min-w-0">
           {event.category ? (
@@ -117,7 +117,7 @@ export function MobileEventCard({
                 aria-hidden="true"
                 className={`${
                   !isCompleted ? '-mt-[24px]' : ''
-                } relative z-[2] shrink-0 rounded-[9px] min-[390px]:rounded-[10px] bg-light-surface dark:bg-[#222227] border border-light-outline-variant/90 dark:border-white/[0.10] shadow-[0_3px_10px_rgba(24,24,27,0.09),0_1px_2px_rgba(24,24,27,0.04)] dark:shadow-[0_4px_12px_rgba(0,0,0,0.45)] px-1.5 py-0.5 min-[360px]:py-1 min-[390px]:px-2 text-center min-w-[44px] min-[390px]:min-w-[52px]`}
+                } relative z-[2] pointer-events-none shrink-0 rounded-[9px] min-[390px]:rounded-[10px] bg-light-surface dark:bg-[#222227] border border-light-outline-variant/90 dark:border-white/[0.10] shadow-[0_3px_10px_rgba(24,24,27,0.09),0_1px_2px_rgba(24,24,27,0.04)] dark:shadow-[0_4px_12px_rgba(0,0,0,0.45)] px-1.5 py-0.5 min-[360px]:py-1 min-[390px]:px-2 text-center min-w-[44px] min-[390px]:min-w-[52px]`}
               >
                 <div
                   className={`font-title font-bold leading-[1.06] tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap ${
@@ -141,7 +141,7 @@ export function MobileEventCard({
         <h3 className="mt-1.5 font-title text-[13.5px] min-[360px]:text-[14px] leading-[18px] font-semibold tracking-[-0.015em] text-light-on-surface dark:text-dark-on-surface line-clamp-3">
           <Link
             to={`/events/${event.id}`}
-            className="after:absolute after:inset-0 after:z-[1] rounded-sm focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-light-primary dark:focus-visible:after:ring-dark-primary focus-visible:after:rounded-[16px]"
+            className="after:absolute after:inset-0 after:z-[3] rounded-sm focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-light-primary dark:focus-visible:after:ring-dark-primary focus-visible:after:rounded-[16px]"
           >
             {event.title}
           </Link>

@@ -45,7 +45,7 @@ export function DesktopEventCard({
       aria-label={isSaved ? `Remove ${event.title} from saved` : `Save ${event.title}`}
       aria-pressed={isSaved}
       title={isSaved ? 'Saved' : 'Save event'}
-      className={`z-[3] inline-flex items-center justify-center w-9 h-9 rounded-full bg-white dark:bg-[#1E1E22] border border-black/[0.06] dark:border-white/[0.12] shadow-[0_2px_8px_rgba(24,24,27,0.12)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.45)] hover:scale-[1.04] active:scale-95 transition-[transform,background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
+      className={`z-[4] inline-flex items-center justify-center w-9 h-9 rounded-full bg-white dark:bg-[#1E1E22] border border-black/[0.06] dark:border-white/[0.12] shadow-[0_2px_8px_rgba(24,24,27,0.12)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.45)] hover:scale-[1.04] active:scale-95 transition-[transform,background-color,color,box-shadow] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
         isSaved
           ? 'text-[#7C1D2E] dark:text-[#E26B78]'
           : 'text-light-on-surface dark:text-dark-on-surface hover:text-[#7C1D2E] dark:hover:text-[#E26B78]'
@@ -63,7 +63,7 @@ export function DesktopEventCard({
   );
 
   return (
-    <article className="group/card relative w-full h-full flex flex-col bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline/60 dark:hover:border-dark-outline/60 rounded-[18px] overflow-hidden shadow-[0_2px_10px_rgba(24,24,27,0.05),0_1px_2px_rgba(24,24,27,0.03)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.34)] hover:shadow-[0_10px_24px_-8px_rgba(24,24,27,0.12),0_2px_6px_-2px_rgba(24,24,27,0.05)] dark:hover:shadow-[0_12px_28px_-8px_rgba(0,0,0,0.52)] hover:-translate-y-0.5 transition-[transform,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+    <article className="group/card relative w-full h-full flex flex-col cursor-pointer bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-outline/60 dark:hover:border-dark-outline/60 rounded-[18px] overflow-hidden shadow-[0_2px_10px_rgba(24,24,27,0.05),0_1px_2px_rgba(24,24,27,0.03)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.34)] hover:shadow-[0_10px_24px_-8px_rgba(24,24,27,0.12),0_2px_6px_-2px_rgba(24,24,27,0.05)] dark:hover:shadow-[0_12px_28px_-8px_rgba(0,0,0,0.52)] hover:-translate-y-0.5 transition-[transform,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none motion-reduce:hover:translate-y-0">
       {/* Poster Section */}
       {showPosterFrame ? (
         <div className="relative aspect-[3/4] max-h-[380px] w-full bg-[#ECEAE4] dark:bg-[#232327] px-2 pt-2 pb-4 flex items-center justify-center overflow-hidden">
@@ -98,8 +98,8 @@ export function DesktopEventCard({
         )
       )}
 
-      {/* Content Section */}
-      <div className={`relative flex-1 flex flex-col px-4 ${isCompleted ? 'pt-4' : 'pt-2.5'} pb-3.5 min-w-0`}>
+      {/* Content Section (no relative so stretched Link covers entire article) */}
+      <div className={`flex-1 flex flex-col px-4 ${isCompleted ? 'pt-4' : 'pt-2.5'} pb-3.5 min-w-0`}>
         {/* Category + Floating Date Badge Row */}
         <div className="flex items-end justify-between gap-2.5 min-w-0">
           {event.category ? (
@@ -116,7 +116,7 @@ export function DesktopEventCard({
                 aria-hidden="true"
                 className={`${
                   !isCompleted ? '-mt-[34px]' : ''
-                } relative z-[2] shrink-0 rounded-[12px] bg-light-surface dark:bg-[#222227] border border-light-outline-variant/90 dark:border-white/[0.10] shadow-[0_4px_12px_rgba(24,24,27,0.08),0_1px_3px_rgba(24,24,27,0.04)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.45)] px-3 py-1.5 text-center min-w-[66px]`}
+                } relative z-[2] pointer-events-none shrink-0 rounded-[12px] bg-light-surface dark:bg-[#222227] border border-light-outline-variant/90 dark:border-white/[0.10] shadow-[0_4px_12px_rgba(24,24,27,0.08),0_1px_3px_rgba(24,24,27,0.04)] dark:shadow-[0_4px_14px_rgba(0,0,0,0.45)] px-3 py-1.5 text-center min-w-[66px]`}
               >
                 <div
                   className={`font-title font-bold leading-[1.08] tracking-[-0.025em] text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap ${
@@ -139,7 +139,7 @@ export function DesktopEventCard({
           <Link
             to={`/events/${event.id}`}
             onClick={previewOnly ? (e) => e.preventDefault() : undefined}
-            className="after:absolute after:inset-0 after:z-[1] rounded-sm focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-light-primary dark:focus-visible:after:ring-dark-primary focus-visible:after:rounded-[18px]"
+            className="after:absolute after:inset-0 after:z-[3] rounded-sm focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-light-primary dark:focus-visible:after:ring-dark-primary focus-visible:after:rounded-[18px]"
           >
             {event.title}
           </Link>
