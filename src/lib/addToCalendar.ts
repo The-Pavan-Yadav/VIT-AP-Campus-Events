@@ -55,6 +55,10 @@ function buildEventDescription(event: CalendarEventInput, eventUrl: string): str
     .join('\n');
 }
 
+function toUtcCompactStamp(ms: number): string {
+  return new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
 function toSafeIcsFilename(title: string, fallbackId: string): string {
   const slug = title
     .toLowerCase()
@@ -65,8 +69,57 @@ function toSafeIcsFilename(title: string, fallbackId: string): string {
 }
 
 /**
- * Builds a provider-neutral Android ACTION_INSERT calendar intent URI so the OS opens
- * the user's preferred/default calendar app with prefilled event details for confirmation.
+ * Builds a prefilled HTTPS Google Calendar TEMPLATE URL with accurate IST timezone
+ * and single-day / multi-day (timed or all-day) date ranges.
+ */
+export function buildGoogleCalendarUrl(event: CalendarEventInput, eventUrl = ''): string {
+  const url = new URL('https://calendar.google.com/calendar/render');
+  url.searchParams.set('action', 'TEMPLATE');
+  url.searchParams.set('text', event.title);
+  url.searchParams.set('ctz', 'Asia/Kolkata');
+
+  const startStr = event.startDateTime?.trim() || event.isoDate?.trim() || '';
+  const startMs = parseIstDateTime(startStr);
+  const hasStartTime = Boolean(event.startDateTime && event.startDateTime.includes('T'));
+  const rawEndMs = event.endDateTime?.trim() ? parseIstDateTime(event.endDateTime) : NaN;
+
+  if (!Number.isNaN(startMs)) {
+    if (hasStartTime) {
+      const endMs = !Number.isNaN(rawEndMs) && rawEndMs >= startMs ? rawEndMs : startMs + 3_600_000;
+      url.searchParams.set('dates', `${toUtcCompactStamp(startMs)}/${toUtcCompactStamp(endMs)}`);
+    } else {
+      const days = getEventIstCalendarDays(event);
+      const startIso = days[0] || event.isoDate;
+      const lastIso = days[days.length - 1] || startIso;
+      const lastUtc = Date.parse(`${lastIso}T00:00:00Z`);
+      if (startIso && !Number.isNaN(lastUtc)) {
+        const startCompact = startIso.replace(/-/g, '');
+        const exclusiveEndCompact = new Date(lastUtc + 86_400_000)
+          .toISOString()
+          .slice(0, 10)
+          .replace(/-/g, '');
+        url.searchParams.set('dates', `${startCompact}/${exclusiveEndCompact}`);
+      }
+    }
+  }
+
+  if (event.venue?.trim()) {
+    url.searchParams.set('location', event.venue.trim());
+  }
+
+  const description = buildEventDescription(event, eventUrl.trim());
+  if (description) {
+    url.searchParams.set('details', description);
+  }
+
+  return url.toString();
+}
+
+/**
+ * Builds a provider-neutral Android ACTION_INSERT calendar intent URI with
+ * `S.browser_fallback_url` set to the prefilled HTTPS Google Calendar link so Chromium
+ * opens the installed calendar app when available, or opens the prefilled webpage otherwise.
+ * Never downloads an `.ics` file on Android.
  */
 export function buildAndroidCalendarIntentUrl(
   event: CalendarEventInput,
@@ -100,6 +153,7 @@ export function buildAndroidCalendarIntentUrl(
   }
 
   const description = buildEventDescription(event, eventUrl.trim());
+  const fallbackUrl = buildGoogleCalendarUrl(event, eventUrl);
   const parts = [
     'action=android.intent.action.INSERT',
     'type=vnd.android.cursor.item/event',
@@ -115,6 +169,7 @@ export function buildAndroidCalendarIntentUrl(
   if (description) {
     parts.push(`S.description=${encodeURIComponent(description)}`);
   }
+  parts.push(`S.browser_fallback_url=${encodeURIComponent(fallbackUrl)}`);
 
   return `intent:#Intent;${parts.join(';')};end`;
 }
@@ -133,14 +188,16 @@ export function downloadIcsFile(event: CalendarEventInput, eventUrl = ''): void 
 }
 
 /**
- * Opens the device's default calendar handler directly without OAuth, provider branding,
- * or custom picker menus, falling back to an RFC 5545 `.ics` file when direct launch is unsupported.
+ * Opens the device's default calendar handler directly without OAuth or custom picker menus:
+ * - Android: ACTION_INSERT intent with native `S.browser_fallback_url` to Google Calendar HTTPS
+ *   (never downloads an `.ics` file automatically on Android).
+ * - iOS: inline `data:text/calendar` URI triggering the native Calendar confirmation sheet.
+ * - Desktop: RFC 5545 `.ics` file download for the OS default calendar app.
  */
 export function addEventToDefaultCalendar(
   event: CalendarEventInput,
   eventUrl: string,
-  onFallback?: () => void,
-): 'android-intent' | 'ios-native' | 'ics-download' {
+): 'android-intent' | 'android-web' | 'ios-native' | 'ics-download' {
   const platform = detectCalendarPlatform();
 
   if (platform === 'ios') {
@@ -153,40 +210,18 @@ export function addEventToDefaultCalendar(
   if (platform === 'android') {
     const intentUrl = buildAndroidCalendarIntentUrl(event, eventUrl);
     if (intentUrl) {
-      let handedOff = false;
-      const markHandedOff = () => {
-        handedOff = true;
-      };
-      const cleanup = () => {
-        document.removeEventListener('visibilitychange', onVisibility);
-        window.removeEventListener('pagehide', markHandedOff);
-        window.removeEventListener('blur', markHandedOff);
-      };
-      const onVisibility = () => {
-        if (document.visibilityState === 'hidden') markHandedOff();
-      };
-
-      document.addEventListener('visibilitychange', onVisibility);
-      window.addEventListener('pagehide', markHandedOff, { once: true });
-      window.addEventListener('blur', markHandedOff, { once: true });
-
       const link = document.createElement('a');
       link.href = intentUrl;
       link.style.display = 'none';
       document.body.appendChild(link);
       link.click();
       link.remove();
-
-      window.setTimeout(() => {
-        cleanup();
-        if (!handedOff && document.visibilityState === 'visible') {
-          downloadIcsFile(event, eventUrl);
-          onFallback?.();
-        }
-      }, 950);
-
       return 'android-intent';
     }
+
+    const webUrl = buildGoogleCalendarUrl(event, eventUrl);
+    window.open(webUrl, '_blank', 'noopener,noreferrer');
+    return 'android-web';
   }
 
   downloadIcsFile(event, eventUrl);

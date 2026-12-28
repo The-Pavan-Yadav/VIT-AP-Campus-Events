@@ -253,9 +253,7 @@ export function EventDetailsPage() {
 
   const handleAddToCalendar = () => {
     const eventUrl = typeof window !== 'undefined' ? window.location.href : '';
-    const method = addEventToDefaultCalendar(event, eventUrl, () => {
-      showToast('Calendar invite (.ics) downloaded', 'success');
-    });
+    const method = addEventToDefaultCalendar(event, eventUrl);
     if (method === 'ics-download') {
       showToast('Opening calendar invite (.ics)', 'success');
     }

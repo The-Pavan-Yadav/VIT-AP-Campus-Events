@@ -286,10 +286,9 @@ test('structural wiring checks for ScrollManager, SavedEventsPage, focus trap, a
   assert.match(detailsSrc, /normalizeRuleForComparison/);
 });
 
-test('addToCalendar detects platforms and emits valid IST Android calendar intents and ICS links', async () => {
-  const { buildAndroidCalendarIntentUrl, detectCalendarPlatform } = await import(
-    '../src/lib/addToCalendar.ts'
-  );
+test('addToCalendar detects platforms and emits valid IST Android intents, Google Calendar fallback URLs, and ICS links', async () => {
+  const { buildAndroidCalendarIntentUrl, buildGoogleCalendarUrl, detectCalendarPlatform } =
+    await import('../src/lib/addToCalendar.ts');
 
   assert.equal(
     detectCalendarPlatform('Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/131.0.0.0 Mobile'),
@@ -326,6 +325,49 @@ test('addToCalendar detects platforms and emits valid IST Android calendar inten
   assert.match(icsWithUrl, /X-WR-TIMEZONE:Asia\/Kolkata/);
   assert.match(icsWithUrl, /URL:https:\/\/vitap-campus-events\.vercel\.app\/events\/vasudaikam/);
 
+  // Timed Google Calendar fallback URL (exact IST instants in UTC + ctz=Asia/Kolkata)
+  const gcalUrl = new URL(
+    buildGoogleCalendarUrl(
+      {
+        id: 'vasudaikam',
+        title: 'Vasudaikam – Cultural Rally',
+        venue: 'Main Auditorium',
+        organizer: 'VITopia 2027',
+        odStatus: 'available',
+        isoDate: '2027-02-19',
+        startDateTime: '2027-02-19T09:30',
+        endDateTime: '2027-02-21T12:00',
+        shortDescription: 'Cultural rally',
+      },
+      eventUrl,
+    ),
+  );
+  assert.equal(gcalUrl.origin + gcalUrl.pathname, 'https://calendar.google.com/calendar/render');
+  assert.equal(gcalUrl.searchParams.get('action'), 'TEMPLATE');
+  assert.equal(gcalUrl.searchParams.get('text'), 'Vasudaikam – Cultural Rally');
+  assert.equal(gcalUrl.searchParams.get('ctz'), 'Asia/Kolkata');
+  assert.equal(gcalUrl.searchParams.get('dates'), '20270219T040000Z/20270221T063000Z');
+  assert.equal(gcalUrl.searchParams.get('location'), 'Main Auditorium');
+  assert.match(gcalUrl.searchParams.get('details') ?? '', /Event details: https:\/\/vitap-campus-events\.vercel\.app\/events\/vasudaikam/);
+
+  // All-day multi-day Google Calendar URL uses exclusive end date
+  const gcalAllDay = new URL(
+    buildGoogleCalendarUrl({
+      id: 'fest',
+      title: 'Campus Fest',
+      venue: '',
+      organizer: 'none',
+      odStatus: 'none',
+      isoDate: '2027-01-30',
+      startDateTime: '2027-01-30',
+      endDateTime: '2027-02-02',
+      shortDescription: '',
+    }),
+  );
+  assert.equal(gcalAllDay.searchParams.get('dates'), '20270130/20270203');
+  assert.equal(gcalAllDay.searchParams.get('location'), null);
+
+  // Android intent embeds S.browser_fallback_url pointing to the exact Google Calendar HTTPS link
   const timedIntent = buildAndroidCalendarIntentUrl(
     {
       id: 'vasudaikam',
@@ -347,6 +389,10 @@ test('addToCalendar detects platforms and emits valid IST Android calendar inten
   assert.match(timedIntent, /B\.allDay=false;/);
   assert.match(timedIntent, /S\.eventLocation=Main%20Auditorium/);
   assert.match(timedIntent, /Event%20details%3A%20https/);
+  const fallbackMatch = timedIntent.match(/S\.browser_fallback_url=([^;]+)/);
+  assert.ok(fallbackMatch, 'Android intent must include S.browser_fallback_url');
+  const decodedFallback = decodeURIComponent(fallbackMatch[1]);
+  assert.equal(decodedFallback, gcalUrl.toString());
 
   const allDayIntent = buildAndroidCalendarIntentUrl({
     id: 'fest',
@@ -363,4 +409,5 @@ test('addToCalendar detects platforms and emits valid IST Android calendar inten
   assert.match(allDayIntent, /B\.allDay=true;/);
   assert.match(allDayIntent, new RegExp(`l\\.beginTime=${Date.parse('2027-01-30T00:00:00Z')}`));
   assert.match(allDayIntent, new RegExp(`l\\.endTime=${Date.parse('2027-02-03T00:00:00Z')}`));
+  assert.match(allDayIntent, /S\.browser_fallback_url=https%3A%2F%2Fcalendar\.google\.com%2Fcalendar%2Frender/);
 });
