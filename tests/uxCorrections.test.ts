@@ -282,6 +282,85 @@ test('structural wiring checks for ScrollManager, SavedEventsPage, focus trap, a
   assert.match(modalSrc, /useModalFocusTrap/);
   assert.match(modalSrc, /createPortal/);
 
-  assert.match(detailsSrc, /buildEventIcsContent/);
+  assert.match(detailsSrc, /addEventToDefaultCalendar/);
   assert.match(detailsSrc, /normalizeRuleForComparison/);
+});
+
+test('addToCalendar detects platforms and emits valid IST Android calendar intents and ICS links', async () => {
+  const { buildAndroidCalendarIntentUrl, detectCalendarPlatform } = await import(
+    '../src/lib/addToCalendar.ts'
+  );
+
+  assert.equal(
+    detectCalendarPlatform('Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/131.0.0.0 Mobile'),
+    'android',
+  );
+  assert.equal(
+    detectCalendarPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1'),
+    'ios',
+  );
+  assert.equal(
+    detectCalendarPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 5),
+    'ios',
+  );
+  assert.equal(
+    detectCalendarPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0', 'Win32', 0),
+    'desktop',
+  );
+
+  const eventUrl = 'https://vitap-campus-events.vercel.app/events/vasudaikam';
+  const icsWithUrl = buildEventIcsContent(
+    {
+      id: 'vasudaikam',
+      title: 'Vasudaikam',
+      venue: 'Main Auditorium',
+      organizer: 'VITopia 2027',
+      odStatus: 'available',
+      isoDate: '2027-02-19',
+      startDateTime: '2027-02-19T09:30',
+      endDateTime: '2027-02-21T12:00',
+      shortDescription: 'Cultural rally',
+    },
+    { eventUrl },
+  );
+  assert.match(icsWithUrl, /X-WR-TIMEZONE:Asia\/Kolkata/);
+  assert.match(icsWithUrl, /URL:https:\/\/vitap-campus-events\.vercel\.app\/events\/vasudaikam/);
+
+  const timedIntent = buildAndroidCalendarIntentUrl(
+    {
+      id: 'vasudaikam',
+      title: 'Vasudaikam – Cultural Rally',
+      venue: 'Main Auditorium',
+      organizer: 'VITopia 2027',
+      odStatus: 'available',
+      isoDate: '2027-02-19',
+      startDateTime: '2027-02-19T09:30',
+      endDateTime: '2027-02-21T12:00',
+      shortDescription: 'Cultural rally',
+    },
+    eventUrl,
+  );
+  assert.ok(timedIntent);
+  assert.match(timedIntent, /^intent:#Intent;action=android\.intent\.action\.INSERT;type=vnd\.android\.cursor\.item\/event;/);
+  assert.match(timedIntent, new RegExp(`l\\.beginTime=${Date.parse('2027-02-19T09:30:00+05:30')}`));
+  assert.match(timedIntent, new RegExp(`l\\.endTime=${Date.parse('2027-02-21T12:00:00+05:30')}`));
+  assert.match(timedIntent, /B\.allDay=false;/);
+  assert.match(timedIntent, /S\.eventLocation=Main%20Auditorium/);
+  assert.match(timedIntent, /Event%20details%3A%20https/);
+
+  const allDayIntent = buildAndroidCalendarIntentUrl({
+    id: 'fest',
+    title: 'Campus Fest',
+    venue: '',
+    organizer: 'none',
+    odStatus: 'none',
+    isoDate: '2027-01-30',
+    startDateTime: '2027-01-30',
+    endDateTime: '2027-02-02',
+    shortDescription: '',
+  });
+  assert.ok(allDayIntent);
+  assert.match(allDayIntent, /B\.allDay=true;/);
+  assert.match(allDayIntent, new RegExp(`l\\.beginTime=${Date.parse('2027-01-30T00:00:00Z')}`));
+  assert.match(allDayIntent, new RegExp(`l\\.endTime=${Date.parse('2027-02-03T00:00:00Z')}`));
 });

@@ -9,8 +9,8 @@ import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { useIstClock } from '../../hooks/useIstClock';
 import { getEventMonetaryDetails } from '../../lib/eventFormatting';
+import { addEventToDefaultCalendar } from '../../lib/addToCalendar';
 import {
-  buildEventIcsContent,
   calculateEventLifecycleStatus,
   formatEventDateRange,
   formatEventDateTimeText,
@@ -251,16 +251,14 @@ export function EventDetailsPage() {
       hasCapacity,
   );
 
-  const handleDownloadIcs = () => {
-    const ics = buildEventIcsContent(event);
-    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${event.id}.ics`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Calendar invite (.ics) downloaded', 'success');
+  const handleAddToCalendar = () => {
+    const eventUrl = typeof window !== 'undefined' ? window.location.href : '';
+    const method = addEventToDefaultCalendar(event, eventUrl, () => {
+      showToast('Calendar invite (.ics) downloaded', 'success');
+    });
+    if (method === 'ics-download') {
+      showToast('Opening calendar invite (.ics)', 'success');
+    }
   };
 
   const regStatusPillClass =
@@ -838,13 +836,13 @@ export function EventDetailsPage() {
           <div className="pt-1 flex flex-col">
             <button
               type="button"
-              onClick={handleDownloadIcs}
+              onClick={handleAddToCalendar}
               className="inline-flex items-center gap-2 min-h-[44px] font-label text-[13px] font-semibold text-[#850E2A] dark:text-[#FF91A7] active:opacity-75 text-left"
             >
               <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                 calendar_add_on
               </span>
-              Add to Calendar (.ics)
+              Add to Calendar
             </button>
             <Link
               to={`/report-issue?event=${encodeURIComponent(event.title)}`}
@@ -1371,13 +1369,13 @@ export function EventDetailsPage() {
 
                 <button
                   type="button"
-                  onClick={handleDownloadIcs}
+                  onClick={handleAddToCalendar}
                   className="w-full inline-flex items-center justify-center gap-1.5 h-10 lg:h-9 px-3 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline/70 dark:hover:border-dark-outline/70 hover:bg-light-surface-container/60 dark:hover:bg-dark-surface-container/60 active:scale-[0.98] font-label text-[12.5px] font-medium transition-[background-color,border-color,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
                 >
                   <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                     calendar_add_on
                   </span>
-                  Add to Calendar (.ics)
+                  Add to Calendar
                 </button>
               </div>
             </div>

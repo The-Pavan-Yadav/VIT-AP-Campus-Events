@@ -614,18 +614,21 @@ export function buildEventIcsContent(
     | 'startDateTime'
     | 'endDateTime'
     | 'shortDescription'
-  >,
+  > & { description?: string },
+  options?: { eventUrl?: string },
 ): string {
   const startStr = event.startDateTime?.trim() || event.isoDate?.trim() || '';
   const startMs = parseIstDateTime(startStr);
   const rawEndMs = event.endDateTime?.trim() ? parseIstDateTime(event.endDateTime) : NaN;
   const hasStartTime = Boolean(event.startDateTime && event.startDateTime.includes('T'));
+  const eventUrl = options?.eventUrl?.trim() || '';
 
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//VIT-AP Campus Events//EN',
     'CALSCALE:GREGORIAN',
+    'X-WR-TIMEZONE:Asia/Kolkata',
     'BEGIN:VEVENT',
     `UID:${event.id}@vitap-campus-events`,
     `DTSTAMP:${toIcsUtcStamp(Date.now())}`,
@@ -655,14 +658,17 @@ export function buildEventIcsContent(
 
   lines.push(`SUMMARY:${escapeIcsText(event.title)}`);
   if (event.venue) lines.push(`LOCATION:${escapeIcsText(event.venue)}`);
+  if (eventUrl) lines.push(`URL:${eventUrl}`);
+  const descText = event.shortDescription?.trim() || event.description?.trim() || '';
   const descParts = [
     isValidOrganizerValue(event.organizer) ? `Organizer: ${event.organizer}` : '',
-    event.shortDescription?.trim() || '',
+    descText,
     event.odStatus === 'available'
       ? 'OD Available'
       : event.odStatus === 'none'
         ? 'No OD'
         : 'OD Not Confirmed',
+    eventUrl ? `Event details: ${eventUrl}` : '',
   ].filter(Boolean);
   if (descParts.length > 0) {
     lines.push(`DESCRIPTION:${escapeIcsText(descParts.join('\n'))}`);
