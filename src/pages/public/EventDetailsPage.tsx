@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { EventPosterImage } from '../../components/common/EventPosterImage';
 import { LifecycleBadge } from '../../components/common/LifecycleBadge';
 import { Modal } from '../../components/common/Modal';
@@ -14,6 +14,7 @@ import {
   calculateEventLifecycleStatus,
   formatEventDateRange,
   formatEventDateTimeText,
+  formatIstDisplayDate,
   getEventRegistrationState,
 } from '../../lib/eventLifecycle';
 import { isValidOrganizerValue } from '../../lib/firestoreData';
@@ -27,8 +28,73 @@ function normalizeRuleForComparison(text: string): string {
     .replace(/\s+/g, ' ');
 }
 
+function MobileAccordion({
+  id,
+  title,
+  defaultOpen = false,
+  children,
+}: {
+  id: string;
+  title: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const panelId = `mobile-acc-${id}`;
+
+  return (
+    <div className="border-t border-light-outline-variant dark:border-dark-outline-variant">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center justify-between gap-3 py-3 pr-0.5 text-left font-title text-[14px] leading-5 font-semibold text-light-on-surface dark:text-dark-on-surface active:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 rounded-sm"
+      >
+        <span>{title}</span>
+        <span
+          aria-hidden="true"
+          className={`material-symbols-outlined text-[20px] text-light-on-surface dark:text-dark-on-surface shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none ${
+            open ? 'rotate-180' : 'rotate-0'
+          }`}
+        >
+          expand_more
+        </span>
+      </button>
+      <div
+        id={panelId}
+        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${
+          open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+        }`}
+      >
+        <div className="overflow-hidden">
+          <div className="pb-3.5">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function formatMobileTimeOnly(value?: string): string {
+  if (!value) return '';
+  const trimmed = value.trim();
+  const isoMatch = trimmed.match(/T(\d{2}):(\d{2})/);
+  if (isoMatch) {
+    const h24 = Number(isoMatch[1]);
+    const min = isoMatch[2];
+    const ampm = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return `${h12}:${min} ${ampm} IST`;
+  }
+  if (/^\d{1,2}:\d{2}/.test(trimmed)) {
+    return /IST/i.test(trimmed) ? trimmed : `${trimmed} IST`;
+  }
+  return trimmed;
+}
+
 export function EventDetailsPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const {
     events,
     pastEvents,
@@ -121,11 +187,27 @@ export function EventDetailsPage() {
   const showPoster = Boolean(event.posterUrl) && liveLifecycleStatus !== 'Completed';
 
   const handleShare = async () => {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: event.title, url: window.location.href });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    }
     try {
       await navigator.clipboard.writeText(window.location.href);
       showToast('Event link copied to clipboard', 'success');
     } catch {
       showToast('Link ready to share');
+    }
+  };
+
+  const handleMobileBack = () => {
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/');
     }
   };
 
@@ -342,9 +424,519 @@ export function EventDetailsPage() {
     </div>
   );
 
+  const mobileStartTime =
+    formatMobileTimeOnly(event.startDateTime) || formatMobileTimeOnly(event.timeLabel);
+  const mobileEndTime = formatMobileTimeOnly(event.endDateTime);
+  const mobileOdTitle =
+    event.odStatus === 'available'
+      ? 'OD Available'
+      : event.odStatus === 'none'
+        ? 'No OD'
+        : 'OD Not Confirmed';
+  const mobileOdSubtext =
+    event.odStatus === 'available'
+      ? 'Follow the organizer’s instructions at the venue to record your attendance.'
+      : event.odStatus === 'none'
+        ? 'On Duty (OD) is not provided for this event.'
+        : 'On Duty (OD) availability has not been confirmed yet. Contact the organizer for updates.';
+  const mobileLifecycleColorClass =
+    liveLifecycleStatus === 'Completed'
+      ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+      : liveLifecycleStatus === 'Closing Soon'
+        ? 'text-warning dark:text-dark-on-warning-container'
+        : liveLifecycleStatus === 'Registration Closed' || liveLifecycleStatus === 'Cancelled'
+          ? 'text-light-error dark:text-dark-error'
+          : 'text-[#086C43] dark:text-[#98EEC2]';
+  const mobileOdBoxClass =
+    event.odStatus === 'available'
+      ? 'bg-[#D7FCE9] dark:bg-[#0D3427] border-[#098050] dark:border-[#267954] text-[#086C43] dark:text-[#98EEC2]'
+      : event.odStatus === 'none'
+        ? 'bg-light-surface-container/70 dark:bg-dark-surface-container/70 border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant'
+        : 'bg-light-warning-container/45 dark:bg-dark-warning-container/30 border-warning/35 dark:border-dark-on-warning-container/35 text-light-on-warning-container dark:text-dark-on-warning-container';
+  const mobileScheduleStartLabel = dateRange.startIso
+    ? formatIstDisplayDate(dateRange.startIso).dateLabel
+    : '';
+  const mobileScheduleEndLabel = dateRange.endIso
+    ? formatIstDisplayDate(dateRange.endIso).dateLabel
+    : '';
+  const mobileHasDerivedSchedule =
+    event.schedule.length === 0 &&
+    Boolean(mobileScheduleStartLabel && (mobileStartTime || dateRange.isMultiDay));
+  const mobileHasSchedule = event.schedule.length > 0 || mobileHasDerivedSchedule;
+  const mobileBottomSubline =
+    liveLifecycleStatus === 'Completed'
+      ? 'Event completed'
+      : liveLifecycleStatus === 'Cancelled'
+        ? 'Event cancelled'
+        : regState.status === 'closed'
+          ? 'Registration closed'
+          : [
+              event.odStatus === 'available'
+                ? 'OD Available'
+                : event.odStatus === 'none'
+                  ? 'No OD'
+                  : 'OD Not Confirmed',
+              event.mode ? event.mode.split('(')[0].trim() : '',
+            ]
+              .filter(Boolean)
+              .join(' · ');
+
   return (
-    <PublicLayout>
-      <div className="max-w-7xl mx-auto px-3.5 md:px-gutter-lg pt-3.5 pb-20 md:py-6 flex flex-col gap-4 md:gap-5">
+    <PublicLayout hideHeaderOnMobile hideBottomNavOnMobile hideFooterOnMobile>
+      {/* DEDICATED MOBILE EVENT DETAILS VIEW (matches approved reference spec; md+ desktop unchanged below) */}
+      <div className="md:hidden min-h-[100dvh] flex flex-col bg-light-background dark:bg-dark-background text-light-on-surface dark:text-dark-on-surface">
+        {/* 01. Dedicated Sticky Mobile Header */}
+        <header
+          style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+          className="sticky top-0 z-30 bg-light-surface dark:bg-dark-surface border-b border-light-outline-variant dark:border-dark-outline-variant"
+        >
+          <div className="max-w-[500px] mx-auto px-4 min-h-[56px] flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={handleMobileBack}
+              aria-label="Back"
+              className="w-11 h-11 -ml-[9px] inline-flex items-center justify-center rounded-full text-light-on-surface dark:text-dark-on-surface active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary"
+            >
+              <span className="material-symbols-outlined text-[21px]" aria-hidden="true">
+                arrow_back
+              </span>
+            </button>
+            <strong className="flex-1 ml-0.5 font-title text-[14px] font-semibold tracking-[-0.01em] text-light-on-surface dark:text-dark-on-surface truncate">
+              Event Details
+            </strong>
+            <button
+              type="button"
+              aria-pressed={isSaved}
+              aria-label={isSaved ? 'Remove from saved events' : 'Save event'}
+              onClick={() => toggleBookmark(event.id)}
+              className={`w-11 h-11 inline-flex items-center justify-center rounded-full active:opacity-70 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary ${
+                isSaved
+                  ? 'text-[#850E2A] dark:text-[#FF91A7]'
+                  : 'text-light-on-surface dark:text-dark-on-surface'
+              }`}
+            >
+              <span
+                className={`material-symbols-outlined text-[21px] ${
+                  isSaved ? 'material-symbols-filled' : ''
+                }`}
+                aria-hidden="true"
+              >
+                bookmark
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label="Share event"
+              onClick={() => void handleShare()}
+              className="w-11 h-11 -mr-[10px] inline-flex items-center justify-center rounded-full text-light-on-surface dark:text-dark-on-surface active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary"
+            >
+              <span className="material-symbols-outlined text-[21px]" aria-hidden="true">
+                share
+              </span>
+            </button>
+          </div>
+        </header>
+
+        {/* Scrollable Content */}
+        <div className="w-full max-w-[500px] mx-auto px-4 pb-[calc(88px+env(safe-area-inset-bottom,0px))] flex-1">
+          {/* 02. Centered Portrait Poster */}
+          {showPoster && (
+            <button
+              type="button"
+              onClick={() => setPosterZoomOpen(true)}
+              aria-label={`View full poster for ${event.title}`}
+              className="relative grid place-items-center w-[min(51vw,224px)] mx-auto mt-3 mb-3.5 rounded-[16px] border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container/45 dark:bg-dark-surface-container/45 overflow-hidden active:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-background dark:focus-visible:ring-offset-dark-background"
+            >
+              <EventPosterImage
+                src={event.posterUrl}
+                alt={event.title}
+                sizes="224px"
+                priority
+                width={224}
+                height={336}
+                className="w-full h-auto max-h-[336px] object-contain block"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute z-[5] bottom-[7px] right-[7px] inline-flex items-center gap-[5px] bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-full px-[9px] py-[4px] font-label text-[11px] font-semibold leading-none text-light-on-surface dark:text-dark-on-surface"
+              >
+                <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                  zoom_in
+                </span>
+                Zoom
+              </span>
+            </button>
+          )}
+
+          {/* 03. Event Category, Status, Title & Organizer */}
+          <div className={showPoster ? '' : 'pt-4'}>
+            <div className="flex flex-wrap items-center gap-2 font-label text-[11px] font-semibold leading-4">
+              {event.category && (
+                <span className="text-[#850E2A] dark:text-[#FF91A7]">{event.category}</span>
+              )}
+              {event.category && (
+                <span
+                  aria-hidden="true"
+                  className="w-[3px] h-[3px] rounded-full bg-light-on-surface-variant dark:bg-dark-on-surface-variant"
+                />
+              )}
+              <span className={mobileLifecycleColorClass}>{liveLifecycleStatus}</span>
+            </div>
+
+            <h1 className="font-display text-[clamp(17px,4.52vw,21px)] leading-[1.25] tracking-[-0.028em] font-semibold text-light-on-surface dark:text-dark-on-surface mt-[9px] mb-[7px] [text-wrap:balance]">
+              {event.title}
+            </h1>
+
+            {hasValidOrganizer && (
+              <div className="flex items-center gap-1.5 font-body text-[12px] leading-4 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span
+                  className="material-symbols-outlined text-[17px] text-[#850E2A] dark:text-[#FF91A7] shrink-0"
+                  aria-hidden="true"
+                >
+                  groups
+                </span>
+                <span className="min-w-0">{event.organizer}</span>
+              </div>
+            )}
+          </div>
+
+          {/* 04. Dedicated OD Information Panel */}
+          <div
+            className={`mt-[13px] mb-3 rounded-[16px] border px-3 py-2 flex items-center gap-2.5 text-[11.5px] leading-[1.36] ${mobileOdBoxClass}`}
+          >
+            <span className="material-symbols-outlined text-[19px] shrink-0" aria-hidden="true">
+              {event.odStatus === 'available'
+                ? 'verified'
+                : event.odStatus === 'none'
+                  ? 'block'
+                  : 'schedule'}
+            </span>
+            <div className="min-w-0">
+              <strong className="block font-title text-[13px] leading-[1.25] font-semibold mb-[1px]">
+                {mobileOdTitle}
+              </strong>
+              <span>{mobileOdSubtext}</span>
+            </div>
+          </div>
+
+          {/* 05. Two-Column Event Information Card */}
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-[9px] rounded-[17px] bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant p-3 mb-3 text-[12px] leading-[1.36]">
+            {dateRange.label && (
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <dt className="font-label text-[11.5px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-[1px]">
+                  Date
+                </dt>
+                <dd className="m-0 text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                  {dateRange.label}
+                </dd>
+              </div>
+            )}
+            {mobileStartTime && (
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <dt className="font-label text-[11.5px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-[1px]">
+                  {event.startDateTime ? 'Start time' : 'Time'}
+                </dt>
+                <dd className="m-0 text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                  {mobileStartTime}
+                </dd>
+              </div>
+            )}
+            {event.mode && (
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <dt className="font-label text-[11.5px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-[1px]">
+                  Mode
+                </dt>
+                <dd className="m-0 text-light-on-surface dark:text-dark-on-surface">{event.mode}</dd>
+              </div>
+            )}
+            {event.registrationDeadline && (
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <dt
+                  className={`font-label text-[11.5px] font-semibold mb-[1px] ${
+                    regState.isClosed
+                      ? 'text-[#A01C2B] dark:text-[#FFA3A4]'
+                      : regState.status === 'closing-soon'
+                        ? 'text-warning dark:text-dark-on-warning-container'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                  }`}
+                >
+                  Deadline
+                </dt>
+                <dd className="m-0 text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                  {event.registrationDeadline}
+                </dd>
+              </div>
+            )}
+            {entryFee && (
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <dt className="font-label text-[11.5px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-[1px]">
+                  Registration fee
+                </dt>
+                <dd className="m-0 text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                  {entryFee.display}
+                </dd>
+              </div>
+            )}
+            {event.eligibility && (
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <dt className="font-label text-[11.5px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-[1px]">
+                  Eligibility
+                </dt>
+                <dd className="m-0 text-light-on-surface dark:text-dark-on-surface">
+                  {event.eligibility}
+                </dd>
+              </div>
+            )}
+            {event.venue && (
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <dt className="font-label text-[11.5px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-[1px]">
+                  Venue
+                </dt>
+                <dd className="m-0 text-light-on-surface dark:text-dark-on-surface">{event.venue}</dd>
+              </div>
+            )}
+            {hasTeamSize && (
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <dt className="font-label text-[11.5px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-[1px]">
+                  Team size
+                </dt>
+                <dd className="m-0 text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                  {event.minTeamSize && event.maxTeamSize
+                    ? `${event.minTeamSize}–${event.maxTeamSize}`
+                    : `${event.minTeamSize ?? event.maxTeamSize}`}{' '}
+                  members
+                </dd>
+              </div>
+            )}
+            {hasCapacity && (
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <dt className="font-label text-[11.5px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-[1px]">
+                  Capacity
+                </dt>
+                <dd className="m-0 text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                  {event.capacity} seats/teams
+                </dd>
+              </div>
+            )}
+            {prizePool && (
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <dt className="font-label text-[11.5px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-[1px]">
+                  Prize pool
+                </dt>
+                <dd className="m-0 text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                  {prizePool}
+                </dd>
+              </div>
+            )}
+          </dl>
+
+          {/* 06. Expandable Accordion Sections */}
+          <div className="border-b border-light-outline-variant dark:border-dark-outline-variant">
+            {(event.shortDescription?.trim() || event.description?.trim()) && (
+              <MobileAccordion id="about" title="About the Event" defaultOpen>
+                <div className="flex flex-col gap-2 font-body text-[13px] leading-[1.6] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {event.shortDescription && (
+                    <p className="text-light-on-surface dark:text-dark-on-surface font-medium">
+                      {event.shortDescription}
+                    </p>
+                  )}
+                  {event.description && event.description !== event.shortDescription && (
+                    <p className="whitespace-pre-line">{event.description}</p>
+                  )}
+                </div>
+              </MobileAccordion>
+            )}
+
+            {mobileHasSchedule && (
+              <MobileAccordion id="schedule" title="Event Schedule">
+                {event.schedule.length > 0 ? (
+                  <div className="flex flex-col gap-2.5">
+                    {event.schedule.map((slot) => (
+                      <div key={slot.time + slot.title} className="flex items-start gap-3">
+                        {slot.time && (
+                          <span className="font-mono text-[11.5px] leading-5 font-medium text-[#850E2A] dark:text-[#FF91A7] tabular-nums shrink-0 w-[68px]">
+                            {slot.time}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <span className="block font-title text-[13px] font-semibold text-light-on-surface dark:text-dark-on-surface">
+                            {slot.title}
+                          </span>
+                          {slot.detail && (
+                            <span className="block font-body text-[12.5px] leading-[1.5] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                              {slot.detail}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="font-body text-[13px] leading-[1.6] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    {mobileScheduleStartLabel}
+                    {mobileStartTime ? ` · ${mobileStartTime}` : ''}
+                    {dateRange.isMultiDay ? ' — Begins' : ''}
+                    {dateRange.isMultiDay && mobileScheduleEndLabel && (
+                      <>
+                        <br />
+                        {mobileScheduleEndLabel}
+                        {mobileEndTime ? ` · ${mobileEndTime}` : ''} — Ends
+                      </>
+                    )}
+                  </p>
+                )}
+              </MobileAccordion>
+            )}
+
+            {distinctRules.length > 0 && (
+              <MobileAccordion id="rules" title="Rules and Regulations">
+                <ul className="list-disc pl-5 flex flex-col gap-1.5 font-body text-[13px] leading-[1.55] text-light-on-surface-variant dark:text-dark-on-surface-variant marker:text-[#850E2A]/70 dark:marker:text-[#FF91A7]/70">
+                  {distinctRules.map((rule) => (
+                    <li key={rule}>{rule}</li>
+                  ))}
+                </ul>
+              </MobileAccordion>
+            )}
+
+            <MobileAccordion id="od" title="OD Details">
+              <p className="font-body text-[13px] leading-[1.6] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {event.odStatus === 'available'
+                  ? 'On Duty (OD) is available for this event. Follow the organizer’s verification instructions at the venue to record your attendance.'
+                  : event.odStatus === 'none'
+                    ? 'On Duty (OD) is not provided for this event.'
+                    : 'On Duty (OD) availability has not been confirmed yet. Check back later or contact the organizer for updates.'}
+              </p>
+            </MobileAccordion>
+
+            {hasOrganizerSection && (
+              <MobileAccordion id="organizer" title="Organizer and Contact">
+                <div className="flex flex-col gap-1.5 font-body text-[13px] leading-[1.55] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {hasValidOrganizer && (
+                    <span className="font-medium text-light-on-surface dark:text-dark-on-surface">
+                      {event.organizer}
+                    </span>
+                  )}
+                  {hasContactName && <span>{event.organizerContactName}</span>}
+                  {hasContactEmail && (
+                    <a
+                      href={`mailto:${event.organizerEmail}`}
+                      className="text-[#850E2A] dark:text-[#FF91A7] hover:underline break-all"
+                    >
+                      {event.organizerEmail}
+                    </a>
+                  )}
+                  {hasContactPhone && (
+                    <a
+                      href={`tel:${event.organizerPhone?.replace(/\s+/g, '')}`}
+                      className="text-[#850E2A] dark:text-[#FF91A7] hover:underline tabular-nums"
+                    >
+                      {event.organizerPhone}
+                    </a>
+                  )}
+                  {event.officialAnnouncementUrl && (
+                    <a
+                      href={event.officialAnnouncementUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 pt-1 font-label text-[12.5px] font-semibold text-[#850E2A] dark:text-[#FF91A7] hover:underline"
+                    >
+                      <span>Official announcement</span>
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        open_in_new
+                      </span>
+                    </a>
+                  )}
+                </div>
+              </MobileAccordion>
+            )}
+          </div>
+
+          {/* Secondary Utility Links */}
+          <div className="pt-1 flex flex-col">
+            {regState.canRegister && (
+              <button
+                type="button"
+                onClick={handleDownloadIcs}
+                className="inline-flex items-center gap-2 min-h-[44px] font-label text-[13px] font-semibold text-[#850E2A] dark:text-[#FF91A7] active:opacity-75 text-left"
+              >
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  calendar_add_on
+                </span>
+                Add to Calendar (.ics)
+              </button>
+            )}
+            <Link
+              to={`/report-issue?event=${encodeURIComponent(event.title)}`}
+              className="inline-flex items-center gap-2 min-h-[44px] font-label text-[13px] font-semibold text-[#850E2A] dark:text-[#FF91A7] active:opacity-75"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                bug_report
+              </span>
+              Report an incorrect link, date, or OD detail
+            </Link>
+          </div>
+        </div>
+
+        {/* 07. Dedicated Fixed Bottom Action Bar */}
+        <footer
+          style={{ paddingBottom: 'calc(10px + env(safe-area-inset-bottom, 0px))' }}
+          className="fixed bottom-0 inset-x-0 z-40 bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant pt-[10px]"
+        >
+          <div className="max-w-[500px] mx-auto px-4 flex items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <strong className="block font-title text-[14px] leading-tight font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
+                {entryFee ? entryFee.display : regState.badgeLabel}
+              </strong>
+              <small className="block font-body text-[11px] leading-[1.3] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                {mobileBottomSubline}
+              </small>
+            </div>
+
+            {regState.canRegister ? (
+              <button
+                type="button"
+                onClick={openOfficialRegistration}
+                className="shrink-0 flex-1 max-w-[238px] min-h-[44px] px-2.5 min-[390px]:px-3 rounded-[12px] bg-[#890D2B] dark:bg-[#9D1537] text-white font-label text-[11.5px] min-[390px]:text-[12.5px] font-semibold inline-flex items-center justify-center gap-1 min-[390px]:gap-1.5 whitespace-nowrap active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface"
+              >
+                <span>Register on Official Portal</span>
+                <span className="material-symbols-outlined text-[15px] min-[390px]:text-[16px] shrink-0" aria-hidden="true">
+                  open_in_new
+                </span>
+              </button>
+            ) : regState.status === 'closed' ? (
+              <button
+                type="button"
+                onClick={handleDownloadIcs}
+                className="shrink-0 w-[54%] min-w-[152px] min-h-[44px] px-3 rounded-[12px] bg-[#890D2B] dark:bg-[#9D1537] text-white font-label text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface"
+              >
+                <span>Add to Calendar</span>
+                <span className="material-symbols-outlined text-[17px] shrink-0" aria-hidden="true">
+                  calendar_add_on
+                </span>
+              </button>
+            ) : liveLifecycleStatus === 'Completed' || liveLifecycleStatus === 'Cancelled' ? (
+              <button
+                type="button"
+                disabled
+                className="shrink-0 w-[54%] min-w-[152px] min-h-[44px] px-3 rounded-[12px] bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+              >
+                <span>{regState.buttonLabel}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="shrink-0 w-[54%] min-w-[152px] min-h-[44px] px-3 rounded-[12px] bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+              >
+                <span>Link Unavailable</span>
+              </button>
+            )}
+          </div>
+        </footer>
+      </div>
+
+      {/* EXISTING TABLET & DESKTOP EVENT DETAILS VIEW (preserved verbatim on md+) */}
+      <div className="hidden md:flex max-w-7xl mx-auto px-3.5 md:px-gutter-lg pt-3.5 pb-20 md:py-6 flex-col gap-4 md:gap-5">
         {/* Breadcrumb */}
         <nav
           aria-label="Breadcrumb"

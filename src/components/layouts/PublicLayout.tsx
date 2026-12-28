@@ -8,6 +8,8 @@ import { BrandLogo } from '../common/BrandLogo';
 interface PublicLayoutProps {
   children: React.ReactNode;
   hideFooterOnMobile?: boolean;
+  hideHeaderOnMobile?: boolean;
+  hideBottomNavOnMobile?: boolean;
 }
 
 const DESKTOP_NAV_ITEMS = [
@@ -33,7 +35,12 @@ const MOBILE_DRAWER_ITEMS = [
 const FOCUS_RING_CLASS =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/50 dark:focus-visible:ring-dark-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface';
 
-export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLayoutProps) {
+export function PublicLayout({
+  children,
+  hideFooterOnMobile = false,
+  hideHeaderOnMobile = false,
+  hideBottomNavOnMobile = false,
+}: PublicLayoutProps) {
   const { theme, toggleTheme } = useTheme();
   const { savedEventIds, platformSettings } = useAppState();
   const { user, isStudent, emailVerified, needsOnboarding, studentProfile } = useStudentAuth();
@@ -177,7 +184,9 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
 
       {/* Sticky Top Header */}
       <header
-        className={`sticky top-0 z-40 h-14 md:h-[60px] backdrop-blur-md border-b transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none ${
+        className={`${
+          hideHeaderOnMobile ? 'hidden md:block ' : ''
+        }sticky top-0 z-40 h-14 md:h-[60px] backdrop-blur-md border-b transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none ${
           isScrolled
             ? 'bg-light-surface/95 dark:bg-dark-surface/95 border-light-outline-variant dark:border-dark-outline-variant shadow-[0_1px_2px_rgba(24,24,27,0.04),0_6px_16px_-10px_rgba(24,24,27,0.12)] dark:shadow-[0_1px_0_rgba(255,255,255,0.04),0_8px_20px_-10px_rgba(0,0,0,0.5)]'
             : 'bg-light-surface/95 dark:bg-dark-surface/95 border-light-outline-variant/80 dark:border-dark-outline-variant/80 shadow-none'
@@ -402,7 +411,13 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0 scroll-pt-14 md:scroll-pt-20">
+      <main
+        className={`flex-1 ${
+          hideBottomNavOnMobile
+            ? 'pb-0'
+            : 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0'
+        } scroll-pt-14 md:scroll-pt-20`}
+      >
         {children}
       </main>
 
@@ -558,6 +573,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
       </footer>
 
       {/* Mobile Bottom 5-Tab Navigation */}
+      {!hideBottomNavOnMobile && (
       <nav
         aria-label="Mobile navigation"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
@@ -612,6 +628,7 @@ export function PublicLayout({ children, hideFooterOnMobile = false }: PublicLay
           ))}
         </div>
       </nav>
+      )}
     </div>
   );
 }
