@@ -22,7 +22,7 @@ export function OdBadge({ status, compact = false, overlay = false }: OdBadgePro
         }`}
       >
         <span className={`material-symbols-outlined ${iconSize}`} aria-hidden="true">
-          verified_user
+          verified
         </span>
         OD Available
       </span>

@@ -184,7 +184,7 @@ export function getCardOdMeta(status: OdStatus): CardOdMeta {
   if (status === 'available') {
     return {
       label: 'OD Available',
-      icon: 'verified_user',
+      icon: 'verified',
       colorClass: 'text-[#166534] dark:text-[#4ADE80]',
     };
   }

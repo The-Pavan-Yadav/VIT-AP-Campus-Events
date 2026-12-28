@@ -1199,7 +1199,7 @@ export function EventDetailsPage() {
                   aria-hidden="true"
                 >
                   {event.odStatus === 'available'
-                    ? 'verified_user'
+                    ? 'verified'
                     : event.odStatus === 'none'
                       ? 'block'
                       : 'schedule'}
