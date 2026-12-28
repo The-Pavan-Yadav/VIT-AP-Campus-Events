@@ -463,23 +463,6 @@ export function EventDetailsPage() {
     event.schedule.length === 0 &&
     Boolean(mobileScheduleStartLabel && (mobileStartTime || dateRange.isMultiDay));
   const mobileHasSchedule = event.schedule.length > 0 || mobileHasDerivedSchedule;
-  const mobileBottomSubline =
-    liveLifecycleStatus === 'Completed'
-      ? 'Event completed'
-      : liveLifecycleStatus === 'Cancelled'
-        ? 'Event cancelled'
-        : regState.status === 'closed'
-          ? 'Registration closed'
-          : [
-              event.odStatus === 'available'
-                ? 'OD Available'
-                : event.odStatus === 'none'
-                  ? 'No OD'
-                  : 'OD Not Confirmed',
-              event.mode ? event.mode.split('(')[0].trim() : '',
-            ]
-              .filter(Boolean)
-              .join(' · ');
 
   return (
     <PublicLayout hideHeaderOnMobile hideBottomNavOnMobile hideFooterOnMobile>
@@ -853,18 +836,16 @@ export function EventDetailsPage() {
 
           {/* Secondary Utility Links */}
           <div className="pt-1 flex flex-col">
-            {regState.canRegister && (
-              <button
-                type="button"
-                onClick={handleDownloadIcs}
-                className="inline-flex items-center gap-2 min-h-[44px] font-label text-[13px] font-semibold text-[#850E2A] dark:text-[#FF91A7] active:opacity-75 text-left"
-              >
-                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                  calendar_add_on
-                </span>
-                Add to Calendar (.ics)
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleDownloadIcs}
+              className="inline-flex items-center gap-2 min-h-[44px] font-label text-[13px] font-semibold text-[#850E2A] dark:text-[#FF91A7] active:opacity-75 text-left"
+            >
+              <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                calendar_add_on
+              </span>
+              Add to Calendar (.ics)
+            </button>
             <Link
               to={`/report-issue?event=${encodeURIComponent(event.title)}`}
               className="inline-flex items-center gap-2 min-h-[44px] font-label text-[13px] font-semibold text-[#850E2A] dark:text-[#FF91A7] active:opacity-75"
@@ -885,50 +866,41 @@ export function EventDetailsPage() {
           <div className="max-w-[500px] mx-auto px-4 flex items-center justify-between gap-2.5">
             <div className="min-w-0">
               <strong className="block font-title text-[14px] leading-tight font-semibold text-light-on-surface dark:text-dark-on-surface tabular-nums truncate">
-                {entryFee ? entryFee.display : regState.badgeLabel}
+                {entryFee ? entryFee.display : mobileOdTitle}
               </strong>
-              <small className="block font-body text-[11px] leading-[1.3] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                {mobileBottomSubline}
-              </small>
+              {entryFee && (
+                <small className="block font-body text-[11px] leading-[1.3] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                  {mobileOdTitle}
+                </small>
+              )}
             </div>
 
             {regState.canRegister ? (
               <button
                 type="button"
                 onClick={openOfficialRegistration}
-                className="shrink-0 flex-1 max-w-[238px] min-h-[44px] px-2.5 min-[390px]:px-3 rounded-[12px] bg-[#890D2B] dark:bg-[#9D1537] text-white font-label text-[11.5px] min-[390px]:text-[12.5px] font-semibold inline-flex items-center justify-center gap-1 min-[390px]:gap-1.5 whitespace-nowrap active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface"
+                className="shrink-0 flex-1 max-w-[216px] min-h-[44px] px-3.5 rounded-[12px] bg-[#890D2B] dark:bg-[#9D1537] text-white font-label text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface"
               >
-                <span>Register on Official Portal</span>
-                <span className="material-symbols-outlined text-[15px] min-[390px]:text-[16px] shrink-0" aria-hidden="true">
+                <span>Register Now</span>
+                <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">
                   open_in_new
                 </span>
-              </button>
-            ) : regState.status === 'closed' ? (
-              <button
-                type="button"
-                onClick={handleDownloadIcs}
-                className="shrink-0 w-[54%] min-w-[152px] min-h-[44px] px-3 rounded-[12px] bg-[#890D2B] dark:bg-[#9D1537] text-white font-label text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface"
-              >
-                <span>Add to Calendar</span>
-                <span className="material-symbols-outlined text-[17px] shrink-0" aria-hidden="true">
-                  calendar_add_on
-                </span>
-              </button>
-            ) : liveLifecycleStatus === 'Completed' || liveLifecycleStatus === 'Cancelled' ? (
-              <button
-                type="button"
-                disabled
-                className="shrink-0 w-[54%] min-w-[152px] min-h-[44px] px-3 rounded-[12px] bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
-              >
-                <span>{regState.buttonLabel}</span>
               </button>
             ) : (
               <button
                 type="button"
                 disabled
-                className="shrink-0 w-[54%] min-w-[152px] min-h-[44px] px-3 rounded-[12px] bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+                className="shrink-0 flex-1 max-w-[216px] min-h-[44px] px-2.5 min-[390px]:px-3.5 rounded-[12px] bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12px] min-[390px]:text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-not-allowed select-none"
               >
-                <span>Link Unavailable</span>
+                <span>
+                  {regState.status === 'closed'
+                    ? 'Registration Closed'
+                    : regState.status === 'completed' || liveLifecycleStatus === 'Completed'
+                      ? 'Event Completed'
+                      : regState.status === 'cancelled' || liveLifecycleStatus === 'Cancelled'
+                        ? 'Event Cancelled'
+                        : 'Registration Unavailable'}
+                </span>
               </button>
             )}
           </div>
