@@ -177,10 +177,11 @@ export function CreateEventPage() {
     existing?.maxTeamSize ? String(existing.maxTeamSize) : aiPrefill?.maxTeamSize ?? '',
   );
 
-  // 6. On Duty (OD) Information (defaults to OD Not Confirmed)
-  const [odStatus, setOdStatus] = useState<OdStatus>(
-    existing ? existing.odStatus : aiPrefill?.odStatus ?? 'not-confirmed',
-  );
+  // 6. On Duty (OD) Information (defaults to No OD; only OD Available or No OD selectable)
+  const [odStatus, setOdStatus] = useState<OdStatus>(() => {
+    const initial = existing ? existing.odStatus : aiPrefill?.odStatus;
+    return initial === 'available' ? 'available' : 'none';
+  });
 
   // 7. Organizer & Contact Details
   const [organizer, setOrganizer] = useState(existing?.organizer ?? aiPrefill?.organizer ?? '');
@@ -242,7 +243,7 @@ export function CreateEventPage() {
     setPrizePool(existing.prizePool ?? '');
     setMinTeamSize(existing.minTeamSize ? String(existing.minTeamSize) : '');
     setMaxTeamSize(existing.maxTeamSize ? String(existing.maxTeamSize) : '');
-    setOdStatus(existing.odStatus ?? 'not-confirmed');
+    setOdStatus(existing.odStatus === 'available' ? 'available' : 'none');
     setOrganizer(existing.organizer ?? '');
     setOrganizerContactName(existing.organizerContactName ?? '');
     setOrganizerPhone(existing.organizerPhone ?? '');
@@ -478,19 +479,12 @@ export function CreateEventPage() {
     }
   };
 
-  const odBadgeLabel =
-    odStatus === 'available'
-      ? 'OD Available'
-      : odStatus === 'none'
-      ? 'No OD'
-      : 'OD Not Confirmed';
+  const odBadgeLabel = odStatus === 'available' ? 'OD Available' : 'No OD';
 
   const odBadgeClass =
     odStatus === 'available'
       ? 'bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container'
-      : odStatus === 'none'
-      ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant'
-      : 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container';
+      : 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant';
 
   return (
     <div className="min-h-screen flex flex-col bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
@@ -923,7 +917,7 @@ export function CreateEventPage() {
                   6. On Duty (OD) Information
                 </h2>
                 <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  New events default to OD Not Confirmed until official OD availability is decided.
+                  Choose whether On Duty (OD) is available for this event. New events default to No OD.
                 </p>
               </div>
               <span
@@ -937,13 +931,12 @@ export function CreateEventPage() {
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md">OD status</span>
                 <select
-                  value={odStatus}
+                  value={odStatus === 'available' ? 'available' : 'none'}
                   onChange={(e) => setOdStatus(e.target.value as OdStatus)}
                   className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
                 >
-                  <option value="not-confirmed">OD Not Confirmed (Default)</option>
-                  <option value="available">OD Available</option>
                   <option value="none">No OD</option>
+                  <option value="available">OD Available</option>
                 </select>
               </label>
             </div>

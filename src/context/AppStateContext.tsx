@@ -59,8 +59,13 @@ import {
   mapDocToIssue,
   mapDocToMessage,
   mapDocToSubmission,
+  mergePlatformSettings,
   stripUndefined,
 } from '../lib/firestoreData';
+import {
+  isMaintenanceExemptPath,
+  MaintenanceConfig,
+} from '../lib/maintenanceConfig';
 import {
   adminNotificationsApi,
   adminSessionApi,
@@ -200,6 +205,11 @@ interface AppStateContextValue {
   loadingMoreAuditLogs: boolean;
   loadMoreAuditLogs: () => Promise<void>;
   platformSettings: PlatformSettings;
+  maintenanceResolved: boolean;
+  maintenanceChecking: boolean;
+  refreshMaintenanceConfig: (options?: {
+    bypassCache?: boolean;
+  }) => Promise<MaintenanceConfig | null>;
   platformAnalytics: PlatformAnalyticsSummary;
   dashboardStats: DashboardStatsSummary;
   isScopeLoaded: (scope: LazyCollectionScope) => boolean;
@@ -256,6 +266,10 @@ const PUBLIC_CONFIG_KEYS = new Set<keyof PlatformSettings>([
   'bannerLinkText',
   'bannerLinkHref',
   'maintenanceMode',
+  'maintenanceBannerMessage',
+  'maintenanceHeading',
+  'maintenanceDescription',
+  'maintenanceExpectedBackAt',
   'studentSubmissionsOpen',
   'privacySummary',
   'termsSummary',
@@ -454,9 +468,33 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [loadingMoreAuditLogs, setLoadingMoreAuditLogs] = useState<boolean>(false);
   const auditLogsNextCursorRef = useRef<string | null>(null);
 
-  const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(
-    DEFAULT_PLATFORM_SETTINGS,
-  );
+  const [platformSettings, setPlatformSettings] = useState<PlatformSettings>(() => {
+    try {
+      const cachedBootstrap = getCacheEntry<PublicBootstrapResponse>(PUBLIC_BOOTSTRAP_CACHE_KEY)?.data;
+      if (cachedBootstrap?.globalConfig && typeof cachedBootstrap.globalConfig === 'object') {
+        return mergePlatformSettings(
+          DEFAULT_PLATFORM_SETTINGS,
+          cachedBootstrap.globalConfig as Record<string, unknown>,
+        );
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_PLATFORM_SETTINGS;
+  });
+  const [maintenanceResolved, setMaintenanceResolved] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    if (isMaintenanceExemptPath(window.location.pathname)) return true;
+    // Always verify live maintenance status briefly when no fresh cache entry exists
+    try {
+      const cached = getCacheEntry<MaintenanceConfig>('public:maintenance:v1');
+      if (cached) return true;
+    } catch {
+      // ignore
+    }
+    return false;
+  });
+  const [maintenanceChecking, setMaintenanceChecking] = useState<boolean>(false);
   const [platformAnalytics, setPlatformAnalytics] = useState<PlatformAnalyticsSummary>({
     totalPageViews: 0,
     uniqueVisitors: 0,
@@ -878,7 +916,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           },
           { forceRefresh, persistSession: true, estimatedDocCount: 1 },
         ).then((data) => {
-          if (data) setPlatformSettings((prev) => ({ ...prev, ...data }));
+          if (data) setPlatformSettings((prev) => mergePlatformSettings(prev, data));
+          setMaintenanceResolved(true);
         }),
 
         cachedFetch(
@@ -964,11 +1003,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           setCategories(mappedCategories);
 
           if (payload.globalConfig && typeof payload.globalConfig === 'object') {
-            setPlatformSettings((prev) => ({
-              ...prev,
-              ...(payload.globalConfig as Partial<PlatformSettings>),
-            }));
+            setPlatformSettings((prev) =>
+              mergePlatformSettings(prev, payload.globalConfig as Record<string, unknown>),
+            );
           }
+          setMaintenanceResolved(true);
           if (payload.featuredConfig && typeof payload.featuredConfig === 'object') {
             setFeaturedConfig({
               featuredEventOrder: Array.isArray(payload.featuredConfig.featuredEventOrder)
@@ -1172,14 +1211,51 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hasPrivilegedSession, isSuperAdmin, loadCategoriesCollection, loadClubs, loadEvents, loadPastEventsCollection]);
 
+  const refreshMaintenanceConfig = useCallback(
+    async (options?: { bypassCache?: boolean }): Promise<MaintenanceConfig | null> => {
+      setMaintenanceChecking(true);
+      try {
+        const maint = await publicMetricsApi.fetchPublicMaintenance(options);
+        const normalized: MaintenanceConfig = {
+          maintenanceMode: maint.maintenanceMode,
+          maintenanceBannerMessage: maint.maintenanceBannerMessage,
+          maintenanceHeading: maint.maintenanceHeading,
+          maintenanceDescription: maint.maintenanceDescription,
+          maintenanceExpectedBackAt: maint.maintenanceExpectedBackAt,
+        };
+        setPlatformSettings((prev) => mergePlatformSettings(prev, normalized));
+        setCacheEntry('public:maintenance:v1', normalized, true);
+        setMaintenanceResolved(true);
+        // If maintenance just transitioned off fullscreen and public events aren't loaded yet, fetch them cleanly.
+        if (
+          normalized.maintenanceMode !== 'fullscreen' &&
+          !hasPrivilegedSession &&
+          rawEventsCountRef.current === 0
+        ) {
+          void loadPublicBootstrap(false);
+        }
+        return normalized;
+      } catch {
+        setMaintenanceResolved(true);
+        return null;
+      } finally {
+        setMaintenanceChecking(false);
+      }
+    },
+    [hasPrivilegedSession, loadPublicBootstrap],
+  );
+
   // 1. Unified startup loader:
-  //    - Public visitors & students use CDN-cached /api/public/bootstrap (0 direct Firestore reads on cache hits).
+  //    - Public visitors & students check lightweight /api/public/maintenance first (<= 1 doc read per 30s).
+  //      When fullscreen maintenance is active, events/clubs are NOT fetched (saves reads & bandwidth).
+  //      Ordinary network errors NEVER falsely activate maintenance.
   //    - Admins & Super Admins load lightweight config only on boot; events & operational collections load lazily per route.
   useEffect(() => {
     if (!authSettled) return;
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
     if (hasPrivilegedSession) {
+      setMaintenanceResolved(true);
       setClubsLoading(false);
-      const pathname = typeof window !== 'undefined' ? window.location.pathname : '/admin';
       const isPortalRoute = pathname.startsWith('/admin') || pathname.startsWith('/super-admin');
       void loadPublicConfigAndCategories(false, !isPortalRoute);
       if (!isPortalRoute) {
@@ -1188,7 +1264,42 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       void checkMultiAdminFreshness();
       return;
     }
-    void loadPublicBootstrap(false);
+
+    if (isMaintenanceExemptPath(pathname)) {
+      setMaintenanceResolved(true);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const maint = await cachedFetch(
+          'public:maintenance:v1',
+          15_000,
+          () => publicMetricsApi.fetchPublicMaintenance({ bypassCache: false }),
+          { forceRefresh: false, persistSession: true, estimatedDocCount: 1 },
+        );
+        if (cancelled) return;
+        const nextSettings = mergePlatformSettings(DEFAULT_PLATFORM_SETTINGS, maint);
+        setPlatformSettings((prev) => mergePlatformSettings(prev, nextSettings));
+        setMaintenanceResolved(true);
+        if (nextSettings.maintenanceMode === 'fullscreen') {
+          setEventsLoading(false);
+          setClubsLoading(false);
+          setPublicClubsLoading(false);
+          return;
+        }
+      } catch {
+        if (cancelled) return;
+        // Network error / offline: never interpret as intentional maintenance activation.
+        setMaintenanceResolved(true);
+      }
+      void loadPublicBootstrap(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     authSettled,
     checkMultiAdminFreshness,
@@ -1197,6 +1308,30 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     loadPublicBootstrap,
     loadPublicConfigAndCategories,
   ]);
+
+  const lastMaintRevalidateMsRef = useRef<number>(0);
+
+  // Efficient open-tab maintenance detection: revalidate only when a backgrounded
+  // public tab regains visibility or focus (throttled to >= 30s, zero interval polling,
+  // hits CDN + ETag 304 so unchanged sessions cause 0 extra Firestore reads).
+  useEffect(() => {
+    if (!authSettled || hasPrivilegedSession) return;
+    const handleResume = () => {
+      if (document.hidden) return;
+      const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+      if (isMaintenanceExemptPath(pathname)) return;
+      const now = Date.now();
+      if (now - lastMaintRevalidateMsRef.current < 30_000) return;
+      lastMaintRevalidateMsRef.current = now;
+      void refreshMaintenanceConfig({ bypassCache: false });
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
+    return () => {
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
+    };
+  }, [authSettled, hasPrivilegedSession, refreshMaintenanceConfig]);
 
   const events = useMemo(
     () =>
@@ -1338,7 +1473,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       },
       { forceRefresh, persistSession: true, estimatedDocCount: 1 },
     );
-    if (data) setPlatformSettings((prev) => ({ ...prev, ...data }));
+    if (data) setPlatformSettings((prev) => mergePlatformSettings(prev, data));
     loadedScopesRef.current.add('settings');
   }, [isSuperAdmin]);
 
@@ -3433,10 +3568,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const merged: PlatformSettings = {
-      ...platformSettings,
-      ...patch,
-    };
+    const merged = mergePlatformSettings(platformSettings, patch);
 
     const syncRemote = options?.syncRemote !== false;
     if (syncRemote) {
@@ -3472,6 +3604,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setPlatformSettings(merged);
     setCacheEntry('super_admin:platform_settings', merged, true);
     setCacheEntry('public_config:global', merged, true);
+    setCacheEntry(
+      'public:maintenance:v1',
+      {
+        maintenanceMode: merged.maintenanceMode,
+        maintenanceBannerMessage: merged.maintenanceBannerMessage,
+        maintenanceHeading: merged.maintenanceHeading,
+        maintenanceDescription: merged.maintenanceDescription,
+        maintenanceExpectedBackAt: merged.maintenanceExpectedBackAt,
+      },
+      true,
+    );
     invalidateCache('public:bootstrap');
     showToast('Platform settings saved', 'success');
   };
@@ -3543,6 +3686,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         loadingMoreAuditLogs,
         loadMoreAuditLogs,
         platformSettings,
+        maintenanceResolved,
+        maintenanceChecking,
+        refreshMaintenanceConfig,
         platformAnalytics,
         dashboardStats,
         isScopeLoaded,

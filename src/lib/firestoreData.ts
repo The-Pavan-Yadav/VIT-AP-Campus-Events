@@ -11,6 +11,12 @@ import type {
   ReportedIssue,
 } from '../types';
 import { isValidOrganizerValue, withComputedIstLifecycle } from './eventLifecycle.ts';
+import {
+  DEFAULT_MAINTENANCE_BANNER_MESSAGE,
+  DEFAULT_MAINTENANCE_DESCRIPTION,
+  DEFAULT_MAINTENANCE_HEADING,
+  normalizeMaintenanceMode,
+} from './maintenanceConfig.ts';
 export { isValidOrganizerValue };
 
 export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
@@ -18,9 +24,12 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   bannerText: '',
   bannerLinkText: '',
   bannerLinkHref: '/',
-  maintenanceMode: false,
+  maintenanceMode: 'off',
+  maintenanceBannerMessage: DEFAULT_MAINTENANCE_BANNER_MESSAGE,
+  maintenanceHeading: DEFAULT_MAINTENANCE_HEADING,
+  maintenanceDescription: DEFAULT_MAINTENANCE_DESCRIPTION,
+  maintenanceExpectedBackAt: '',
   studentSubmissionsOpen: true,
-  odVerificationRequired: true,
   privacySummary:
     'VIT AP Campus Events collects only your verified account email, registration number, academic branch, year of study, event interests, and bookmarked event preferences.',
   termsSummary:
@@ -30,6 +39,40 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   aboutSummary:
     'An official-grade campus discovery hub built for VIT-AP University students to track hackathons, workshops, cultural fests, and verified On Duty (OD) opportunities.',
 };
+
+/**
+ * Safely merges raw Firestore/API platform settings into current state while
+ * stripping deprecated `odVerificationRequired` and normalizing legacy boolean
+ * `maintenanceMode` into 'off' | 'banner' | 'fullscreen'.
+ */
+export function mergePlatformSettings(
+  base: PlatformSettings,
+  raw: Record<string, unknown> | Partial<PlatformSettings> | null | undefined,
+): PlatformSettings {
+  if (!raw || typeof raw !== 'object') return base;
+  const copy = { ...(raw as Record<string, unknown>) };
+  delete copy.odVerificationRequired;
+  const next: PlatformSettings = {
+    ...base,
+    ...(copy as Partial<PlatformSettings>),
+  };
+  if ('maintenanceMode' in copy) {
+    next.maintenanceMode = normalizeMaintenanceMode(copy.maintenanceMode);
+  }
+  if (typeof copy.maintenanceBannerMessage === 'string' && !copy.maintenanceBannerMessage.trim()) {
+    next.maintenanceBannerMessage = DEFAULT_MAINTENANCE_BANNER_MESSAGE;
+  }
+  if (typeof copy.maintenanceHeading === 'string' && !copy.maintenanceHeading.trim()) {
+    next.maintenanceHeading = DEFAULT_MAINTENANCE_HEADING;
+  }
+  if (typeof copy.maintenanceDescription === 'string' && !copy.maintenanceDescription.trim()) {
+    next.maintenanceDescription = DEFAULT_MAINTENANCE_DESCRIPTION;
+  }
+  if (typeof copy.maintenanceExpectedBackAt !== 'string' && 'maintenanceExpectedBackAt' in copy) {
+    next.maintenanceExpectedBackAt = '';
+  }
+  return next;
+}
 
 export const FALLBACK_PUBLIC_FILTER_CATEGORIES: EventCategory[] = [
   'Hackathons',

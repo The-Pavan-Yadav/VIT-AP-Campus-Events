@@ -1,6 +1,7 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SuperAdminLayout } from '../../components/layouts/SuperAdminLayout';
+import { GlobalGovernanceFlags } from '../../components/superadmin/GlobalGovernanceFlags';
 import { useAppState } from '../../context/AppStateContext';
 import { useSuperAdminAuth } from '../../context/SuperAdminAuthContext';
 import { superAdminApi } from '../../lib/superAdminApi';
@@ -85,13 +86,20 @@ export function SuperAdminDashboardPage() {
     isScopeLoaded,
   ]);
 
-  const handleToggle = async (patch: Partial<typeof platformSettings>) => {
+  const [disablingMaintenance, setDisablingMaintenance] = useState(false);
+
+  const handleDisableMaintenance = async () => {
+    if (disablingMaintenance) return;
+    setDisablingMaintenance(true);
     try {
       const idToken = await getVerifiedIdToken(false);
-      await superAdminApi.updatePlatformSettings(idToken, patch);
-      await updatePlatformSettings(patch, { syncRemote: false });
+      await superAdminApi.updatePlatformSettings(idToken, { maintenanceMode: 'off' });
+      await updatePlatformSettings({ maintenanceMode: 'off' }, { syncRemote: false });
+      showToast('Maintenance mode disabled', 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to update platform setting', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to disable maintenance', 'error');
+    } finally {
+      setDisablingMaintenance(false);
     }
   };
 
@@ -102,6 +110,31 @@ export function SuperAdminDashboardPage() {
       subtitle="Executive oversight across administrators, campus events, security boundaries, and live operations."
     >
       <div className="space-y-gutter-lg">
+        {/* Live Full-Screen Maintenance Status Indicator */}
+        {platformSettings.maintenanceMode === 'fullscreen' && (
+          <div
+            role="status"
+            className="rounded-md border border-light-primary/30 dark:border-dark-primary/30 bg-light-primary-container dark:bg-dark-primary-container px-gutter-md py-3 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className="w-2.5 h-2.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0"
+                aria-hidden="true"
+              />
+              <span className="font-label text-label-md text-light-on-primary-container dark:text-dark-on-primary-container">
+                Full-Screen Maintenance Active
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={disablingMaintenance}
+              onClick={() => void handleDisableMaintenance()}
+              className="px-3 py-1.5 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm hover:opacity-90 disabled:opacity-50"
+            >
+              {disablingMaintenance ? 'Disabling...' : 'Disable Maintenance'}
+            </button>
+          </div>
+        )}
         {/* Executive KPI Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm sm:gap-gutter-md">
           <Link
@@ -292,54 +325,7 @@ export function SuperAdminDashboardPage() {
                 All settings →
               </Link>
             </div>
-            <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-              <label className="py-2.5 flex items-center justify-between gap-4 cursor-pointer">
-                <div>
-                  <p className="font-label text-label-md">Require OD Circular Reference</p>
-                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Require confirmation source before marking OD Available.
-                  </p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={platformSettings.odVerificationRequired}
-                  onChange={(e) =>
-                    void handleToggle({ odVerificationRequired: e.target.checked })
-                  }
-                  className="rounded text-light-primary focus:ring-light-primary"
-                />
-              </label>
-              <label className="py-2.5 flex items-center justify-between gap-4 cursor-pointer">
-                <div>
-                  <p className="font-label text-label-md">Public Event Intake Open</p>
-                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Allow verified VIT-AP student clubs to submit events.
-                  </p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={platformSettings.studentSubmissionsOpen}
-                  onChange={(e) =>
-                    void handleToggle({ studentSubmissionsOpen: e.target.checked })
-                  }
-                  className="rounded text-light-primary focus:ring-light-primary"
-                />
-              </label>
-              <label className="py-2.5 flex items-center justify-between gap-4 cursor-pointer">
-                <div>
-                  <p className="font-label text-label-md">Maintenance Mode Banner</p>
-                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Display maintenance notice on public discovery routes.
-                  </p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={platformSettings.maintenanceMode}
-                  onChange={(e) => void handleToggle({ maintenanceMode: e.target.checked })}
-                  className="rounded text-light-primary focus:ring-light-primary"
-                />
-              </label>
-            </div>
+            <GlobalGovernanceFlags />
           </section>
 
           <section className="lg:col-span-5 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-sm">

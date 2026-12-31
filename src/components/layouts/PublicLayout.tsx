@@ -4,6 +4,7 @@ import { useAppState } from '../../context/AppStateContext';
 import { useStudentAuth } from '../../context/StudentAuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { BrandLogo } from '../common/BrandLogo';
+import { MaintenanceBanner } from '../maintenance/MaintenanceBanner';
 
 interface PublicLayoutProps {
   children: React.ReactNode;
@@ -151,16 +152,9 @@ export function PublicLayout({
 
   return (
     <div className="min-h-[100dvh] flex flex-col overflow-x-clip bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
-      {/* Maintenance Mode Notice */}
-      {platformSettings.maintenanceMode && (
-        <div
-          role="status"
-          className="bg-light-warning-container dark:bg-dark-warning-container border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-md py-1.5 text-center"
-        >
-          <span className="font-label text-label-sm text-light-on-warning-container dark:text-dark-on-warning-container">
-            Platform Maintenance Notice: Public updates may be limited while administrators perform scheduled maintenance.
-          </span>
-        </div>
+      {/* Maintenance Banner (informational strip; website remains fully accessible) */}
+      {platformSettings.maintenanceMode === 'banner' && (
+        <MaintenanceBanner message={platformSettings.maintenanceBannerMessage} />
       )}
 
       {/* Announcement Banner */}

@@ -19,6 +19,7 @@ import {
 import { QueuedPageView } from './analyticsTracker';
 import { AiExtractEventResponse } from './aiEventImport';
 import { claimScheduledSyncWindow } from './firestoreCache';
+import { MaintenanceConfig } from './maintenanceConfig';
 
 export interface PrivilegedCreateAdminPayload {
   name: string;
@@ -139,12 +140,12 @@ export const superAdminApi = {
     ),
 
   updatePlatformSettings: (idToken: string, patch: Partial<PlatformSettings>) =>
-    callBackendEndpoint<{ ok: true }>(
-      '/api/super-admin/settings',
-      'PATCH',
-      idToken,
-      patch,
-    ),
+    callBackendEndpoint<{
+      ok: true;
+      unchanged?: boolean;
+      changedKeys?: string[];
+      settings?: Partial<PlatformSettings>;
+    }>('/api/super-admin/settings', 'PATCH', idToken, patch),
 
   listAuditLogs: (idToken: string, limit = 20, before?: string) => {
     const safeLimit = Math.min(20, Math.max(1, Math.round(Number(limit) || 20)));
@@ -323,12 +324,41 @@ export interface PublicBootstrapResponse {
 
 let cachedBootstrapEtag: string | null = null;
 let cachedBootstrapPayload: PublicBootstrapResponse | null = null;
+let cachedMaintenanceEtag: string | null = null;
+let cachedMaintenancePayload: (MaintenanceConfig & { fetchedAt: string }) | null = null;
 let cachedAppUpdateEtag: string | null = null;
 let cachedAppUpdatePayload: PublicAppUpdateResponse | null = null;
 let inFlightCacheInvalidation: Promise<void> | null = null;
 let lastCacheInvalidationMs = 0;
 
 export const publicMetricsApi = {
+  fetchPublicMaintenance: async (
+    options?: { bypassCache?: boolean },
+  ): Promise<MaintenanceConfig & { fetchedAt: string }> => {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (!options?.bypassCache && cachedMaintenanceEtag && cachedMaintenancePayload) {
+      headers['If-None-Match'] = cachedMaintenanceEtag;
+    }
+    const res = await fetch(`${API_BASE}/api/public/maintenance`, {
+      method: 'GET',
+      headers,
+      cache: options?.bypassCache ? 'no-store' : 'default',
+    });
+    if (res.status === 304 && cachedMaintenancePayload) {
+      return cachedMaintenancePayload;
+    }
+    if (!res.ok) {
+      throw new Error(`Maintenance status check failed (HTTP ${res.status})`);
+    }
+    const nextPayload = (await res.json()) as MaintenanceConfig & { fetchedAt: string };
+    const nextEtag = res.headers.get('ETag');
+    if (nextEtag) {
+      cachedMaintenanceEtag = nextEtag;
+      cachedMaintenancePayload = nextPayload;
+    }
+    return nextPayload;
+  },
+
   fetchPublicBootstrap: async (forceRefresh = false): Promise<PublicBootstrapResponse> => {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (cachedBootstrapEtag && cachedBootstrapPayload) {

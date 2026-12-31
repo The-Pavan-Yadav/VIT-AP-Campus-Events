@@ -39,7 +39,7 @@ export function SubmitEventPage() {
   const [dateLabel, setDateLabel] = useState(() => getNowIst().todayIso);
   const [timeLabel, setTimeLabel] = useState('15:00');
   const [venue, setVenue] = useState('');
-  const [odRequested, setOdRequested] = useState<OdStatus>('not-confirmed');
+  const [odRequested, setOdRequested] = useState<OdStatus>('none');
   const [description, setDescription] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -248,13 +248,12 @@ export function SubmitEventPage() {
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md">On Duty (OD) Status</span>
                 <select
-                  value={odRequested}
+                  value={odRequested === 'available' ? 'available' : 'none'}
                   onChange={(e) => setOdRequested(e.target.value as OdStatus)}
                   className="min-h-[44px] md:min-h-0 scroll-mt-20 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-[16px] md:text-body-md focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary"
                 >
-                  <option value="not-confirmed">OD Not Confirmed (Default)</option>
-                  <option value="available">OD Available</option>
                   <option value="none">No OD</option>
+                  <option value="available">OD Available</option>
                 </select>
               </label>
 

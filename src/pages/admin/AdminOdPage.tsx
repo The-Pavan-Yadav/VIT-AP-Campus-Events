@@ -21,12 +21,12 @@ export function AdminOdPage() {
     void ensureCollectionLoaded('events');
   }, [ensureCollectionLoaded]);
   const [editing, setEditing] = useState<CampusEvent | null>(null);
-  const [odStatus, setOdStatus] = useState<OdStatus>('not-confirmed');
+  const [odStatus, setOdStatus] = useState<OdStatus>('none');
   const [saving, setSaving] = useState(false);
 
   const openEditor = (ev: CampusEvent) => {
     setEditing(ev);
-    setOdStatus(ev.odStatus);
+    setOdStatus(ev.odStatus === 'available' ? 'available' : 'none');
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -46,7 +46,7 @@ export function AdminOdPage() {
   return (
     <AdminLayout
       title="On Duty (OD) Management"
-      subtitle="Update public On Duty badges (OD Available, OD Not Confirmed, or No OD) for campus events."
+      subtitle="Update public On Duty badges (OD Available or No OD) for campus events."
     >
       <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
         <div className="overflow-x-auto">
@@ -131,13 +131,12 @@ export function AdminOdPage() {
           <label className="flex flex-col gap-gutter-xs">
             <span className="font-label text-label-md">OD Status</span>
             <select
-              value={odStatus}
+              value={odStatus === 'available' ? 'available' : 'none'}
               onChange={(e) => setOdStatus(e.target.value as OdStatus)}
               className="rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
             >
-              <option value="not-confirmed">OD Not Confirmed (Default)</option>
-              <option value="available">OD Available</option>
               <option value="none">No OD</option>
+              <option value="available">OD Available</option>
             </select>
           </label>
 

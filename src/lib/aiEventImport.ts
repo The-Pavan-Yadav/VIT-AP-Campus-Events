@@ -296,7 +296,7 @@ export function buildEventPayloadFromAiDraft(
     minTeamSize: clampOptionalInt(draft.minTeamSize, 1, 100),
     maxTeamSize: clampOptionalInt(draft.maxTeamSize, 1, 100),
     prizeOrFee,
-    odStatus: draft.odStatus,
+    odStatus: draft.odStatus === 'available' ? 'available' : 'none',
     registrationUrl: draft.registrationUrl.trim(),
   organizerContactName: draft.organizerContactName.trim().slice(0, 100) || undefined,
   organizerPhone: draft.organizerPhone.trim().slice(0, 100) || undefined,

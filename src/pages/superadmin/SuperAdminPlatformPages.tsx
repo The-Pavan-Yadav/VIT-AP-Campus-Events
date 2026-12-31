@@ -1,10 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SuperAdminLayout } from '../../components/layouts/SuperAdminLayout';
+import { GlobalGovernanceFlags } from '../../components/superadmin/GlobalGovernanceFlags';
+import { MaintenanceConfirmModal } from '../../components/superadmin/MaintenanceConfirmModal';
+import { MaintenancePreviewOverlay } from '../../components/superadmin/MaintenancePreviewOverlay';
+import { ToggleSwitch } from '../../components/superadmin/ToggleSwitch';
 import { useAppState } from '../../context/AppStateContext';
 import { useSuperAdminAuth } from '../../context/SuperAdminAuthContext';
 import { clampAutoplaySeconds } from '../../lib/featuredEvents';
+import {
+  DEFAULT_MAINTENANCE_BANNER_MESSAGE,
+  DEFAULT_MAINTENANCE_DESCRIPTION,
+  DEFAULT_MAINTENANCE_HEADING,
+  formatExpectedBackIst,
+  isoToIstDateTimeLocal,
+  istDateTimeLocalToIso,
+  MAINTENANCE_LIMITS,
+} from '../../lib/maintenanceConfig';
 import { superAdminApi } from '../../lib/superAdminApi';
+import { MaintenanceMode } from '../../types';
 
 export function SuperAdminHomepageSettingsPage() {
   const {
@@ -218,19 +232,106 @@ export function SuperAdminGlobalSettingsPage() {
 
   const [catName, setCatName] = useState('');
   const [catDesc, setCatDesc] = useState('');
-  const [savingFlag, setSavingFlag] = useState(false);
+  const [bannerMessage, setBannerMessage] = useState(
+    platformSettings.maintenanceBannerMessage || DEFAULT_MAINTENANCE_BANNER_MESSAGE,
+  );
+  const [maintHeading, setMaintHeading] = useState(
+    platformSettings.maintenanceHeading || DEFAULT_MAINTENANCE_HEADING,
+  );
+  const [maintDescription, setMaintDescription] = useState(
+    platformSettings.maintenanceDescription || DEFAULT_MAINTENANCE_DESCRIPTION,
+  );
+  const [expectedBackLocal, setExpectedBackLocal] = useState(() =>
+    isoToIstDateTimeLocal(platformSettings.maintenanceExpectedBackAt),
+  );
+  const [savingMaintenance, setSavingMaintenance] = useState(false);
+  const [savingMode, setSavingMode] = useState(false);
+  const [confirmFullscreenOpen, setConfirmFullscreenOpen] = useState(false);
+  const [previewMode, setPreviewMode] = useState<'banner' | 'fullscreen' | null>(null);
 
-  const handleFlagChange = async (patch: Partial<typeof platformSettings>) => {
-    if (savingFlag) return;
-    setSavingFlag(true);
+  useEffect(() => {
+    setBannerMessage(
+      platformSettings.maintenanceBannerMessage || DEFAULT_MAINTENANCE_BANNER_MESSAGE,
+    );
+    setMaintHeading(platformSettings.maintenanceHeading || DEFAULT_MAINTENANCE_HEADING);
+    setMaintDescription(
+      platformSettings.maintenanceDescription || DEFAULT_MAINTENANCE_DESCRIPTION,
+    );
+    setExpectedBackLocal(isoToIstDateTimeLocal(platformSettings.maintenanceExpectedBackAt));
+  }, [
+    platformSettings.maintenanceBannerMessage,
+    platformSettings.maintenanceHeading,
+    platformSettings.maintenanceDescription,
+    platformSettings.maintenanceExpectedBackAt,
+  ]);
+
+  const handleModeChange = async (nextMode: MaintenanceMode) => {
+    if (savingMode) return;
+    setSavingMode(true);
+    try {
+      const idToken = await getVerifiedIdToken(false);
+      await superAdminApi.updatePlatformSettings(idToken, { maintenanceMode: nextMode });
+      await updatePlatformSettings({ maintenanceMode: nextMode }, { syncRemote: false });
+      showToast(
+        nextMode === 'fullscreen'
+          ? 'Full-Screen Maintenance Mode enabled'
+          : nextMode === 'banner'
+            ? 'Maintenance banner enabled'
+            : 'Maintenance mode disabled',
+        'success',
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update maintenance mode', 'error');
+    } finally {
+      setSavingMode(false);
+    }
+  };
+
+  const handleSaveMaintenanceContent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingMaintenance) return;
+    const expectedIso = istDateTimeLocalToIso(expectedBackLocal);
+    if (expectedBackLocal.trim() && !expectedIso) {
+      showToast('Please enter a valid restoration date and time.', 'error');
+      return;
+    }
+
+    const patch = {
+      maintenanceBannerMessage:
+        bannerMessage.trim().slice(0, MAINTENANCE_LIMITS.bannerMessage) ||
+        DEFAULT_MAINTENANCE_BANNER_MESSAGE,
+      maintenanceHeading:
+        maintHeading.trim().slice(0, MAINTENANCE_LIMITS.heading) || DEFAULT_MAINTENANCE_HEADING,
+      maintenanceDescription:
+        maintDescription.trim().slice(0, MAINTENANCE_LIMITS.description) ||
+        DEFAULT_MAINTENANCE_DESCRIPTION,
+      maintenanceExpectedBackAt: expectedIso,
+    };
+
+    const unchanged =
+      patch.maintenanceBannerMessage === platformSettings.maintenanceBannerMessage &&
+      patch.maintenanceHeading === platformSettings.maintenanceHeading &&
+      patch.maintenanceDescription === platformSettings.maintenanceDescription &&
+      patch.maintenanceExpectedBackAt === platformSettings.maintenanceExpectedBackAt;
+
+    if (unchanged) {
+      showToast('No maintenance content changes to save');
+      return;
+    }
+
+    setSavingMaintenance(true);
     try {
       const idToken = await getVerifiedIdToken(false);
       await superAdminApi.updatePlatformSettings(idToken, patch);
       await updatePlatformSettings(patch, { syncRemote: false });
+      showToast('Maintenance settings saved', 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to update setting', 'error');
+      showToast(
+        err instanceof Error ? err.message : 'Unable to save maintenance settings',
+        'error',
+      );
     } finally {
-      setSavingFlag(false);
+      setSavingMaintenance(false);
     }
   };
 
@@ -242,117 +343,319 @@ export function SuperAdminGlobalSettingsPage() {
     setCatDesc('');
   };
 
+  const previewConfig = {
+    maintenanceMode: platformSettings.maintenanceMode,
+    maintenanceBannerMessage: bannerMessage.trim() || DEFAULT_MAINTENANCE_BANNER_MESSAGE,
+    maintenanceHeading: maintHeading.trim() || DEFAULT_MAINTENANCE_HEADING,
+    maintenanceDescription: maintDescription.trim() || DEFAULT_MAINTENANCE_DESCRIPTION,
+    maintenanceExpectedBackAt: istDateTimeLocalToIso(expectedBackLocal),
+  };
+
+  const formattedEtaPreview = formatExpectedBackIst(previewConfig.maintenanceExpectedBackAt);
+  const etaIsPast = Boolean(
+    previewConfig.maintenanceExpectedBackAt &&
+      Date.parse(previewConfig.maintenanceExpectedBackAt) <= Date.now(),
+  );
+
   return (
     <SuperAdminLayout
       title="Global Settings"
       breadcrumb="Global Settings"
-      subtitle="Authoritative governance flags, role boundaries, and event taxonomy across the platform."
+      subtitle="Authoritative governance flags, maintenance experiences, and event taxonomy across the platform."
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
-        <section className="lg:col-span-6 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-gutter-md">
-          <h2 className="font-title text-title-lg">Platform Governance Controls</h2>
-          <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-            <label className="py-3 flex items-center justify-between gap-4 cursor-pointer">
-              <div>
-                <p className="font-label text-label-md">Maintenance Mode</p>
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Enable global maintenance banner across public and student routes.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                disabled={savingFlag}
-                checked={platformSettings.maintenanceMode}
-                onChange={(e) => void handleFlagChange({ maintenanceMode: e.target.checked })}
-                className="rounded text-light-primary focus:ring-light-primary"
+      <div className="space-y-gutter-lg">
+        {platformSettings.maintenanceMode === 'fullscreen' && (
+          <div
+            role="status"
+            className="rounded-md border border-light-primary/30 dark:border-dark-primary/30 bg-light-primary-container dark:bg-dark-primary-container px-gutter-md py-3 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className="w-2.5 h-2.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0"
+                aria-hidden="true"
               />
-            </label>
-            <label className="py-3 flex items-center justify-between gap-4 cursor-pointer">
-              <div>
-                <p className="font-label text-label-md">Student Event Submissions Open</p>
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Allow verified VIT-AP student clubs to submit new events for review.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                disabled={savingFlag}
-                checked={platformSettings.studentSubmissionsOpen}
-                onChange={(e) =>
-                  void handleFlagChange({ studentSubmissionsOpen: e.target.checked })
-                }
-                className="rounded text-light-primary focus:ring-light-primary"
-              />
-            </label>
-            <label className="py-3 flex items-center justify-between gap-4 cursor-pointer">
-              <div>
-                <p className="font-label text-label-md">OD Circular Verification Required</p>
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Admins must provide OD authority/source before marking OD Available.
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                disabled={savingFlag}
-                checked={platformSettings.odVerificationRequired}
-                onChange={(e) =>
-                  void handleFlagChange({ odVerificationRequired: e.target.checked })
-                }
-                className="rounded text-light-primary focus:ring-light-primary"
-              />
-            </label>
-          </div>
-        </section>
-
-        <section className="lg:col-span-6 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-gutter-md">
-          <h2 className="font-title text-title-lg">Event Categories ({categories.length})</h2>
-          <form onSubmit={handleAddCategory} className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              value={catName}
-              onChange={(e) => setCatName(e.target.value)}
-              placeholder="New category name"
-              className="flex-1 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"
-            />
-            <input
-              type="text"
-              value={catDesc}
-              onChange={(e) => setCatDesc(e.target.value)}
-              placeholder="Short description"
-              className="flex-1 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"
-            />
+              <span className="font-label text-label-md text-light-on-primary-container dark:text-dark-on-primary-container">
+                Full-Screen Maintenance Active
+              </span>
+            </div>
             <button
-              type="submit"
-              className="px-3 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shrink-0"
+              type="button"
+              disabled={savingMode}
+              onClick={() => void handleModeChange('off')}
+              className="px-3 py-1.5 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm hover:opacity-90 disabled:opacity-50"
             >
-              Add
+              {savingMode ? 'Disabling...' : 'Disable Maintenance'}
             </button>
-          </form>
-          <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant max-h-64 overflow-y-auto">
-            {categories.map((cat) => (
-              <div key={cat.id} className="py-2 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-label text-label-md truncate">{cat.name}</p>
-                  <p className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                    {cat.description}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+          <section className="lg:col-span-6 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-gutter-md">
+            <h2 className="font-title text-title-lg">Global Governance Flags</h2>
+            <GlobalGovernanceFlags disabled={savingMode} />
+          </section>
+
+          <section className="lg:col-span-6 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-gutter-md">
+            <h2 className="font-title text-title-lg">Event Categories ({categories.length})</h2>
+            <form onSubmit={handleAddCategory} className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={catName}
+                onChange={(e) => setCatName(e.target.value)}
+                placeholder="New category name"
+                className="flex-1 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"
+              />
+              <input
+                type="text"
+                value={catDesc}
+                onChange={(e) => setCatDesc(e.target.value)}
+                placeholder="Short description"
+                className="flex-1 rounded bg-light-background dark:bg-dark-background border border-light-outline-variant dark:border-dark-outline-variant text-body-sm"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-sm shrink-0"
+              >
+                Add
+              </button>
+            </form>
+            <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant max-h-64 overflow-y-auto">
+              {categories.map((cat) => (
+                <div key={cat.id} className="py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-label text-label-md truncate">{cat.name}</p>
+                    <p className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                      {cat.description}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void toggleCategory(cat.id)}
+                    className={`px-2 py-0.5 rounded font-label text-[11px] shrink-0 ${
+                      cat.enabled
+                        ? 'bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container'
+                        : 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                    }`}
+                  >
+                    {cat.enabled ? 'Enabled' : 'Disabled'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        {/* Maintenance Configuration */}
+        <form
+          onSubmit={handleSaveMaintenanceContent}
+          className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg space-y-gutter-lg"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div>
+              <h2 className="font-title text-title-lg">Maintenance Configuration</h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                Customize both mutually exclusive maintenance experiences and preview changes safely without affecting visitors.
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
+              Mode: {platformSettings.maintenanceMode}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
+            {/* Maintenance Banner Settings */}
+            <div className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low/40 dark:bg-dark-surface-container-low/40 p-gutter-md flex flex-col gap-gutter-md">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-title text-title-md">Maintenance Banner</h3>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Slim informational strip above the public header.
                   </p>
                 </div>
+                <ToggleSwitch
+                  checked={platformSettings.maintenanceMode === 'banner'}
+                  disabled={savingMode}
+                  label="Enable Maintenance Banner"
+                  onChange={(enabled) => void handleModeChange(enabled ? 'banner' : 'off')}
+                />
+              </div>
+
+              <label className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-label text-label-md">Announcement Message</span>
+                  <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    {bannerMessage.length}/{MAINTENANCE_LIMITS.bannerMessage}
+                  </span>
+                </div>
+                <textarea
+                  rows={3}
+                  maxLength={MAINTENANCE_LIMITS.bannerMessage}
+                  value={bannerMessage}
+                  onChange={(e) => setBannerMessage(e.target.value)}
+                  className="rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-sm focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary"
+                />
+              </label>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 mt-auto pt-1">
                 <button
                   type="button"
-                  onClick={() => void toggleCategory(cat.id)}
-                  className={`px-2 py-0.5 rounded font-label text-[11px] shrink-0 ${
-                    cat.enabled
-                      ? 'bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container'
-                      : 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                  }`}
+                  onClick={() => setBannerMessage(DEFAULT_MAINTENANCE_BANNER_MESSAGE)}
+                  className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface underline underline-offset-2"
                 >
-                  {cat.enabled ? 'Enabled' : 'Disabled'}
+                  Restore default message
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('banner')}
+                  className="h-8 px-3 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm inline-flex items-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    visibility
+                  </span>
+                  <span>Preview Maintenance Banner</span>
                 </button>
               </div>
-            ))}
+            </div>
+
+            {/* Full-Screen Maintenance Settings */}
+            <div className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low/40 dark:bg-dark-surface-container-low/40 p-gutter-md flex flex-col gap-gutter-md">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-title text-title-md">Full-Screen Maintenance</h3>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Restricts public routes while keeping admin portals open.
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={platformSettings.maintenanceMode === 'fullscreen'}
+                  disabled={savingMode}
+                  label="Enable Full-Screen Maintenance Mode"
+                  onChange={(enabled) => {
+                    if (enabled) setConfirmFullscreenOpen(true);
+                    else void handleModeChange('off');
+                  }}
+                />
+              </div>
+
+              <label className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-label text-label-md">Main Heading</span>
+                  <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    {maintHeading.length}/{MAINTENANCE_LIMITS.heading}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  maxLength={MAINTENANCE_LIMITS.heading}
+                  value={maintHeading}
+                  onChange={(e) => setMaintHeading(e.target.value)}
+                  className="rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-sm focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-label text-label-md">Description</span>
+                  <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    {maintDescription.length}/{MAINTENANCE_LIMITS.description}
+                  </span>
+                </div>
+                <textarea
+                  rows={3}
+                  maxLength={MAINTENANCE_LIMITS.description}
+                  value={maintDescription}
+                  onChange={(e) => setMaintDescription(e.target.value)}
+                  className="rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-sm focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary"
+                />
+              </label>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="maint-expected-back" className="font-label text-label-md">
+                    Expected Restoration Time (IST, optional)
+                  </label>
+                  {expectedBackLocal && (
+                    <button
+                      type="button"
+                      onClick={() => setExpectedBackLocal('')}
+                      className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="maint-expected-back"
+                  type="datetime-local"
+                  value={expectedBackLocal}
+                  onChange={(e) => setExpectedBackLocal(e.target.value)}
+                  className="rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-sm font-mono focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary"
+                />
+                {formattedEtaPreview && (
+                  <p className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Displayed as: <span className="font-medium text-light-on-surface dark:text-dark-on-surface">{formattedEtaPreview}</span>
+                  </p>
+                )}
+                {etaIsPast && (
+                  <p className="font-body text-[12px] text-warning dark:text-dark-on-warning-container">
+                    This time has passed — the estimate will stay hidden until updated. Maintenance stays active until disabled manually.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 mt-auto pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMaintHeading(DEFAULT_MAINTENANCE_HEADING);
+                    setMaintDescription(DEFAULT_MAINTENANCE_DESCRIPTION);
+                    setExpectedBackLocal('');
+                  }}
+                  className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface underline underline-offset-2"
+                >
+                  Restore default content
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('fullscreen')}
+                  className="h-8 px-3 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface hover:border-light-primary dark:hover:border-dark-primary font-label text-label-sm inline-flex items-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    visibility
+                  </span>
+                  <span>Preview Full-Screen Maintenance</span>
+                </button>
+              </div>
+            </div>
           </div>
-        </section>
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="submit"
+              disabled={savingMaintenance}
+              className="px-gutter-lg py-gutter-sm rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-90 disabled:opacity-50"
+            >
+              {savingMaintenance ? 'Saving...' : 'Save Maintenance Content'}
+            </button>
+          </div>
+        </form>
       </div>
+
+      <MaintenanceConfirmModal
+        open={confirmFullscreenOpen}
+        busy={savingMode}
+        onCancel={() => setConfirmFullscreenOpen(false)}
+        onConfirm={async () => {
+          await handleModeChange('fullscreen');
+          setConfirmFullscreenOpen(false);
+        }}
+      />
+
+      <MaintenancePreviewOverlay
+        mode={previewMode}
+        config={previewConfig}
+        onClose={() => setPreviewMode(null)}
+      />
     </SuperAdminLayout>
   );
 }

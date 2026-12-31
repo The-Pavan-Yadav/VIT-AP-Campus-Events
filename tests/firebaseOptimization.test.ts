@@ -602,7 +602,7 @@ test('Admin actor, announcements, notifications overview, and settings cache red
 
   // 3. Super Admin settings/announcements POST invalidates both announcements cache & public bootstrap cache immediately
   const b1 = await invokeServer(db, 'GET', '/api/public/bootstrap');
-  assert.equal(b1.json.globalConfig.maintenanceMode, false);
+  assert.equal(b1.json.globalConfig.maintenanceMode, 'off');
 
   const createAnn = await invokeServer(
     db,

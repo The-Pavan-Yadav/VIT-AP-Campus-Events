@@ -76,6 +76,12 @@ import {
 } from './appUpdatesService.mjs';
 import { verifyAndExtractApkMetadata } from './apkVerifier.mjs';
 import { extractEventWithGemini } from './aiEventImportService.mjs';
+import {
+  describeSettingsAuditEvent,
+  extractMaintenanceConfig,
+  sanitizePublicGlobalConfig,
+  validatePlatformSettingsPatch,
+} from './maintenanceHelper.mjs';
 
 loadServerEnvFile();
 
@@ -571,6 +577,7 @@ async function runScheduledAutomationCycle(
 
 const PUBLIC_BOOTSTRAP_TTL_MS = 300_000;
 const PUBLIC_CLUBS_TTL_MS = 900_000;
+const PUBLIC_MAINTENANCE_TTL_MS = 15_000;
 const PUBLIC_MONTH_EVENTS_MAX = 12;
 const PUBLISHED_EVENT_EXISTENCE_TTL_MS = 300_000;
 let publicCacheGeneration = 0;
@@ -578,6 +585,7 @@ const publicSubCacheState = {
   events: { value: null, inFlight: null },
   clubs: { value: null, inFlight: null },
   meta: { value: null, inFlight: null },
+  maintenance: { value: null, inFlight: null },
   bootstrap: { value: null, inFlight: null },
   months: new Map(),
   monthsInFlight: new Map(),
@@ -589,6 +597,7 @@ export function invalidatePublicBootstrapCache() {
   publicSubCacheState.events.value = null;
   publicSubCacheState.clubs.value = null;
   publicSubCacheState.meta.value = null;
+  publicSubCacheState.maintenance.value = null;
   publicSubCacheState.bootstrap.value = null;
   publicSubCacheState.months.clear();
   publishedEventExistsCache.clear();
@@ -996,9 +1005,9 @@ async function getCachedPublicMetaData(adminDb, forceRefresh = false) {
         id: d.id,
         ...(serializePlainFirestoreValue(d.data()) || {}),
       }));
-      const globalConfig = globalSnap.exists
-        ? serializePlainFirestoreValue(globalSnap.data())
-        : null;
+      const globalConfig = sanitizePublicGlobalConfig(
+        globalSnap.exists ? serializePlainFirestoreValue(globalSnap.data()) : null,
+      );
       const payload = {
         categories,
         globalConfig,
@@ -1008,6 +1017,28 @@ async function getCachedPublicMetaData(adminDb, forceRefresh = false) {
         payload,
         etag: buildJsonEtag(payload),
         lastEstReads: categoriesSnap.docs.length + 1,
+      };
+    },
+  );
+}
+
+async function getCachedPublicMaintenance(adminDb, forceRefresh = false) {
+  return loadWithMemoryCache(
+    publicSubCacheState.maintenance,
+    PUBLIC_MAINTENANCE_TTL_MS,
+    forceRefresh,
+    async () => {
+      // Never reuse publicSubCacheState.meta (300s TTL) here — that could extend
+      // maintenance propagation up to ~5 minutes across cold/other instances.
+      // Read the single public_config/global doc directly (<= 1 read per 15s per instance).
+      const globalSnap = await adminDb.collection('public_config').doc('global').get();
+      const raw = globalSnap.exists ? serializePlainFirestoreValue(globalSnap.data()) : null;
+      const maint = extractMaintenanceConfig(raw);
+      const payload = { ...maint, fetchedAt: new Date().toISOString() };
+      return {
+        payload,
+        etag: buildJsonEtag(maint),
+        lastEstReads: 1,
       };
     },
   );
@@ -1295,6 +1326,7 @@ function isPublicReadCacheableRequest(req) {
   return (
     method === 'GET' &&
     (reqUrl.startsWith('/api/public/bootstrap') ||
+      reqUrl.startsWith('/api/public/maintenance') ||
       reqUrl.startsWith('/api/public/events') ||
       reqUrl.startsWith('/api/public/clubs') ||
       reqUrl.startsWith('/api/public/app-update'))
@@ -1624,6 +1656,33 @@ export async function handleApiRequest(req, res, deps = {}) {
         querySource: 'getCachedPublicBootstrap',
         collection: 'events,clubs,categories,public_config',
         docsReturned: result.entry.payload.events.length + result.entry.payload.clubs.length,
+        cacheStatus: result.cacheStatus,
+        estReads: result.estReads,
+      });
+      if (req.headers['if-none-match'] === result.entry.etag) {
+        res.writeHead(304, {
+          ...buildCorsHeaders(req, { publicUncredentialed: true }),
+          ...cacheHeaders,
+        });
+        res.end();
+        return;
+      }
+      send(200, result.entry.payload, cacheHeaders);
+      return;
+    }
+
+    // Lightweight CDN-cached public maintenance status endpoint (max <= 25s propagation with SWR, 0 browser cache)
+    if (req.method === 'GET' && url.pathname === '/api/public/maintenance') {
+      const result = await getCachedPublicMaintenance(adminDb, false);
+      const cacheHeaders = {
+        'Cache-Control': 'public, max-age=0, s-maxage=15, stale-while-revalidate=10',
+        ETag: result.entry.etag,
+      };
+      logFirestoreDiag({
+        endpoint: '/api/public/maintenance',
+        querySource: 'getCachedPublicMaintenance',
+        collection: 'public_config',
+        docsReturned: 1,
         cacheStatus: result.cacheStatus,
         estReads: result.estReads,
       });
@@ -3816,56 +3875,85 @@ export async function handleApiRequest(req, res, deps = {}) {
 
     if (req.method === 'PATCH' && url.pathname === '/api/super-admin/settings') {
       const body = await readJsonBody(req);
-      await adminDb
-        .collection('platform_settings')
-        .doc('global')
-        .set(
-          {
-            ...body,
-            updatedAt: FieldValue.serverTimestamp(),
-            updatedBy: superAdmin.uid,
-          },
-          { merge: true },
-        );
+      const settingsRef = adminDb.collection('platform_settings').doc('global');
+      const publicRef = adminDb.collection('public_config').doc('global');
+      const currentSnap = await settingsRef.get();
+      const currentDoc = currentSnap.exists
+        ? serializePlainFirestoreValue(currentSnap.data()) || {}
+        : {};
 
-      const publicKeys = [
-        'bannerEnabled',
-        'bannerText',
-        'bannerLinkText',
-        'bannerLinkHref',
-        'maintenanceMode',
-        'studentSubmissionsOpen',
-        'privacySummary',
-        'termsSummary',
-        'cookieSummary',
-        'aboutSummary',
-      ];
-      const publicPatch = {};
-      for (const key of publicKeys) {
-        if (key in body) publicPatch[key] = body[key];
+      const validation = validatePlatformSettingsPatch(body, currentDoc);
+      if (!validation.ok) {
+        send(400, { error: validation.error });
+        return;
       }
-      if (Object.keys(publicPatch).length > 0) {
-        await adminDb
-          .collection('public_config')
-          .doc('global')
-          .set(
-            {
-              ...publicPatch,
-              updatedAt: FieldValue.serverTimestamp(),
-            },
-            { merge: true },
-          );
+
+      if (validation.changedKeys.length === 0) {
+        send(200, {
+          ok: true,
+          unchanged: true,
+          settings: sanitizePublicGlobalConfig(currentDoc),
+        });
+        return;
+      }
+
+      const nextMerged = sanitizePublicGlobalConfig({
+        ...currentDoc,
+        ...validation.changedPatch,
+      });
+
+      const settingsPayload = {
+        ...validation.changedPatch,
+        updatedAt: FieldValue.serverTimestamp(),
+        updatedBy: superAdmin.uid,
+      };
+
+      const hasPublicChanges = Object.keys(validation.publicPatch).length > 0;
+      const publicPayload = hasPublicChanges
+        ? {
+            ...validation.publicPatch,
+            updatedAt: FieldValue.serverTimestamp(),
+          }
+        : null;
+
+      if (hasPublicChanges && typeof adminDb.batch === 'function') {
+        const batch = adminDb.batch();
+        batch.set(settingsRef, settingsPayload, { merge: true });
+        batch.set(publicRef, publicPayload, { merge: true });
+        await batch.commit();
+      } else {
+        await settingsRef.set(settingsPayload, { merge: true });
+        if (hasPublicChanges) {
+          await publicRef.set(publicPayload, { merge: true });
+        }
+      }
+
+      if (hasPublicChanges) {
         invalidatePublicBootstrapCache();
+        const maintPayload = {
+          ...extractMaintenanceConfig(nextMerged),
+          fetchedAt: new Date().toISOString(),
+        };
+        publicSubCacheState.maintenance.value = {
+          payload: maintPayload,
+          etag: buildJsonEtag(extractMaintenanceConfig(nextMerged)),
+          expiresAt: Date.now() + PUBLIC_MAINTENANCE_TTL_MS,
+          lastEstReads: 0,
+        };
       }
 
       await recordAuditLog(adminDb, {
         adminId: 'SUPER-ADMIN',
         actorUid: superAdmin.uid,
-        event: `Updated platform settings (${Object.keys(body).join(', ')})`,
+        event: describeSettingsAuditEvent(validation.changedPatch, validation.changedKeys),
         targetIp: clientIp,
       });
 
-      send(200, { ok: true });
+      send(200, {
+        ok: true,
+        changedKeys: validation.changedKeys,
+        settings: nextMerged,
+      });
       return;
     }
 

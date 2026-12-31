@@ -7,6 +7,7 @@ import { PublicAnalyticsTracker } from './components/analytics/PublicAnalyticsTr
 import { BrandLogo } from './components/common/BrandLogo';
 import { AppErrorBoundary } from './components/common/AppErrorBoundary';
 import { ToastBanner } from './components/common/ToastBanner';
+import { MaintenanceGate } from './components/maintenance/MaintenanceGate';
 import { ScrollManager } from './components/routing/ScrollManager';
 import { AdminAuthProvider } from './context/AdminAuthContext';
 import { AppStateProvider } from './context/AppStateContext';
@@ -134,6 +135,7 @@ export function App() {
                 <ScrollManager />
                 <PublicAnalyticsTracker />
                 <AppErrorBoundary>
+                  <MaintenanceGate>
                   <Suspense fallback={<RouteFallback />}>
                     <Routes>
             {/* Public & Student Discovery Portal */}
@@ -406,6 +408,7 @@ export function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
                     </Routes>
                   </Suspense>
+                  </MaintenanceGate>
                 </AppErrorBoundary>
                 <ToastBanner />
               </BrowserRouter>

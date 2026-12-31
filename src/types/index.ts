@@ -158,14 +158,19 @@ export interface AdminAuditLog {
   targetIp: string;
 }
 
+export type MaintenanceMode = 'off' | 'banner' | 'fullscreen';
+
 export interface PlatformSettings {
   bannerEnabled: boolean;
   bannerText: string;
   bannerLinkText: string;
   bannerLinkHref: string;
-  maintenanceMode: boolean;
+  maintenanceMode: MaintenanceMode;
+  maintenanceBannerMessage: string;
+  maintenanceHeading: string;
+  maintenanceDescription: string;
+  maintenanceExpectedBackAt: string;
   studentSubmissionsOpen: boolean;
-  odVerificationRequired: boolean;
   privacySummary: string;
   termsSummary: string;
   cookieSummary?: string;

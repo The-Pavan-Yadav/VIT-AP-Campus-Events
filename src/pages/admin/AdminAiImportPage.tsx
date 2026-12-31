@@ -229,7 +229,10 @@ export function AdminAiImportPage() {
         ...(detectedQrUrls.length > 0 ? { detectedQrUrls } : {}),
       });
 
-      setDraft(res.formPrefill);
+      setDraft({
+        ...res.formPrefill,
+        odStatus: res.formPrefill.odStatus === 'available' ? 'available' : 'none',
+      });
       setWasDeduped(Boolean(res.deduped));
       setExtractionDurationMs(res.timingsMs?.totalMs ?? null);
       setSavedDraftId(null);
@@ -1347,24 +1350,19 @@ export function AdminAiImportPage() {
                 {renderSectionToggle(
                   'od',
                   'OD Information',
-                  draft.odStatus === 'available'
-                    ? 'OD Available'
-                    : draft.odStatus === 'none'
-                      ? 'No OD'
-                      : 'Not Confirmed',
+                  draft.odStatus === 'available' ? 'OD Available' : 'No OD',
                 )}
                 {openSections.od && (
                   <div className="p-3 sm:p-gutter-md bg-light-surface dark:bg-dark-surface border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <label className="flex flex-col gap-1 min-w-0">
-                      {renderFieldLabel('OD Status', 'odStatus', draft.odStatus !== 'not-confirmed')}
+                      {renderFieldLabel('OD Status', 'odStatus', draft.odStatus === 'available')}
                       <select
-                        value={draft.odStatus}
+                        value={draft.odStatus === 'available' ? 'available' : 'none'}
                         onChange={(e) => updateDraftField('odStatus', e.target.value as OdStatus)}
                         className={inputClass(false)}
                       >
-                        <option value="not-confirmed">OD Not Confirmed (Default)</option>
-                        <option value="available">OD Available</option>
                         <option value="none">No OD</option>
+                        <option value="available">OD Available</option>
                       </select>
                     </label>
                   </div>
