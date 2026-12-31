@@ -8,11 +8,47 @@ import { useStudentAuth } from '../../context/StudentAuthContext';
 import { auth } from '../../lib/firebase';
 import { mediaApi } from '../../lib/superAdminApi';
 
+const AUTH_TIMEOUT_MS = 10_000;
+
 export function ReportIssuePage() {
   const { events, reportIssue, showToast } = useAppState();
-  const { isStudent, emailVerified, studentProfile } = useStudentAuth();
-  const { isAdmin, adminProfile } = useAdminAuth();
+  const {
+    user,
+    isStudent,
+    emailVerified,
+    needsOnboarding,
+    studentProfile,
+    loading: studentAuthLoading,
+    authError: studentAuthError,
+    retryStudentAuth,
+  } = useStudentAuth();
+  const { isAdmin, adminProfile, loading: adminAuthLoading } = useAdminAuth();
+  const authLoading = studentAuthLoading || adminAuthLoading;
+  const [authTimedOut, setAuthTimedOut] = useState(false);
+  const [retryingAuth, setRetryingAuth] = useState(false);
   const [params] = useSearchParams();
+  const returnPath = `/report-issue${params.get('event') ? `?event=${encodeURIComponent(params.get('event')!)}` : ''}`;
+
+  useEffect(() => {
+    if (!authLoading) {
+      setAuthTimedOut(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAuthTimedOut(true);
+    }, AUTH_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [authLoading]);
+
+  const handleRetryAuth = async () => {
+    setRetryingAuth(true);
+    setAuthTimedOut(false);
+    try {
+      await retryStudentAuth();
+    } finally {
+      setRetryingAuth(false);
+    }
+  };
 
   const canReport =
     isAdmin ||
@@ -87,7 +123,109 @@ export function ReportIssuePage() {
           </p>
         </div>
 
-        {!canReport ? (
+        {authLoading && authTimedOut ? (
+          <div
+            role="alert"
+            className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl flex flex-col items-start gap-3 md:gap-gutter-md"
+          >
+            <div className="flex items-center gap-2 text-light-error dark:text-dark-error">
+              <span className="material-symbols-outlined text-[20px]">wifi_off</span>
+              <span className="font-title text-title-md">Unable to Verify Your Session</span>
+            </div>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {studentAuthError ||
+                'Verifying your account took longer than expected. Please check your connection and try again.'}
+            </p>
+            <div className="flex flex-wrap gap-gutter-sm">
+              <button
+                type="button"
+                disabled={retryingAuth}
+                onClick={() => void handleRetryAuth()}
+                className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md disabled:opacity-60"
+              >
+                {retryingAuth ? 'Retrying...' : 'Retry'}
+              </button>
+              <Link
+                to="/contact-us"
+                className="px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md"
+              >
+                Contact Us
+              </Link>
+            </div>
+          </div>
+        ) : authLoading ? (
+          <div
+            aria-busy="true"
+            className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl min-h-[180px] flex flex-col justify-center gap-3"
+          >
+            <div className="h-5 w-56 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+            <div className="h-4 w-full max-w-md rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
+            <div className="h-10 w-40 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none mt-1" />
+          </div>
+        ) : !isAdmin && user && isStudent && !emailVerified ? (
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl flex flex-col items-start gap-3 md:gap-gutter-md">
+            <div className="flex items-center gap-2 text-light-primary dark:text-dark-primary">
+              <span className="material-symbols-outlined text-[20px]">mark_email_unread</span>
+              <span className="font-title text-title-md">Email Verification Required</span>
+            </div>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Please verify your email address before submitting an issue report.
+            </p>
+            <div className="flex flex-wrap gap-gutter-sm">
+              <Link
+                to="/student/verify-email"
+                state={{ from: returnPath }}
+                className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
+              >
+                Verify Email
+              </Link>
+              <Link
+                to="/contact-us"
+                className="px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md"
+              >
+                Contact Us
+              </Link>
+            </div>
+          </div>
+        ) : !isAdmin && user && isStudent && emailVerified && (needsOnboarding || (!studentProfile && !studentAuthError)) ? (
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl flex flex-col items-start gap-3 md:gap-gutter-md">
+            <div className="flex items-center gap-2 text-light-primary dark:text-dark-primary">
+              <span className="material-symbols-outlined text-[20px]">badge</span>
+              <span className="font-title text-title-md">Complete Your Student Profile</span>
+            </div>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Finish your one-time student profile onboarding to submit issue reports.
+            </p>
+            <Link
+              to="/student/onboarding"
+              state={{ from: returnPath }}
+              className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
+            >
+              Complete Profile Setup
+            </Link>
+          </div>
+        ) : !isAdmin && !user && studentAuthError && auth.currentUser ? (
+          <div
+            role="alert"
+            className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl flex flex-col items-start gap-3 md:gap-gutter-md"
+          >
+            <div className="flex items-center gap-2 text-light-error dark:text-dark-error">
+              <span className="material-symbols-outlined text-[20px]">error</span>
+              <span className="font-title text-title-md">Unable to Load Student Profile</span>
+            </div>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {studentAuthError}
+            </p>
+            <button
+              type="button"
+              disabled={retryingAuth}
+              onClick={() => void handleRetryAuth()}
+              className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md disabled:opacity-60"
+            >
+              {retryingAuth ? 'Retrying...' : 'Retry'}
+            </button>
+          </div>
+        ) : !canReport ? (
           <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl flex flex-col items-start gap-3 md:gap-gutter-md">
             <div className="flex items-center gap-2 text-light-primary dark:text-dark-primary">
               <span className="material-symbols-outlined text-[20px]">verified_user</span>
@@ -107,9 +245,7 @@ export function ReportIssuePage() {
               {studentProfile?.status !== 'Suspended' && (
                 <Link
                   to="/student/login"
-                  state={{
-                    from: `/report-issue${params.get('event') ? `?event=${encodeURIComponent(params.get('event')!)}` : ''}`,
-                  }}
+                  state={{ from: returnPath }}
                   className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
                 >
                   Student Sign In

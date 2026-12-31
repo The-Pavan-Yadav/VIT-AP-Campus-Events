@@ -80,6 +80,7 @@ interface StudentAuthContextValue {
   updateLocalSavedEventIds: (savedIds: string[]) => void;
   deleteStudentAccount: () => Promise<boolean>;
   signOutStudent: () => Promise<void>;
+  retryStudentAuth: () => Promise<void>;
 }
 
 const StudentAuthContext = createContext<StudentAuthContextValue | undefined>(undefined);
@@ -92,6 +93,26 @@ let redirectResultCheckPromise: Promise<{
   hadPendingRedirect: boolean;
 }> | null = null;
 
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      const err = new Error(message) as Error & { code?: string };
+      err.code = 'deadline-exceeded';
+      reject(err);
+    }, ms);
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 function runSingleRedirectResultCheck(
   hadPendingRedirect: boolean,
 ): Promise<{ cred: UserCredential | null; error: unknown; hadPendingRedirect: boolean }> {
@@ -99,7 +120,11 @@ function runSingleRedirectResultCheck(
     redirectResultCheckPromise = (async () => {
       await authPersistenceReady;
       try {
-        const cred = await getRedirectResult(auth);
+        const cred = await withTimeout(
+          getRedirectResult(auth),
+          12_000,
+          'Timed out waiting for Google sign-in redirect response.',
+        );
         return { cred, error: null, hadPendingRedirect };
       } catch (error) {
         return { cred: null, error, hadPendingRedirect };
@@ -170,7 +195,11 @@ function fetchStudentProfileCached(uid: string, forceRefresh = false) {
     `auth:student_profile:${uid}`,
     5 * 60_000,
     async () => {
-      const snap = await getDoc(doc(db, 'students', uid));
+      const snap = await withTimeout(
+        getDoc(doc(db, 'students', uid)),
+        10_000,
+        'Timed out while loading your student profile. Please try again.',
+      );
       return {
         exists: snap.exists(),
         id: snap.id,
@@ -198,8 +227,10 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
   const verificationReloadInFlightRef = useRef<Promise<'ok' | 'onboarding' | 'pending' | 'signed-out'> | null>(null);
   const authSessionSeqRef = useRef(0);
 
-  const resetStudentState = useCallback(() => {
-    authSessionSeqRef.current += 1;
+  const resetStudentState = useCallback((options?: { bumpSeq?: boolean }) => {
+    if (options?.bumpSeq !== false) {
+      authSessionSeqRef.current += 1;
+    }
     setUser(null);
     setIsStudent(false);
     setEmailVerified(false);
@@ -216,11 +247,20 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       const existing = profileApplyInFlightRef.current.get(firebaseUser.uid);
       if (existing) return existing;
 
+      const opSeq = authSessionSeqRef.current;
+      const isStale = () =>
+        opSeq !== authSessionSeqRef.current || auth.currentUser?.uid !== firebaseUser.uid;
+
       const runner = (async (): Promise<
         'ok' | 'onboarding' | 'unverified' | 'privileged' | 'error'
       > => {
-        let tokenResult = await firebaseUser.getIdTokenResult(false);
+        let tokenResult = await withTimeout(
+          firebaseUser.getIdTokenResult(false),
+          10_000,
+          'Timed out while verifying your session token. Please retry.',
+        );
         let claims = tokenResult.claims as Record<string, unknown>;
+        if (isStale()) return 'error';
 
         if (
           !isAuthorizedSuperAdmin(firebaseUser.uid, claims) &&
@@ -228,11 +268,16 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
           !isValidStudentEmail(firebaseUser.email)
         ) {
           try {
-            tokenResult = await firebaseUser.getIdTokenResult(true);
+            tokenResult = await withTimeout(
+              firebaseUser.getIdTokenResult(true),
+              10_000,
+              'Timed out while refreshing your session token.',
+            );
             claims = tokenResult.claims as Record<string, unknown>;
           } catch {
             // Ignore transient refresh failure; avoid terminating another portal's session.
           }
+          if (isStale()) return 'error';
         }
 
         if (
@@ -242,10 +287,12 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
           if (options?.fromGoogle) {
             await signOut(auth).catch(() => undefined);
             setAuthError('Administrator accounts must sign in via the Admin Portal.');
-            resetStudentState();
+            resetStudentState({ bumpSeq: false });
             return 'error';
           }
-          resetStudentState();
+          // Do NOT bump authSessionSeqRef here: doing so caused onAuthStateChanged to
+          // return early and leave loading=true permanently for privileged accounts.
+          resetStudentState({ bumpSeq: false });
           return 'privileged';
         }
 
@@ -263,17 +310,18 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
             await signOut(auth).catch(() => undefined);
             setAuthError('Access requires a valid email address.');
           }
-          resetStudentState();
+          resetStudentState({ bumpSeq: false });
           return 'error';
         }
 
         const wasUnverified = !firebaseUser.emailVerified;
         if (wasUnverified && !options?.fromGoogle) {
           try {
-            await firebaseUser.reload();
+            await withTimeout(firebaseUser.reload(), 10_000, 'Timed out checking email status.');
           } catch {
             // Ignore transient reload network failures; page monitors will retry cleanly.
           }
+          if (isStale()) return 'error';
         }
 
         if (!firebaseUser.emailVerified) {
@@ -284,6 +332,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
             ).catch(() => undefined);
             setAuthError('Verify your email address before continuing.');
           }
+          if (isStale()) return 'error';
           const pendingTarget = getPendingChangeEmailTarget(firebaseUser.uid);
           setUser(firebaseUser);
           setIsStudent(true);
@@ -296,6 +345,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
 
         if (wasUnverified) {
           await firebaseUser.getIdToken(true).catch(() => undefined);
+          if (isStale()) return 'error';
         }
         setPendingChangeEmailTarget(firebaseUser.uid, null);
         setVerificationPendingEmail(null);
@@ -317,6 +367,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
             throw profileErr;
           }
         }
+        if (isStale()) return 'error';
 
         if (!result.exists || !result.data) {
           setUser(firebaseUser);
@@ -333,7 +384,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
           setAuthError(
             'Your student account has been suspended. Contact Student Welfare or an administrator.',
           );
-          resetStudentState();
+          resetStudentState({ bumpSeq: false });
           await signOut(auth).catch(() => undefined);
           return 'error';
         }
@@ -480,10 +531,10 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       if (!active) return;
 
       if (!firebaseUser) {
-        // Hold loading=true while an active redirect result is still resolving to prevent
-        // premature logged-out redirects in route guards.
-        if (redirectInFlightRef.current) {
-          return;
+        // Wait for any in-flight redirect check instead of returning early forever.
+        if (redirectInFlightRef.current && redirectResultCheckPromise) {
+          await redirectResultCheckPromise.catch(() => undefined);
+          if (!active || auth.currentUser) return;
         }
         invalidateCache('auth:student_profile:');
         resetStudentState();
@@ -494,8 +545,6 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
       const seq = ++authSessionSeqRef.current;
       try {
         await applyAuthenticatedStudent(firebaseUser);
-        if (!active || seq !== authSessionSeqRef.current) return;
-        setLoading(false);
       } catch (err) {
         if (!active || seq !== authSessionSeqRef.current) return;
         const code =
@@ -504,8 +553,11 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
             : 'unknown';
         console.error('[student-auth:session]', code);
         setAuthError(mapStudentAuthError(err));
-        resetStudentState();
-        setLoading(false);
+        resetStudentState({ bumpSeq: false });
+      } finally {
+        if (active && seq === authSessionSeqRef.current) {
+          setLoading(false);
+        }
       }
     });
 
@@ -973,12 +1025,32 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     setVerificationPendingEmail(null);
     invalidateCache('auth:student_profile:');
     await signOut(auth);
-    setUser(null);
-    setIsStudent(false);
-    setEmailVerified(false);
-    setNeedsOnboarding(false);
-    setStudentProfile(null);
+    resetStudentState();
   };
+
+  const retryStudentAuth = useCallback(async () => {
+    setAuthError(null);
+    const current = auth.currentUser;
+    if (!current) {
+      resetStudentState();
+      setLoading(false);
+      return;
+    }
+    const seq = ++authSessionSeqRef.current;
+    setLoading(true);
+    try {
+      invalidateCache('auth:student_profile:');
+      await applyAuthenticatedStudent(current);
+    } catch (err) {
+      if (seq !== authSessionSeqRef.current) return;
+      setAuthError(mapStudentAuthError(err));
+      resetStudentState({ bumpSeq: false });
+    } finally {
+      if (seq === authSessionSeqRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [applyAuthenticatedStudent, resetStudentState]);
 
   return (
     <StudentAuthContext.Provider
@@ -1005,6 +1077,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         updateLocalSavedEventIds,
         deleteStudentAccount,
         signOutStudent,
+        retryStudentAuth,
       }}
     >
       {children}

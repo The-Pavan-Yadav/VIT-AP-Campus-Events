@@ -706,3 +706,92 @@ export function isValidOrganizerValue(value?: string): boolean {
   if (!normalized) return false;
   return !INVALID_ORGANIZER_VALUES.has(normalized);
 }
+
+/**
+ * Validates that an ISO calendar date string (`YYYY-MM-DD`) represents a real calendar date.
+ */
+export function isValidIsoCalendarDate(value: string): boolean {
+  const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return false;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+/**
+ * Returns the `YYYY-MM-DD` calendar date in IST for any valid date/datetime string.
+ */
+function toIstDateKey(value: string): string | null {
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return isValidIsoCalendarDate(trimmed) ? trimmed : null;
+  }
+  const ms = parseIstDateTime(trimmed);
+  if (Number.isNaN(ms)) return null;
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(ms));
+}
+
+/**
+ * Validates chronological consistency of event start & end date/time strictly in IST (Asia/Kolkata).
+ * - Overnight and multi-day events are allowed when end >= start.
+ * - Returns an actionable error string when invalid, or `null` when valid.
+ */
+export function validateEventDateRange(
+  startValue?: string,
+  endValue?: string,
+): string | null {
+  const startTrimmed = (startValue ?? '').trim();
+  const endTrimmed = (endValue ?? '').trim();
+
+  if (!startTrimmed && !endTrimmed) return null;
+
+  if (startTrimmed) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(startTrimmed) && !isValidIsoCalendarDate(startTrimmed)) {
+      return 'Enter a valid start date (YYYY-MM-DD).';
+    }
+    if (Number.isNaN(parseIstDateTime(startTrimmed))) {
+      return 'Enter a valid start date and time.';
+    }
+  }
+
+  if (endTrimmed) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(endTrimmed) && !isValidIsoCalendarDate(endTrimmed)) {
+      return 'Enter a valid end date (YYYY-MM-DD).';
+    }
+    if (Number.isNaN(parseIstDateTime(endTrimmed))) {
+      return 'Enter a valid end date and time.';
+    }
+  }
+
+  if (!startTrimmed || !endTrimmed) return null;
+
+  const startDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(startTrimmed);
+  const endDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(endTrimmed);
+
+  if (startDateOnly || endDateOnly) {
+    const startKey = toIstDateKey(startTrimmed);
+    const endKey = toIstDateKey(endTrimmed);
+    if (!startKey || !endKey) {
+      return 'Enter valid start and end dates.';
+    }
+    if (endKey < startKey) {
+      return 'End date cannot be earlier than the start date (IST).';
+    }
+    return null;
+  }
+
+  const startMs = parseIstDateTime(startTrimmed);
+  const endMs = parseIstDateTime(endTrimmed);
+  if (endMs < startMs) {
+    return 'End date and time cannot be earlier than the start date and time (IST).';
+  }
+  return null;
+}

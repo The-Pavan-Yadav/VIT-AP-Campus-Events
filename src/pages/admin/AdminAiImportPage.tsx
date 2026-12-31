@@ -24,6 +24,7 @@ import {
 } from '../../lib/imageUpload';
 import { adminAiApi } from '../../lib/superAdminApi';
 import { formatEntryFee, formatPrizePool } from '../../lib/eventFormatting';
+import { validateEventDateRange } from '../../lib/eventLifecycle';
 import { EventCategory, OdStatus } from '../../types';
 
 const CATEGORY_OPTIONS: EventCategory[] = [
@@ -401,6 +402,14 @@ export function AdminAiImportPage() {
       showToast('Administrator sign-in is required to save event drafts.', 'error');
       return;
     }
+    const dateError = validateEventDateRange(
+      draft.startDateTime || draft.startDate,
+      draft.endDateTime || draft.endDate,
+    );
+    if (dateError) {
+      showToast(dateError, 'error');
+      return;
+    }
 
     saveLockRef.current = true;
     setSavingDraft(true);
@@ -442,6 +451,14 @@ export function AdminAiImportPage() {
 
   const handleReviewAndPublish = async () => {
     if (!draft || savingDraft || extracting || saveLockRef.current) return;
+    const dateError = validateEventDateRange(
+      draft.startDateTime || draft.startDate,
+      draft.endDateTime || draft.endDate,
+    );
+    if (dateError) {
+      showToast(dateError, 'error');
+      return;
+    }
     if (savedDraftId) {
       saveLockRef.current = true;
       setSavingDraft(true);

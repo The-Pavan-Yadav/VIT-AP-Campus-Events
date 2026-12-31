@@ -13,6 +13,7 @@ import {
   calculateEventLifecycleStatus,
   formatIstDateTimeDisplay,
   formatIstDisplayDate,
+  validateEventDateRange,
 } from '../../lib/eventLifecycle';
 import { auth } from '../../lib/firebase';
 import {
@@ -325,6 +326,15 @@ export function CreateEventPage() {
     return prizePool.trim() || registrationFee.trim() || '';
   }, [prizePool, registrationFee]);
 
+  const dateRangeError = useMemo(
+    () =>
+      validateEventDateRange(
+        startDateTime || partialStartDate,
+        endDateTime || partialEndDate,
+      ),
+    [endDateTime, partialEndDate, partialStartDate, startDateTime],
+  );
+
   const submitWithState = async (publishState: PublishState, overrideScheduleTime?: string) => {
     if (saving || submitLockRef.current) return;
     // Never fall back to addEvent() when editing an existing event route.
@@ -341,6 +351,10 @@ export function CreateEventPage() {
     if (!trimmedTitle) {
       showToast('Event name is required.', 'error');
       formRef.current?.reportValidity();
+      return;
+    }
+    if (dateRangeError) {
+      showToast(dateRangeError, 'error');
       return;
     }
     if (formRef.current && !formRef.current.reportValidity()) {
@@ -849,6 +863,11 @@ export function CreateEventPage() {
                 {!endDateTime && partialEndDate && (
                   <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     Extracted end date preserved: {partialEndDate}
+                  </span>
+                )}
+                {dateRangeError && (
+                  <span role="alert" className="font-body text-body-sm text-light-error dark:text-dark-error">
+                    {dateRangeError}
                   </span>
                 )}
               </label>

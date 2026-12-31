@@ -122,7 +122,21 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
           `auth:admin_profile:${firebaseUser.uid}`,
           5 * 60_000,
           async () => {
-            const snap = await getDoc(doc(db, 'admins', firebaseUser.uid));
+            const snap = await new Promise<Awaited<ReturnType<typeof getDoc>>>((resolve, reject) => {
+              const timer = window.setTimeout(() => {
+                reject(new Error('Timed out while verifying administrator profile.'));
+              }, 10_000);
+              getDoc(doc(db, 'admins', firebaseUser.uid)).then(
+                (s) => {
+                  window.clearTimeout(timer);
+                  resolve(s);
+                },
+                (e) => {
+                  window.clearTimeout(timer);
+                  reject(e);
+                },
+              );
+            });
             return {
               exists: snap.exists(),
               fromCache: snap.metadata.fromCache,

@@ -50,7 +50,11 @@ export function StudentLoginPage() {
   const [resetSending, setResetSending] = useState(false);
   const [resetSentMsg, setResetSentMsg] = useState<string | null>(null);
 
-  const fromPath = (location.state as { from?: string } | null)?.from || '/';
+  const rawFrom = (location.state as { from?: string } | null)?.from || '/';
+  const fromPath =
+    rawFrom.startsWith('/') && !rawFrom.startsWith('//') && !rawFrom.startsWith('/student/login')
+      ? rawFrom
+      : '/';
 
   useEffect(() => {
     if (loading) return;
@@ -60,9 +64,9 @@ export function StudentLoginPage() {
     }
     if (user && isStudent && emailVerified) {
       if (needsOnboarding) {
-        navigate('/student/onboarding', { replace: true });
+        navigate('/student/onboarding', { replace: true, state: { from: fromPath } });
       } else {
-        navigate(fromPath.startsWith('/student/login') ? '/' : fromPath, { replace: true });
+        navigate(fromPath, { replace: true });
       }
     }
   }, [loading, user, isStudent, emailVerified, needsOnboarding, fromPath, navigate]);
@@ -81,10 +85,10 @@ export function StudentLoginPage() {
     setSubmitting(false);
     setGooglePending(false);
     if (outcome === 'onboarding') {
-      navigate('/student/onboarding', { replace: true });
+      navigate('/student/onboarding', { replace: true, state: { from: fromPath } });
     } else if (outcome === 'ok') {
       showToast('Signed in to Student Portal', 'success');
-      navigate(fromPath.startsWith('/student/login') ? '/' : fromPath, { replace: true });
+      navigate(fromPath, { replace: true });
     }
   };
 
@@ -101,11 +105,11 @@ export function StudentLoginPage() {
       navigate('/student/verify-email', { replace: true, state: { from: fromPath } });
     } else if (outcome === 'onboarding') {
       setPassword('');
-      navigate('/student/onboarding', { replace: true });
+      navigate('/student/onboarding', { replace: true, state: { from: fromPath } });
     } else if (outcome === 'ok') {
       setPassword('');
       showToast('Signed in to Student Portal', 'success');
-      navigate(fromPath.startsWith('/student/login') ? '/' : fromPath, { replace: true });
+      navigate(fromPath, { replace: true });
     }
   };
 

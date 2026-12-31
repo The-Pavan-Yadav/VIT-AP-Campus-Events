@@ -2113,6 +2113,12 @@ export async function handleApiRequest(req, res, deps = {}) {
       return;
     }
 
+    // Return proper 404 JSON for unknown /api/public/* routes instead of falling through to auth checks.
+    if (url.pathname.startsWith('/api/public/')) {
+      send(404, { error: 'Public API endpoint not found.' });
+      return;
+    }
+
     // Authenticated Server-Controlled Cloudinary Upload (Events, Submissions, Private Issue Screenshots)
     if (req.method === 'POST' && url.pathname === '/api/media/upload') {
       const body = await readJsonBody(req, 1_650_000);

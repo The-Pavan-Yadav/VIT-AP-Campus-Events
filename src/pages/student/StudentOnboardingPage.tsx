@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { useAppState } from '../../context/AppStateContext';
 import { useStudentAuth } from '../../context/StudentAuthContext';
@@ -34,6 +34,15 @@ export function StudentOnboardingPage() {
   } = useStudentAuth();
   const { showToast } = useAppState();
   const navigate = useNavigate();
+  const location = useLocation();
+  const rawFrom = (location.state as { from?: string } | null)?.from || '/';
+  const safeFromPath =
+    rawFrom.startsWith('/') &&
+    !rawFrom.startsWith('//') &&
+    !rawFrom.startsWith('/student/') &&
+    !rawFrom.startsWith('/auth/')
+      ? rawFrom
+      : '/';
 
   const [name, setName] = useState(studentProfile?.name ?? user?.displayName ?? '');
   const [regNo, setRegNo] = useState(studentProfile?.regNo ?? '');
@@ -89,7 +98,7 @@ export function StudentOnboardingPage() {
         needsOnboarding ? 'Student profile setup complete' : 'Student profile updated',
         'success',
       );
-      navigate(needsOnboarding ? '/' : '/student/profile', { replace: true });
+      navigate(needsOnboarding ? safeFromPath : '/student/profile', { replace: true });
     }
   };
 

@@ -1,23 +1,58 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import { useAppState } from '../../context/AppStateContext';
 import { useStudentAuth } from '../../context/StudentAuthContext';
-import { getNowIst } from '../../lib/eventLifecycle';
+import { getNowIst, isValidIsoCalendarDate } from '../../lib/eventLifecycle';
+import { auth } from '../../lib/firebase';
 import { FALLBACK_PUBLIC_FILTER_CATEGORIES } from '../../lib/firestoreData';
 import { EventCategory, OdStatus } from '../../types';
+
+const AUTH_TIMEOUT_MS = 10_000;
 
 export function SubmitEventPage() {
   const { submitPublicEvent, platformSettings, categories, ensureCollectionLoaded } =
     useAppState();
-  const { isStudent, emailVerified, studentProfile, loading: studentAuthLoading } = useStudentAuth();
+  const {
+    user,
+    isStudent,
+    emailVerified,
+    needsOnboarding,
+    studentProfile,
+    loading: studentAuthLoading,
+    authError: studentAuthError,
+    retryStudentAuth,
+  } = useStudentAuth();
   const { isAdmin, adminProfile, loading: adminAuthLoading } = useAdminAuth();
   const authLoading = studentAuthLoading || adminAuthLoading;
+  const [authTimedOut, setAuthTimedOut] = useState(false);
+  const [retryingAuth, setRetryingAuth] = useState(false);
 
   useEffect(() => {
     void ensureCollectionLoaded('categories');
   }, [ensureCollectionLoaded]);
+
+  useEffect(() => {
+    if (!authLoading) {
+      setAuthTimedOut(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAuthTimedOut(true);
+    }, AUTH_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [authLoading]);
+
+  const handleRetryAuth = async () => {
+    setRetryingAuth(true);
+    setAuthTimedOut(false);
+    try {
+      await retryStudentAuth();
+    } finally {
+      setRetryingAuth(false);
+    }
+  };
 
   const canSubmit =
     isAdmin ||
@@ -45,16 +80,25 @@ export function SubmitEventPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const prefilledNameRef = useRef(false);
+  const prefilledEmailRef = useRef(false);
+
   useEffect(() => {
-    if (!submittedBy) {
-      if (studentProfile?.name) setSubmittedBy(studentProfile.name);
-      else if (adminProfile?.name) setSubmittedBy(adminProfile.name);
+    if (!prefilledNameRef.current) {
+      const nextName = studentProfile?.name || adminProfile?.name || '';
+      if (nextName) {
+        prefilledNameRef.current = true;
+        setSubmittedBy(nextName);
+      }
     }
-    if (!submitterEmail) {
-      if (studentProfile?.email) setSubmitterEmail(studentProfile.email);
-      else if (adminProfile?.email) setSubmitterEmail(adminProfile.email);
+    if (!prefilledEmailRef.current) {
+      const nextEmail = studentProfile?.email || adminProfile?.email || '';
+      if (nextEmail) {
+        prefilledEmailRef.current = true;
+        setSubmitterEmail(nextEmail);
+      }
     }
-  }, [studentProfile, adminProfile, submittedBy, submitterEmail]);
+  }, [studentProfile, adminProfile]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,6 +109,11 @@ export function SubmitEventPage() {
     }
     if (description.trim().length < 10) {
       setErrorMsg('Please include at least 10 characters in the event summary.');
+      return;
+    }
+    const trimmedDate = dateLabel.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmedDate) && !isValidIsoCalendarDate(trimmedDate)) {
+      setErrorMsg('Enter a valid event date (YYYY-MM-DD).');
       return;
     }
     setSubmitting(true);
@@ -112,31 +161,123 @@ export function SubmitEventPage() {
           <div className="bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container rounded-md p-gutter-lg font-body text-body-md">
             Public event submissions are currently paused by platform administrators.
           </div>
+        ) : authLoading && authTimedOut ? (
+          <div
+            role="alert"
+            className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl min-h-[196px] flex flex-col items-start gap-3 md:gap-gutter-md"
+          >
+            <div className="flex items-center gap-2 text-light-error dark:text-dark-error">
+              <span className="material-symbols-outlined text-[20px]">wifi_off</span>
+              <span className="font-title text-title-md">Unable to Verify Your Session</span>
+            </div>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {studentAuthError ||
+                'Verifying your account took longer than expected. Please check your connection and try again.'}
+            </p>
+            <div className="flex flex-wrap items-center gap-gutter-sm">
+              <button
+                type="button"
+                disabled={retryingAuth}
+                onClick={() => void handleRetryAuth()}
+                className="inline-flex items-center justify-center min-h-[44px] md:min-h-0 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md disabled:opacity-60"
+              >
+                {retryingAuth ? 'Retrying...' : 'Retry'}
+              </button>
+              <Link
+                to="/"
+                className="inline-flex items-center justify-center min-h-[44px] md:min-h-0 px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md"
+              >
+                Back to Discover
+              </Link>
+            </div>
+          </div>
         ) : authLoading ? (
           <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl min-h-[196px] flex flex-col justify-center gap-3" aria-busy="true">
             <div className="h-5 w-56 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
             <div className="h-4 w-full max-w-md rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none" />
             <div className="h-10 w-44 rounded bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 animate-pulse motion-reduce:animate-none mt-1" />
           </div>
+        ) : !isAdmin && !user && !(studentAuthError && auth.currentUser) ? (
+          <Navigate to="/student/login" replace state={{ from: '/submit-event' }} />
+        ) : !isAdmin && isStudent && !emailVerified ? (
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl min-h-[196px] flex flex-col items-start gap-3 md:gap-gutter-md">
+            <div className="flex items-center gap-2 text-light-primary dark:text-dark-primary">
+              <span className="material-symbols-outlined text-[20px]">mark_email_unread</span>
+              <span className="font-title text-title-md">Email Verification Required</span>
+            </div>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Please verify your email address before submitting a campus event for moderator review.
+            </p>
+            <div className="flex flex-wrap items-center gap-gutter-sm">
+              <Link
+                to="/student/verify-email"
+                state={{ from: '/submit-event' }}
+                className="inline-flex items-center justify-center min-h-[44px] md:min-h-0 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
+              >
+                Verify Email
+              </Link>
+              <Link
+                to="/"
+                className="inline-flex items-center justify-center min-h-[44px] md:min-h-0 px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md"
+              >
+                Back to Discover
+              </Link>
+            </div>
+          </div>
+        ) : !isAdmin && isStudent && emailVerified && (needsOnboarding || (!studentProfile && !studentAuthError)) ? (
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl min-h-[196px] flex flex-col items-start gap-3 md:gap-gutter-md">
+            <div className="flex items-center gap-2 text-light-primary dark:text-dark-primary">
+              <span className="material-symbols-outlined text-[20px]">badge</span>
+              <span className="font-title text-title-md">Complete Your Student Profile</span>
+            </div>
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Finish your one-time student profile onboarding to submit campus events for review.
+            </p>
+            <Link
+              to="/student/onboarding"
+              state={{ from: '/submit-event' }}
+              className="inline-flex items-center justify-center min-h-[44px] md:min-h-0 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
+            >
+              Complete Profile Setup
+            </Link>
+          </div>
         ) : !canSubmit ? (
           <div className="bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant rounded-lg md:rounded-md p-4 md:p-gutter-xl min-h-[196px] flex flex-col items-start gap-3 md:gap-gutter-md">
             <div className="flex items-center gap-2 text-light-primary dark:text-dark-primary">
               <span className="material-symbols-outlined text-[20px]">verified_user</span>
-              <span className="font-title text-title-md">Verified Student Account Required</span>
+              <span className="font-title text-title-md">
+                {studentAuthError && studentProfile?.status !== 'Suspended'
+                  ? 'Unable to Load Student Profile'
+                  : 'Verified Student Account Required'}
+              </span>
             </div>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {studentProfile?.status === 'Suspended'
                 ? 'Your student account is currently suspended and cannot submit new campus events.'
-                : 'Sign in with a verified student account (and complete profile onboarding) to submit a campus event for review.'}
+                : studentAuthError ||
+                  'Sign in with a verified student account (and complete profile onboarding) to submit a campus event for review.'}
             </p>
             {studentProfile?.status !== 'Suspended' && (
-              <Link
-                to="/student/login"
-                state={{ from: '/submit-event' }}
-                className="inline-flex items-center justify-center min-h-[44px] md:min-h-0 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
-              >
-                Sign In to Continue
-              </Link>
+              <div className="flex flex-wrap items-center gap-gutter-sm">
+                {studentAuthError ? (
+                  <button
+                    type="button"
+                    disabled={retryingAuth}
+                    onClick={() => void handleRetryAuth()}
+                    className="inline-flex items-center justify-center min-h-[44px] md:min-h-0 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md disabled:opacity-60"
+                  >
+                    {retryingAuth ? 'Retrying...' : 'Retry'}
+                  </button>
+                ) : (
+                  <Link
+                    to="/student/login"
+                    state={{ from: '/submit-event' }}
+                    className="inline-flex items-center justify-center min-h-[44px] md:min-h-0 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md"
+                  >
+                    Sign In to Continue
+                  </Link>
+                )}
+              </div>
             )}
           </div>
         ) : submitted ? (

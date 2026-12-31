@@ -28,7 +28,17 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { isScheduledPublishDue } from '../lib/eventLifecycle';
+import {
+  isScheduledPublishDue,
+  isValidIsoCalendarDate,
+  validateEventDateRange,
+} from '../lib/eventLifecycle';
+import {
+  clearGuestSavedEventIds,
+  mergeSavedEventIds,
+  readGuestSavedEventIds,
+  writeGuestSavedEventIds,
+} from '../lib/guestBookmarks';
 import { getOrCreateVisitorSessionId, isLocalOrDevEnvironment } from '../lib/analyticsTracker';
 import { extractCloudinaryPublicId } from '../lib/cloudinaryUrl';
 import {
@@ -430,7 +440,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const publicBootstrapInFlightRef = useRef<Promise<void> | null>(null);
 
   const [categories, setCategories] = useState<AdminCategoryConfig[]>([]);
-  const [visitorSavedIds, setVisitorSavedIds] = useState<string[]>([]);
+  const [visitorSavedIds, setVisitorSavedIds] = useState<string[]>(() =>
+    readGuestSavedEventIds(),
+  );
+  const migratedGuestUidRef = useRef<string | null>(null);
 
   const [studentsDirectory, setStudentsDirectory] = useState<StudentProfileData[]>([]);
   const [studentsLoading, setStudentsLoading] = useState<boolean>(false);
@@ -2483,6 +2496,50 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   }, [auditLogs, hasMoreAuditLogs, isSuperAdmin, loadAuditLogsCollection, loadingMoreAuditLogs]);
 
+  // One-time guest-to-student bookmark migration on verified student sign-in;
+  // immediately clears sessionStorage copy so bookmarks never leak to subsequent sessions.
+  useEffect(() => {
+    if (!studentUser || !isStudent || !emailVerified || !studentProfile) {
+      migratedGuestUidRef.current = null;
+      return;
+    }
+    if (migratedGuestUidRef.current === studentUser.uid) return;
+    migratedGuestUidRef.current = studentUser.uid;
+
+    const guestIds = readGuestSavedEventIds();
+    const pendingGuestIds = mergeSavedEventIds(guestIds, visitorSavedIds);
+    if (pendingGuestIds.length === 0) return;
+
+    const existing = studentProfile.savedEventIds ?? [];
+    const merged = mergeSavedEventIds(existing, pendingGuestIds);
+    const hasNew = merged.length > existing.length;
+
+    clearGuestSavedEventIds();
+    setVisitorSavedIds([]);
+
+    if (!hasNew) return;
+    void updateDoc(doc(db, 'students', studentUser.uid), {
+      savedEventIds: merged,
+      savedCount: merged.length,
+      updatedAt: serverTimestamp(),
+    })
+      .then(() => {
+        updateLocalSavedEventIds(merged);
+        showToast('Saved your guest bookmarks to your account', 'success');
+      })
+      .catch(() => {
+        // Non-blocking: avoid breaking sign-in on transient write failure.
+      });
+  }, [
+    emailVerified,
+    isStudent,
+    showToast,
+    studentProfile,
+    studentUser,
+    updateLocalSavedEventIds,
+    visitorSavedIds,
+  ]);
+
   const savedEventIds = useMemo(() => {
     if (studentUser && isStudent && emailVerified && studentProfile) {
       return studentProfile.savedEventIds ?? [];
@@ -2494,15 +2551,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     if (studentUser && isStudent && emailVerified && studentProfile) {
       const current = studentProfile.savedEventIds ?? [];
       const exists = current.includes(eventId);
-      const next = exists ? current.filter((id) => id !== eventId) : [...current, eventId];
+      const next = exists ? current.filter((id) => id !== eventId) : mergeSavedEventIds(current, [eventId]);
       try {
-        const sliced = next.slice(0, 200);
         await updateDoc(doc(db, 'students', studentUser.uid), {
-          savedEventIds: sliced,
-          savedCount: sliced.length,
+          savedEventIds: next,
+          savedCount: next.length,
           updatedAt: serverTimestamp(),
         });
-        updateLocalSavedEventIds(sliced);
+        updateLocalSavedEventIds(next);
         showToast(exists ? 'Removed from Saved Events' : 'Saved across your devices', 'success');
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'Unable to sync bookmark', 'error');
@@ -2512,14 +2568,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
     setVisitorSavedIds((prev) => {
       const exists = prev.includes(eventId);
-      const next = exists ? prev.filter((id) => id !== eventId) : [...prev, eventId];
+      const next = exists
+        ? prev.filter((id) => id !== eventId)
+        : mergeSavedEventIds(prev, [eventId]);
+      const persisted = writeGuestSavedEventIds(next);
       showToast(
         exists
           ? 'Removed from session shortlist'
           : 'Saved for this session · Sign in to sync across devices',
         'success',
       );
-      return next;
+      return persisted;
     });
   };
 
@@ -2786,6 +2845,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const addEvent = async (
     eventInput: Omit<CampusEvent, 'id' | 'views' | 'clicks'>,
   ): Promise<CampusEvent> => {
+    const dateError = validateEventDateRange(
+      eventInput.startDateTime || eventInput.isoDate,
+      eventInput.endDateTime,
+    );
+    if (dateError) {
+      throw new Error(dateError);
+    }
     const ref = doc(collection(db, 'events'));
     const sanitizedPoster =
       eventInput.posterUrl && eventInput.posterUrl.startsWith('http')
@@ -2880,6 +2946,23 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     delete cleanPatch.id;
 
     const mergedNext = previous ? ({ ...previous, ...cleanPatch } as CampusEvent) : null;
+    if (
+      'startDateTime' in cleanPatch ||
+      'endDateTime' in cleanPatch ||
+      'isoDate' in cleanPatch
+    ) {
+      const startToCheck =
+        mergedNext?.startDateTime ||
+        cleanPatch.startDateTime ||
+        mergedNext?.isoDate ||
+        cleanPatch.isoDate;
+      const endToCheck =
+        'endDateTime' in cleanPatch ? cleanPatch.endDateTime : mergedNext?.endDateTime;
+      const dateError = validateEventDateRange(startToCheck, endToCheck);
+      if (dateError) {
+        throw new Error(dateError);
+      }
+    }
     if (
       mergedNext &&
       (mergedNext.publishState !== 'Published' ||
@@ -3257,6 +3340,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       if (!intakeOpen) {
         throw new Error('Public event submissions are currently paused by administrators.');
       }
+    }
+
+    const trimmedDateLabel = (sub.dateLabel || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmedDateLabel) && !isValidIsoCalendarDate(trimmedDateLabel)) {
+      throw new Error('Enter a valid event date (YYYY-MM-DD).');
     }
 
     const ref = doc(collection(db, 'event_submissions'));

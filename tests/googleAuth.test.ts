@@ -130,7 +130,7 @@ test('StudentAuthContext eliminates silent catch, deduplicates redirect check, a
   assert.match(src, /profileApplyInFlightRef\.current\.get\(firebaseUser\.uid\)/);
   assert.match(src, /runSingleRedirectResultCheck/);
   assert.match(src, /await authPersistenceReady/);
-  assert.match(src, /if \(redirectInFlightRef\.current\)/);
+  assert.match(src, /if \(redirectInFlightRef\.current && redirectResultCheckPromise\)/);
   assert.match(src, /await auth\.authStateReady\(\)/);
   assert.doesNotMatch(src, /blocking cross-site storage/);
   assert.match(src, /console\.warn\('\[student-auth:redirect\] empty-result'/);

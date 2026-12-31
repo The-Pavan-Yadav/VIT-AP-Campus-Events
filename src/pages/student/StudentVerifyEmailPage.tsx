@@ -93,7 +93,10 @@ export function StudentVerifyEmailPage() {
             ? '/'
             : returnPath;
       redirectTimerRef.current = window.setTimeout(() => {
-        navigate(target, { replace: true });
+        navigate(target, {
+          replace: true,
+          state: outcome === 'onboarding' ? { from: returnPath } : undefined,
+        });
       }, 950);
     },
     [clearAuthError, navigate, returnPath],
