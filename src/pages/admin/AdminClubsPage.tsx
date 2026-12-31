@@ -235,7 +235,7 @@ export function AdminClubsPage() {
             Loading clubs directory...
           </div>
         ) : clubsError && clubs.length === 0 ? (
-          <div className="bg-light-surface dark:bg-dark-surface border border-error/40 rounded-md p-gutter-xl text-center font-body text-body-md text-error">
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-error/40 dark:border-dark-error/40 rounded-md p-gutter-xl text-center font-body text-body-md text-light-error dark:text-dark-error">
             {clubsError}
           </div>
         ) : visible.length === 0 ? (

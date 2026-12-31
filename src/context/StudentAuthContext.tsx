@@ -196,13 +196,16 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
   const redirectInFlightRef = useRef(false);
   const profileApplyInFlightRef = useRef<Map<string, Promise<'ok' | 'onboarding' | 'unverified' | 'privileged' | 'error'>>>(new Map());
   const verificationReloadInFlightRef = useRef<Promise<'ok' | 'onboarding' | 'pending' | 'signed-out'> | null>(null);
+  const authSessionSeqRef = useRef(0);
 
   const resetStudentState = useCallback(() => {
+    authSessionSeqRef.current += 1;
     setUser(null);
     setIsStudent(false);
     setEmailVerified(false);
     setNeedsOnboarding(false);
     setStudentProfile(null);
+    setVerificationPendingEmail(null);
   }, []);
 
   const applyAuthenticatedStudent = useCallback(
@@ -275,7 +278,10 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
 
         if (!firebaseUser.emailVerified) {
           if (options?.fromGoogle) {
-            await sendEmailVerification(firebaseUser).catch(() => undefined);
+            await sendEmailVerification(
+              firebaseUser,
+              buildStudentActionCodeSettings(undefined, '/student/verify-email?verified=1'),
+            ).catch(() => undefined);
             setAuthError('Verify your email address before continuing.');
           }
           const pendingTarget = getPendingChangeEmailTarget(firebaseUser.uid);
@@ -438,7 +444,17 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         clearRedirectPending(storage);
         if (!active) return;
         setLoading(true);
-        await finalizeGoogleCredential(cred);
+        try {
+          await finalizeGoogleCredential(cred);
+        } catch (finalErr) {
+          if (!active) return;
+          const code =
+            typeof finalErr === 'object' && finalErr !== null && 'code' in finalErr
+              ? String((finalErr as { code?: unknown }).code)
+              : 'unknown';
+          console.error('[student-auth:redirect-finalize]', code);
+          setAuthError(mapStudentAuthError(finalErr));
+        }
       } finally {
         redirectInFlightRef.current = false;
         if (!active) return;
@@ -475,12 +491,13 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
         return;
       }
 
+      const seq = ++authSessionSeqRef.current;
       try {
         await applyAuthenticatedStudent(firebaseUser);
-        if (!active) return;
+        if (!active || seq !== authSessionSeqRef.current) return;
         setLoading(false);
       } catch (err) {
-        if (!active) return;
+        if (!active || seq !== authSessionSeqRef.current) return;
         const code =
           typeof err === 'object' && err !== null && 'code' in err
             ? String((err as { code?: unknown }).code)
@@ -598,10 +615,13 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
     try {
       await setPersistence(auth, browserLocalPersistence);
       const cred = await signInWithEmailAndPassword(auth, trimmedEmail, password);
-      if (!cred.user.emailVerified) {
+      const wasUnverified = !cred.user.emailVerified;
+      if (wasUnverified) {
         await cred.user.reload();
       }
-      const tokenResult = await cred.user.getIdTokenResult(false);
+      const tokenResult = await cred.user.getIdTokenResult(
+        wasUnverified && cred.user.emailVerified,
+      );
       const claims = tokenResult.claims as Record<string, unknown>;
 
       if (
@@ -792,6 +812,7 @@ export function StudentAuthProvider({ children }: { children: React.ReactNode })
             'Your student account has been suspended. Contact Student Welfare or an administrator.',
           );
           await signOut(auth).catch(() => undefined);
+          resetStudentState();
           return 'signed-out';
         }
         const name = data.name || current.displayName || 'VIT-AP Student';

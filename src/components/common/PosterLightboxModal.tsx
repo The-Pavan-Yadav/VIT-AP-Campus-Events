@@ -6,7 +6,6 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type TouchEvent as ReactTouchEvent,
-  type WheelEvent as ReactWheelEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalFocusTrap } from '../../hooks/useFocusTrap';
@@ -41,6 +40,9 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
   const [isDragging, setIsDragging] = useState(false);
   const [entered, setEntered] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
+  const zoomRef = useRef(1);
+  zoomRef.current = zoom;
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -52,6 +54,7 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
   const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number; moved: boolean } | null>(null);
   const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
   const lastTapRef = useRef<number>(0);
+  const lastTouchTimeRef = useRef<number>(0);
   const swipeStartYRef = useRef<number | null>(null);
 
   const resetView = useCallback(() => {
@@ -131,6 +134,26 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
     };
   }, [clampPan, open, resetView]);
 
+  // Reset image state when src changes while open
+  useEffect(() => {
+    setImgLoaded(false);
+    setImgFailed(false);
+  }, [src, open]);
+
+  // Native non-passive wheel listener avoids browser passive-event warnings and properly cancels scroll zoom
+  useEffect(() => {
+    if (!open) return;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.25 : -0.25;
+      updateZoom(zoomRef.current + delta);
+    };
+    viewport.addEventListener('wheel', onWheel, { passive: false });
+    return () => viewport.removeEventListener('wheel', onWheel);
+  }, [open, updateZoom]);
+
   if (!open || !src) return null;
 
   const fullSrc = getOriginalCloudinaryUrl(src);
@@ -138,12 +161,6 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
   const backdropOpacity = isDismissing
     ? clamp(0.95 - Math.abs(swipeY) / 360, 0.35, 0.95)
     : 0.95;
-
-  const handleWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.25 : -0.25;
-    updateZoom(zoom + delta);
-  };
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch') return; // Touch handled by dedicated touch handlers
@@ -179,12 +196,15 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
 
   const handleImageClick = (e: ReactMouseEvent<HTMLImageElement>) => {
     e.stopPropagation();
+    // Ignore delayed synthetic click after touch double-tap so zoom does not bounce back.
+    if (Date.now() - lastTouchTimeRef.current < 450) return;
     if (dragStartRef.current?.moved) return;
     if (zoom === 1) updateZoom(2);
     else resetView();
   };
 
   const handleTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
+    lastTouchTimeRef.current = Date.now();
     if (e.touches.length === 2) {
       swipeStartYRef.current = null;
       dragStartRef.current = null;
@@ -240,7 +260,7 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
         setPan(clampPan(dragStartRef.current.panX + dx, dragStartRef.current.panY + dy, zoom));
       } else if (zoom === 1 && swipeStartYRef.current !== null) {
         const dy = t.clientY - swipeStartYRef.current;
-        if (dy > 0) setSwipeY(dy);
+        setSwipeY(Math.max(0, dy));
       }
     }
   };
@@ -337,7 +357,6 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
       {/* Interactive zoom / pan / swipe-dismiss viewport */}
       <div
         ref={viewportRef}
-        onWheel={handleWheel}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -352,30 +371,44 @@ export function PosterLightboxModal({ open, src, alt, onClose }: PosterLightboxM
           zoom > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'
         }`}
       >
-        {!imgLoaded && (
+        {!imgLoaded && !imgFailed && (
           <span
             aria-hidden="true"
             className="absolute w-10 h-10 rounded-full border-2 border-white/20 border-t-white/80 animate-spin motion-reduce:animate-none"
           />
         )}
-        <img
-          ref={imgRef}
-          src={fullSrc}
-          alt={alt}
-          draggable={false}
-          onLoad={() => setImgLoaded(true)}
-          onClick={handleImageClick}
-          style={{
-            transform: `translate3d(${pan.x}px, ${pan.y + swipeY}px, 0) scale(${
-              entered ? zoom : zoom * 0.96
-            })`,
-            opacity: imgLoaded ? 1 : 0,
-            transitionDuration: isDragging || pinchStartRef.current ? '0ms' : '200ms',
-          }}
-          className={`max-h-full max-w-full w-auto h-auto object-contain select-none rounded-[8px] shadow-[0_24px_60px_rgba(0,0,0,0.6)] ring-1 ring-white/10 transition-[transform,opacity] ease-out motion-reduce:transition-none ${
-            zoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
-          }`}
-        />
+        {imgFailed ? (
+          <div
+            role="img"
+            aria-label={alt || 'Poster failed to load'}
+            className="flex flex-col items-center justify-center gap-3 text-white/80 text-center px-6"
+          >
+            <span className="material-symbols-outlined text-[40px] text-white/50" aria-hidden="true">
+              broken_image
+            </span>
+            <p className="font-body text-[14px]">Unable to load full-resolution poster.</p>
+          </div>
+        ) : (
+          <img
+            ref={imgRef}
+            src={fullSrc}
+            alt={alt}
+            draggable={false}
+            onLoad={() => setImgLoaded(true)}
+            onError={() => setImgFailed(true)}
+            onClick={handleImageClick}
+            style={{
+              transform: `translate3d(${pan.x}px, ${pan.y + swipeY}px, 0) scale(${
+                entered ? zoom : zoom * 0.96
+              })`,
+              opacity: imgLoaded ? 1 : 0,
+              transitionDuration: isDragging || pinchStartRef.current ? '0ms' : '200ms',
+            }}
+            className={`max-h-full max-w-full w-auto h-auto object-contain select-none rounded-[8px] shadow-[0_24px_60px_rgba(0,0,0,0.6)] ring-1 ring-white/10 transition-[transform,opacity] ease-out motion-reduce:transition-none ${
+              zoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in'
+            }`}
+          />
+        )}
       </div>
 
       {/* Subtle footer hint */}

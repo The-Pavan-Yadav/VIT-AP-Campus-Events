@@ -22,14 +22,25 @@ export function EventPosterImage({
   width = 400,
   height = 600,
 }: EventPosterImageProps) {
-  const [failed, setFailed] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
+  const failed = Boolean(src && failedSrc === src);
+  const loaded = Boolean(src && loadedSrc === src);
+
   useEffect(() => {
-    setFailed(false);
+    if (!src) return;
     const el = imgRef.current;
-    setLoaded(Boolean(el && el.complete && el.naturalWidth > 0));
+    if (el && el.complete) {
+      if (el.naturalWidth > 0) {
+        setLoadedSrc(src);
+        setFailedSrc((prev) => (prev === src ? null : prev));
+      } else {
+        setFailedSrc(src);
+        setLoadedSrc((prev) => (prev === src ? null : prev));
+      }
+    }
   }, [src]);
 
   if (failed || !src) {
@@ -66,6 +77,7 @@ export function EventPosterImage({
       )}
       <img
         ref={imgRef}
+        key={src}
         src={responsive.src}
         srcSet={responsive.srcSet}
         sizes={responsive.sizes}
@@ -75,8 +87,8 @@ export function EventPosterImage({
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : 'auto'}
         decoding="async"
-        onLoad={() => setLoaded(true)}
-        onError={() => setFailed(true)}
+        onLoad={() => setLoadedSrc(src)}
+        onError={() => setFailedSrc(src)}
         className={`relative z-[1] transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${
           loaded ? 'opacity-100' : 'opacity-0'
         } ${className}`}

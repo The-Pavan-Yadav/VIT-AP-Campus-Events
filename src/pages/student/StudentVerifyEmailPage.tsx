@@ -49,6 +49,7 @@ export function StudentVerifyEmailPage() {
   const [changingEmail, setChangingEmail] = useState(false);
 
   const verifiedDoneRef = useRef(false);
+  const signingOutRef = useRef(false);
   const activePollRef = useRef(false);
   const lastCheckMsRef = useRef(0);
   const redirectTimerRef = useRef<number | null>(null);
@@ -100,18 +101,16 @@ export function StudentVerifyEmailPage() {
 
   // Redirect cleanly when auth state settles without an unverified pending student
   useEffect(() => {
-    if (loading || verifiedDoneRef.current) return;
+    if (loading || verifiedDoneRef.current || signingOutRef.current) return;
     if (user && isStudent && emailVerified) {
       triggerVerifiedRedirect(needsOnboarding ? 'onboarding' : 'ok');
       return;
     }
     if (!user && !verificationPendingEmail) {
       if (returnedVerifiedFlag) {
-        verifiedDoneRef.current = true;
-        setVerifiedSuccess(true);
-        redirectTimerRef.current = window.setTimeout(() => {
-          navigate('/student/login', { replace: true });
-        }, 1600);
+        // Never assert verification solely from an unauthenticated query param;
+        // send the user directly to sign in so Firebase verifies the live session.
+        navigate('/student/login', { replace: true });
         return;
       }
       navigate('/student/login', { replace: true });
@@ -247,6 +246,7 @@ export function StudentVerifyEmailPage() {
   };
 
   const handleSignOutSwitch = async () => {
+    signingOutRef.current = true;
     await signOutStudent();
     navigate('/student/signup', { replace: true });
   };

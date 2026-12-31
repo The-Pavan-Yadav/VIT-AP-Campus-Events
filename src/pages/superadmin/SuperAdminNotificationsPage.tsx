@@ -233,7 +233,7 @@ export function SuperAdminNotificationsPage() {
                           <strong
                             className={
                               effectiveAllowed
-                                ? 'text-light-success dark:text-dark-success'
+                                ? 'text-success dark:text-dark-on-success-container'
                                 : 'text-light-error dark:text-dark-error'
                             }
                           >

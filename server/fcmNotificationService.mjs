@@ -258,11 +258,25 @@ export function buildFcmContractMessage(input, options = {}) {
   const priority =
     criticalBool || channelCfg.priority === 'high' ? 'high' : 'normal';
 
+  // Additive deep-link target preserves complete backward compatibility with released
+  // native Kotlin Android v1.0.3 (which reads targetType/eventId/clubId/type/channelId).
+  const deepLinkTarget =
+    input.type === 'app_update' || input.targetType === 'app_update' || channelCfg.type === 'app_update'
+      ? 'app_update'
+      : targetType === 'event'
+        ? 'event_details'
+        : targetType === 'club'
+          ? 'club_details'
+          : targetType === 'announcement'
+            ? 'announcement'
+            : 'notifications';
+
   const data = {
     notificationId,
     type: channelCfg.type,
     channelId: channelCfg.channelId,
     targetType,
+    target: deepLinkTarget,
     eventId: String(input.eventId ?? '').trim().slice(0, 128),
     clubId: String(input.clubId ?? '').trim().slice(0, 128),
     title,
@@ -283,6 +297,8 @@ export function buildFcmContractMessage(input, options = {}) {
       priority,
       notification: {
         channelId: channelCfg.channelId,
+        // Retain FLUTTER_NOTIFICATION_CLICK until Android v1.0.4+ intent-filter migration is verified
+        // so released v1.0.3 clients do not break notification taps.
         clickAction: 'FLUTTER_NOTIFICATION_CLICK',
         ...(imageUrl ? { imageUrl } : {}),
       },

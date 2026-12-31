@@ -49,6 +49,7 @@ export function AdminAiImportPage() {
     loadMoreEvents,
     addEvent,
     updateEvent,
+    loadEventById,
     ensureCollectionLoaded,
     showToast,
   } = useAppState();
@@ -60,6 +61,7 @@ export function AdminAiImportPage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const reviewSectionRef = useRef<HTMLElement>(null);
   const originalImageFileRef = useRef<File | null>(null);
+  const saveLockRef = useRef(false);
 
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [sourceFileKind, setSourceFileKind] = useState<'image' | 'pdf' | null>(null);
@@ -387,13 +389,20 @@ export function AdminAiImportPage() {
     return { url: uploaded.url, publicId: uploaded.publicId };
   };
 
+  const resolveExistingSavedDraft = async (draftId: string) => {
+    const inMemory = [...events, ...pastEvents].find((ev) => ev.id === draftId);
+    if (inMemory) return inMemory;
+    return loadEventById(draftId);
+  };
+
   const handleSaveAsDraft = async () => {
-    if (!draft || savingDraft || extracting) return;
+    if (!draft || savingDraft || extracting || saveLockRef.current) return;
     if (!auth.currentUser) {
       showToast('Administrator sign-in is required to save event drafts.', 'error');
       return;
     }
 
+    saveLockRef.current = true;
     setSavingDraft(true);
     try {
       const { url: posterUrl, publicId: posterPublicId } = await ensureDraftPosterUploaded();
@@ -403,11 +412,21 @@ export function AdminAiImportPage() {
         publishState: 'Draft',
       });
 
-      const existingSaved =
-        savedDraftId ? [...events, ...pastEvents].find((ev) => ev.id === savedDraftId) : undefined;
-
-      if (existingSaved) {
-        await updateEvent(existingSaved.id, payload);
+      if (savedDraftId) {
+        const existingSaved = await resolveExistingSavedDraft(savedDraftId);
+        if (!existingSaved) {
+          setSavedDraftId(null);
+          showToast(
+            'The previously saved draft was deleted or is unavailable. Click Save as Draft again to save a new copy.',
+            'error',
+          );
+          return;
+        }
+        await updateEvent(existingSaved.id, {
+          ...payload,
+          posterUrl: posterUrl || existingSaved.posterUrl,
+          posterPublicId: posterPublicId || existingSaved.posterPublicId,
+        });
         showToast('Draft updated cleanly without duplicates', 'success');
       } else {
         const created = await addEvent(payload);
@@ -416,35 +435,44 @@ export function AdminAiImportPage() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to save draft to Firestore.', 'error');
     } finally {
+      saveLockRef.current = false;
       setSavingDraft(false);
     }
   };
 
   const handleReviewAndPublish = async () => {
-    if (!draft || savingDraft || extracting) return;
+    if (!draft || savingDraft || extracting || saveLockRef.current) return;
     if (savedDraftId) {
-      const existingSaved = [...events, ...pastEvents].find((ev) => ev.id === savedDraftId);
-      if (existingSaved) {
-        setSavingDraft(true);
-        try {
-          const { url: posterUrl, publicId: posterPublicId } = await ensureDraftPosterUploaded();
-          const payload = buildEventPayloadFromAiDraft(draft, {
-            posterUrl: posterUrl || existingSaved.posterUrl,
-            posterPublicId: posterPublicId || existingSaved.posterPublicId,
-            publishState: 'Draft',
-          });
-          await updateEvent(existingSaved.id, payload);
-        } catch (err) {
+      saveLockRef.current = true;
+      setSavingDraft(true);
+      try {
+        const existingSaved = await resolveExistingSavedDraft(savedDraftId);
+        if (!existingSaved) {
+          setSavedDraftId(null);
           showToast(
-            err instanceof Error ? err.message : 'Unable to sync latest edits before opening editor.',
+            'The previously saved draft was deleted or is unavailable. Click Review & Publish again to open a new draft.',
             'error',
           );
-          setSavingDraft(false);
           return;
         }
-        setSavingDraft(false);
+        const { url: posterUrl, publicId: posterPublicId } = await ensureDraftPosterUploaded();
+        const payload = buildEventPayloadFromAiDraft(draft, {
+          posterUrl: posterUrl || existingSaved.posterUrl,
+          posterPublicId: posterPublicId || existingSaved.posterPublicId,
+          publishState: 'Draft',
+        });
+        await updateEvent(existingSaved.id, payload);
         navigate(`${routeBase}/events/${existingSaved.id}/edit`);
         return;
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Unable to sync latest edits before opening editor.',
+          'error',
+        );
+        return;
+      } finally {
+        saveLockRef.current = false;
+        setSavingDraft(false);
       }
     }
 

@@ -208,9 +208,13 @@ service cloud.firestore {
     //   - bannerText: string (required, 0..500)
     //   - bannerLinkText: string (required, 0..100)
     //   - bannerLinkHref: string (required, 0..300)
-    //   - maintenanceMode: bool (required)
+    //   - maintenanceMode: string (required, 'off' | 'banner' | 'fullscreen')
+    //   - maintenanceBannerMessage: string (optional, 0..300)
+    //   - maintenanceHeading: string (optional, 0..120)
+    //   - maintenanceDescription: string (optional, 0..500)
+    //   - maintenanceExpectedBackAt: string (optional, legacy/deprecated, 0..64)
     //   - studentSubmissionsOpen: bool (required)
-    //   - odVerificationRequired: bool (required)
+    //   - odVerificationRequired: bool (optional, legacy/deprecated)
     //   - privacySummary: string (required, 0..10000)
     //   - termsSummary: string (required, 0..10000)
     //   - cookieSummary / aboutSummary: string (optional, 0..10000)
@@ -218,10 +222,10 @@ service cloud.firestore {
     //
     // Collection: public_config
     // Document ID: docId (public announcement, legal summaries, carousel config & app_update; NO PII)
-    //   Note: 'app_update' is written exclusively via Admin SDK backend endpoints (client create/update denied).
+    //   Note: 'app_update' is managed exclusively via Admin SDK backend endpoints (client create/update/delete denied).
     //   Note: 'featured' is client-writable by Admin or Super Admin; all other client-writable docs require Super Admin.
     // Fields:
-    //   - Same non-PII public banner/legal/toggle subset as platform_settings
+    //   - Same non-PII public banner/maintenance/legal/toggle subset as platform_settings (all optional)
     //   - featuredEventOrder: list (optional, max 100 items)
     //   - featuredAutoplayIntervalSec: int (optional, 2..30)
     //
@@ -560,12 +564,12 @@ service cloud.firestore {
                'category', 'message', 'receivedAt', 'status'
              ]) &&
              (!('id' in d) || (d.id is string && d.id != '' && d.id.size() <= 128)) &&
-             (d.senderName is string && d.senderName.size() >= 2 && d.senderName.size() <= 120) &&
+             (d.senderName is string && d.senderName.trim().size() >= 2 && d.senderName.size() <= 120) &&
              isValidEmail(d.senderEmail) &&
              (!('senderUid' in d) || (d.senderUid is string && d.senderUid != '' && d.senderUid.size() <= 128)) &&
-             (d.subject is string && d.subject.size() >= 2 && d.subject.size() <= 200) &&
-             (d.category is string && d.category.size() >= 2 && d.category.size() <= 80) &&
-             (d.message is string && d.message.size() >= 10 && d.message.size() <= 4000) &&
+             (d.subject is string && d.subject.trim().size() >= 2 && d.subject.size() <= 200) &&
+             (d.category is string && d.category.trim().size() >= 2 && d.category.size() <= 80) &&
+             (d.message is string && d.message.trim().size() >= 10 && d.message.size() <= 4000) &&
              isValidTsOrStr(d.receivedAt) &&
              d.status in ['Unread', 'Read', 'Replied'];
     }
@@ -685,12 +689,15 @@ service cloud.firestore {
       let k = d.keys();
       return k.hasAll([
                'bannerEnabled', 'bannerText', 'bannerLinkText', 'bannerLinkHref',
-               'maintenanceMode', 'studentSubmissionsOpen', 'odVerificationRequired',
+               'maintenanceMode', 'studentSubmissionsOpen',
                'privacySummary', 'termsSummary'
              ]) &&
              k.hasOnly([
                'bannerEnabled', 'bannerText', 'bannerLinkText', 'bannerLinkHref',
-               'maintenanceMode', 'studentSubmissionsOpen', 'odVerificationRequired',
+               'maintenanceMode', 'maintenanceBannerMessage', 'maintenanceHeading',
+               'maintenanceDescription', 'maintenanceExpectedBackAt', // maintenanceExpectedBackAt: legacy/deprecated
+               'studentSubmissionsOpen',
+               'odVerificationRequired', // legacy/deprecated
                'privacySummary', 'termsSummary', 'cookieSummary', 'aboutSummary',
                'updatedAt', 'updatedBy'
              ]) &&
@@ -698,9 +705,14 @@ service cloud.firestore {
              (d.bannerText is string && d.bannerText.size() <= 500) &&
              (d.bannerLinkText is string && d.bannerLinkText.size() <= 100) &&
              (isValidAppRouteOrUrl(d.bannerLinkHref) && d.bannerLinkHref.size() <= 300) &&
-             d.maintenanceMode is bool &&
+             d.maintenanceMode in ['off', 'banner', 'fullscreen'] &&
+             (!('maintenanceBannerMessage' in d) || (d.maintenanceBannerMessage is string && d.maintenanceBannerMessage.size() <= 300)) &&
+             (!('maintenanceHeading' in d) || (d.maintenanceHeading is string && d.maintenanceHeading.size() <= 120)) &&
+             (!('maintenanceDescription' in d) || (d.maintenanceDescription is string && d.maintenanceDescription.size() <= 500)) &&
+             // Legacy/deprecated fields kept optional for backward compatibility with unmigrated docs
+             (!('maintenanceExpectedBackAt' in d) || (d.maintenanceExpectedBackAt is string && d.maintenanceExpectedBackAt.size() <= 64)) &&
              d.studentSubmissionsOpen is bool &&
-             d.odVerificationRequired is bool &&
+             (!('odVerificationRequired' in d) || d.odVerificationRequired is bool) &&
              (d.privacySummary is string && d.privacySummary.size() <= 10000) &&
              (d.termsSummary is string && d.termsSummary.size() <= 10000) &&
              (!('cookieSummary' in d) || (d.cookieSummary is string && d.cookieSummary.size() <= 10000)) &&
@@ -714,7 +726,9 @@ service cloud.firestore {
       return k.size() > 0 &&
              k.hasOnly([
                'bannerEnabled', 'bannerText', 'bannerLinkText', 'bannerLinkHref',
-               'maintenanceMode', 'studentSubmissionsOpen',
+               'maintenanceMode', 'maintenanceBannerMessage', 'maintenanceHeading',
+               'maintenanceDescription', 'maintenanceExpectedBackAt', // maintenanceExpectedBackAt: legacy/deprecated
+               'studentSubmissionsOpen',
                'privacySummary', 'termsSummary', 'cookieSummary', 'aboutSummary',
                'featuredEventOrder', 'featuredAutoplayIntervalSec',
                'updatedAt'
@@ -723,7 +737,12 @@ service cloud.firestore {
              (!('bannerText' in d) || (d.bannerText is string && d.bannerText.size() <= 500)) &&
              (!('bannerLinkText' in d) || (d.bannerLinkText is string && d.bannerLinkText.size() <= 100)) &&
              (!('bannerLinkHref' in d) || (isValidAppRouteOrUrl(d.bannerLinkHref) && d.bannerLinkHref.size() <= 300)) &&
-             (!('maintenanceMode' in d) || d.maintenanceMode is bool) &&
+             (!('maintenanceMode' in d) || d.maintenanceMode in ['off', 'banner', 'fullscreen']) &&
+             (!('maintenanceBannerMessage' in d) || (d.maintenanceBannerMessage is string && d.maintenanceBannerMessage.size() <= 300)) &&
+             (!('maintenanceHeading' in d) || (d.maintenanceHeading is string && d.maintenanceHeading.size() <= 120)) &&
+             (!('maintenanceDescription' in d) || (d.maintenanceDescription is string && d.maintenanceDescription.size() <= 500)) &&
+             // Legacy/deprecated field kept optional for historical compatibility on merge
+             (!('maintenanceExpectedBackAt' in d) || (d.maintenanceExpectedBackAt is string && d.maintenanceExpectedBackAt.size() <= 64)) &&
              (!('studentSubmissionsOpen' in d) || d.studentSubmissionsOpen is bool) &&
              (!('privacySummary' in d) || (d.privacySummary is string && d.privacySummary.size() <= 10000)) &&
              (!('termsSummary' in d) || (d.termsSummary is string && d.termsSummary.size() <= 10000)) &&
@@ -803,6 +822,8 @@ service cloud.firestore {
       allow create: if (isAdmin() ||
                         (isVerifiedStudent() &&
                          isActiveStudentDoc() &&
+                         (!exists(/databases/$(database)/documents/public_config/global) ||
+                          get(/databases/$(database)/documents/public_config/global).data.get('studentSubmissionsOpen', true) == true) &&
                          request.resource.data.get('posterUrl', '') == '' &&
                          request.resource.data.get('posterPublicId', '') == '')) &&
                        request.resource.data.get('status', '') == 'Pending Review' &&
@@ -935,13 +956,13 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Public non-PII configuration (announcements, legal summaries, public flags, featured carousel; Super Admin write except app_update; Admin write ONLY for 'featured'; super_admin delete)
+    // Public non-PII configuration (announcements, legal summaries, public flags, featured carousel; Super Admin write except app_update; Admin write ONLY for 'featured'; super_admin delete except app_update)
     match /public_config/{docId} {
       allow read: if true;
       allow create, update: if docId != 'app_update' &&
                                (isSuperAdmin() || (isAdmin() && docId == 'featured')) &&
                                isValidPublicConfig(request.resource.data);
-      allow delete: if isSuperAdmin();
+      allow delete: if isSuperAdmin() && docId != 'app_update';
     }
 
     // Android APK release records (strictly Super Admin read/write only; Admin SDK backend also mirrors latest published release to public_config/app_update)

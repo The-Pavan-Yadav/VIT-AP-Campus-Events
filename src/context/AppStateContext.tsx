@@ -14,6 +14,7 @@ import {
   doc,
   getCountFromServer,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   orderBy,
@@ -269,7 +270,6 @@ const PUBLIC_CONFIG_KEYS = new Set<keyof PlatformSettings>([
   'maintenanceBannerMessage',
   'maintenanceHeading',
   'maintenanceDescription',
-  'maintenanceExpectedBackAt',
   'studentSubmissionsOpen',
   'privacySummary',
   'termsSummary',
@@ -905,7 +905,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const loadPublicConfigAndCategories = useCallback(
-    async (forceRefresh = false, includeCategories = true) => {
+    async (forceRefresh = false, includeCategories = true, includeMaintenance = true) => {
       const tasks: Array<Promise<unknown>> = [
         cachedFetch(
           'public_config:global',
@@ -916,7 +916,19 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           },
           { forceRefresh, persistSession: true, estimatedDocCount: 1 },
         ).then((data) => {
-          if (data) setPlatformSettings((prev) => mergePlatformSettings(prev, data));
+          if (data) {
+            if (includeMaintenance) {
+              setPlatformSettings((prev) => mergePlatformSettings(prev, data));
+            } else {
+              const nonMaint = { ...(data as Record<string, unknown>) };
+              delete nonMaint.maintenanceMode;
+              delete nonMaint.maintenanceBannerMessage;
+              delete nonMaint.maintenanceHeading;
+              delete nonMaint.maintenanceDescription;
+              delete nonMaint.maintenanceExpectedBackAt;
+              setPlatformSettings((prev) => mergePlatformSettings(prev, nonMaint));
+            }
+          }
           setMaintenanceResolved(true);
         }),
 
@@ -1003,8 +1015,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           setCategories(mappedCategories);
 
           if (payload.globalConfig && typeof payload.globalConfig === 'object') {
+            // /api/public/maintenance is the sole authoritative source for public maintenance state.
+            // Strip maintenance fields from 300s-cached bootstrap payloads so stale bootstrap responses
+            // can never overwrite fresher maintenance transitions.
+            const nonMaintenanceConfig = { ...(payload.globalConfig as Record<string, unknown>) };
+            delete nonMaintenanceConfig.maintenanceMode;
+            delete nonMaintenanceConfig.maintenanceBannerMessage;
+            delete nonMaintenanceConfig.maintenanceHeading;
+            delete nonMaintenanceConfig.maintenanceDescription;
+            delete nonMaintenanceConfig.maintenanceExpectedBackAt;
             setPlatformSettings((prev) =>
-              mergePlatformSettings(prev, payload.globalConfig as Record<string, unknown>),
+              mergePlatformSettings(prev, nonMaintenanceConfig),
             );
           }
           setMaintenanceResolved(true);
@@ -1025,7 +1046,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           await Promise.allSettled([
             loadEvents(forceRefresh),
             loadClubs(forceRefresh),
-            loadPublicConfigAndCategories(forceRefresh),
+            loadPublicConfigAndCategories(forceRefresh, true, false),
           ]);
         } finally {
           publicBootstrapInFlightRef.current = null;
@@ -1211,17 +1232,23 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hasPrivilegedSession, isSuperAdmin, loadCategoriesCollection, loadClubs, loadEvents, loadPastEventsCollection]);
 
+  const maintFetchSeqRef = useRef<number>(0);
+
   const refreshMaintenanceConfig = useCallback(
     async (options?: { bypassCache?: boolean }): Promise<MaintenanceConfig | null> => {
+      const seq = ++maintFetchSeqRef.current;
       setMaintenanceChecking(true);
       try {
         const maint = await publicMetricsApi.fetchPublicMaintenance(options);
+        // Ignore stale out-of-order responses if a newer request already started.
+        if (seq !== maintFetchSeqRef.current) {
+          return null;
+        }
         const normalized: MaintenanceConfig = {
           maintenanceMode: maint.maintenanceMode,
           maintenanceBannerMessage: maint.maintenanceBannerMessage,
           maintenanceHeading: maint.maintenanceHeading,
           maintenanceDescription: maint.maintenanceDescription,
-          maintenanceExpectedBackAt: maint.maintenanceExpectedBackAt,
         };
         setPlatformSettings((prev) => mergePlatformSettings(prev, normalized));
         setCacheEntry('public:maintenance:v1', normalized, true);
@@ -1236,17 +1263,21 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         }
         return normalized;
       } catch {
-        setMaintenanceResolved(true);
+        if (seq === maintFetchSeqRef.current) {
+          setMaintenanceResolved(true);
+        }
         return null;
       } finally {
-        setMaintenanceChecking(false);
+        if (seq === maintFetchSeqRef.current) {
+          setMaintenanceChecking(false);
+        }
       }
     },
     [hasPrivilegedSession, loadPublicBootstrap],
   );
 
   // 1. Unified startup loader:
-  //    - Public visitors & students check lightweight /api/public/maintenance first (<= 1 doc read per 30s).
+  //    - Public visitors & students check lightweight /api/public/maintenance first (<= 1 doc read per 10s per isolate).
   //      When fullscreen maintenance is active, events/clubs are NOT fetched (saves reads & bandwidth).
   //      Ordinary network errors NEVER falsely activate maintenance.
   //    - Admins & Super Admins load lightweight config only on boot; events & operational collections load lazily per route.
@@ -1271,15 +1302,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     }
 
     let cancelled = false;
+    const seq = ++maintFetchSeqRef.current;
     void (async () => {
       try {
         const maint = await cachedFetch(
           'public:maintenance:v1',
-          15_000,
+          10_000,
           () => publicMetricsApi.fetchPublicMaintenance({ bypassCache: false }),
           { forceRefresh: false, persistSession: true, estimatedDocCount: 1 },
         );
-        if (cancelled) return;
+        if (cancelled || seq !== maintFetchSeqRef.current) return;
+        lastMaintRevalidateMsRef.current = Date.now();
         const nextSettings = mergePlatformSettings(DEFAULT_PLATFORM_SETTINGS, maint);
         setPlatformSettings((prev) => mergePlatformSettings(prev, nextSettings));
         setMaintenanceResolved(true);
@@ -1290,8 +1323,9 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
           return;
         }
       } catch {
-        if (cancelled) return;
+        if (cancelled || seq !== maintFetchSeqRef.current) return;
         // Network error / offline: never interpret as intentional maintenance activation.
+        lastMaintRevalidateMsRef.current = Date.now();
         setMaintenanceResolved(true);
       }
       void loadPublicBootstrap(false);
@@ -1920,6 +1954,39 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       const daysInTarget = new Date(Date.UTC(year, safeMonth + 1, 0)).getUTCDate();
       const monthStart = `${monthPrefix}-01`;
       const monthEnd = `${monthPrefix}-${String(daysInTarget).padStart(2, '0')}`;
+      // 62-day lookback matches getEventIstCalendarDays multi-day cap so cross-month /
+      // cross-year / leap-year events starting in a prior month are included without full scans.
+      const lookbackDate = new Date(Date.UTC(year, safeMonth, 1 - 62));
+      const queryStart = `${lookbackDate.getUTCFullYear()}-${String(
+        lookbackDate.getUTCMonth() + 1,
+      ).padStart(2, '0')}-${String(lookbackDate.getUTCDate()).padStart(2, '0')}`;
+
+      const overlapsTargetMonth = (ev: CampusEvent): boolean => {
+        const startIso = String(ev.isoDate || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(startIso)) return false;
+        let endIso = startIso;
+        if (ev.endDateTime) {
+          const parsedEnd = Date.parse(ev.endDateTime);
+          if (!Number.isNaN(parsedEnd)) {
+            const adj = new Date(parsedEnd - 1);
+            const fmt = new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'Asia/Kolkata',
+              year: 'numeric',
+              month: '2-digit',
+              day: '2-digit',
+            }).format(adj);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(fmt) && fmt >= startIso) {
+              endIso = fmt;
+            }
+          } else {
+            const rawEndDate = String(ev.endDateTime).slice(0, 10);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(rawEndDate) && rawEndDate >= startIso) {
+              endIso = rawEndDate;
+            }
+          }
+        }
+        return startIso <= monthEnd && endIso >= monthStart;
+      };
 
       try {
         const monthEvents = await cachedFetch<CampusEvent[]>(
@@ -1933,20 +2000,22 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
                 getDocs(
                   query(
                     collection(db, 'events'),
-                    where('isoDate', '>=', monthStart),
+                    where('isoDate', '>=', queryStart),
                     where('isoDate', '<=', monthEnd),
-                    limit(50),
+                    limit(100),
                   ),
                 ),
               );
-              return snap.docs.map((docSnap) =>
-                mapDocToCampusEvent(docSnap.id, docSnap.data() as Record<string, unknown>),
-              );
+              return snap.docs
+                .map((docSnap) =>
+                  mapDocToCampusEvent(docSnap.id, docSnap.data() as Record<string, unknown>),
+                )
+                .filter(overlapsTargetMonth);
             }
             const res = await publicMetricsApi.fetchPublicEventsByMonth(monthPrefix);
-            return (res.events ?? []).map((item) =>
-              mapDocToCampusEvent(String(item.id ?? ''), item),
-            );
+            return (res.events ?? [])
+              .map((item) => mapDocToCampusEvent(String(item.id ?? ''), item))
+              .filter(overlapsTargetMonth);
           },
           { persistSession: true, estimatedDocCount: 25 },
         );
@@ -2533,6 +2602,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       } else if (deletedId) {
         invalidateCache(`events:single:admin:${deletedId}`);
       }
+      invalidateCache('events:month:');
       invalidateCache('events:public');
       invalidateCache('public:bootstrap');
     },
@@ -3166,6 +3236,29 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const submitPublicEvent = async (
     sub: Omit<EventSubmission, 'id' | 'status' | 'submittedAt'>,
   ) => {
+    // Enforce live public event intake status for non-admin sessions so stale open tabs
+    // receive an immediate, clear error before hitting Firestore write rules.
+    if (!hasPrivilegedSession) {
+      let intakeOpen = platformSettings.studentSubmissionsOpen;
+      try {
+        const liveSnap = await getDocFromServer(doc(db, 'public_config', 'global'));
+        if (liveSnap.exists()) {
+          const data = liveSnap.data() as Record<string, unknown>;
+          if (typeof data.studentSubmissionsOpen === 'boolean') {
+            intakeOpen = data.studentSubmissionsOpen;
+            if (intakeOpen !== platformSettings.studentSubmissionsOpen) {
+              setPlatformSettings((prev) => ({ ...prev, studentSubmissionsOpen: intakeOpen }));
+            }
+          }
+        }
+      } catch {
+        // Fallback to local state; authoritative firestore.rules still enforces on write.
+      }
+      if (!intakeOpen) {
+        throw new Error('Public event submissions are currently paused by administrators.');
+      }
+    }
+
     const ref = doc(collection(db, 'event_submissions'));
     const submittedAt = new Date().toISOString();
     // Enforce text-only student event submissions (posters are uploaded exclusively by admins).
@@ -3178,7 +3271,17 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     };
     delete payload.posterUrl;
     delete payload.posterPublicId;
-    await setDoc(ref, stripUndefined(payload));
+    try {
+      await setDoc(ref, stripUndefined(payload));
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'permission-denied' && !hasPrivilegedSession) {
+        throw new Error(
+          'Public event submissions are currently paused or your session lacks permission.',
+        );
+      }
+      throw err;
+    }
     showToast('Event submitted for admin review', 'success');
   };
 
@@ -3314,16 +3417,18 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const sendContactMessage = async (
     msg: Omit<ContactMessage, 'id' | 'status' | 'receivedAt'>,
   ) => {
-    const ref = doc(collection(db, 'contact_messages'));
-    await setDoc(
-      ref,
-      stripUndefined({
-        ...msg,
-        id: ref.id,
-        senderUid: auth.currentUser?.uid,
-        status: 'Unread',
-        receivedAt: new Date().toISOString(),
-      }),
+    const idToken = auth.currentUser
+      ? await auth.currentUser.getIdToken(false).catch(() => null)
+      : null;
+    await publicMetricsApi.submitContactMessage(
+      {
+        senderName: msg.senderName,
+        senderEmail: msg.senderEmail,
+        category: msg.category,
+        subject: msg.subject,
+        message: msg.message,
+      },
+      idToken,
     );
     showToast('Message sent to the Campus Events team', 'success');
   };
@@ -3611,7 +3716,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         maintenanceBannerMessage: merged.maintenanceBannerMessage,
         maintenanceHeading: merged.maintenanceHeading,
         maintenanceDescription: merged.maintenanceDescription,
-        maintenanceExpectedBackAt: merged.maintenanceExpectedBackAt,
       },
       true,
     );

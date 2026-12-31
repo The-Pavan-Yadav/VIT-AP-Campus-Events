@@ -326,6 +326,7 @@ let cachedBootstrapEtag: string | null = null;
 let cachedBootstrapPayload: PublicBootstrapResponse | null = null;
 let cachedMaintenanceEtag: string | null = null;
 let cachedMaintenancePayload: (MaintenanceConfig & { fetchedAt: string }) | null = null;
+let maintApiSeq = 0;
 let cachedAppUpdateEtag: string | null = null;
 let cachedAppUpdatePayload: PublicAppUpdateResponse | null = null;
 let inFlightCacheInvalidation: Promise<void> | null = null;
@@ -335,6 +336,7 @@ export const publicMetricsApi = {
   fetchPublicMaintenance: async (
     options?: { bypassCache?: boolean },
   ): Promise<MaintenanceConfig & { fetchedAt: string }> => {
+    const seq = ++maintApiSeq;
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (!options?.bypassCache && cachedMaintenanceEtag && cachedMaintenancePayload) {
       headers['If-None-Match'] = cachedMaintenanceEtag;
@@ -352,11 +354,41 @@ export const publicMetricsApi = {
     }
     const nextPayload = (await res.json()) as MaintenanceConfig & { fetchedAt: string };
     const nextEtag = res.headers.get('ETag');
-    if (nextEtag) {
+    if (nextEtag && seq >= maintApiSeq) {
       cachedMaintenanceEtag = nextEtag;
       cachedMaintenancePayload = nextPayload;
     }
     return nextPayload;
+  },
+
+  submitContactMessage: async (
+    payload: {
+      senderName: string;
+      senderEmail: string;
+      category: string;
+      subject: string;
+      message: string;
+      website?: string;
+    },
+    idToken?: string | null,
+  ): Promise<{ ok: true; id?: string }> => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    };
+    if (idToken) {
+      headers.Authorization = `Bearer ${idToken}`;
+    }
+    const res = await fetch(`${API_BASE}/api/public/contact`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; id?: string; error?: string };
+    if (!res.ok) {
+      throw new Error(data.error || `Unable to send message right now (HTTP ${res.status}).`);
+    }
+    return { ok: true, id: data.id };
   },
 
   fetchPublicBootstrap: async (forceRefresh = false): Promise<PublicBootstrapResponse> => {

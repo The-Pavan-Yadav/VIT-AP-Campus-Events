@@ -183,9 +183,11 @@ function initAdminSdk() {
       });
       return;
     } catch (err) {
-      const wrapped = new Error(
-        `Invalid FIREBASE_SERVICE_ACCOUNT_JSON configuration: ${err instanceof Error ? err.message : 'parse error'}`,
+      console.error(
+        '[initAdminSdk] Invalid service account JSON:',
+        err instanceof Error ? err.message : 'parse error',
       );
+      const wrapped = new Error('Server authentication service is temporarily unavailable.');
       wrapped.statusCode = 503;
       throw wrapped;
     }
@@ -209,15 +211,15 @@ function initAdminSdk() {
 
   const credPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
   if (!credPath) {
-    const err = new Error(
-      'Firebase Admin SDK credentials are not configured on the server (set FIREBASE_SERVICE_ACCOUNT_JSON in Vercel).',
-    );
+    console.error('[initAdminSdk] Firebase Admin SDK credentials are not configured.');
+    const err = new Error('Server authentication service is temporarily unavailable.');
     err.statusCode = 503;
     throw err;
   }
   const resolved = path.resolve(credPath);
   if (!fs.existsSync(resolved)) {
-    const err = new Error(`Firebase service account file not found at configured path.`);
+    console.error('[initAdminSdk] Configured service account file was not found.');
+    const err = new Error('Server authentication service is temporarily unavailable.');
     err.statusCode = 503;
     throw err;
   }
@@ -264,6 +266,8 @@ const mediaDeleteLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequ
 const deviceRegistrationLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 30 });
 const notificationDispatchLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 25 });
 const aiExtractLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 20 });
+const contactIpLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 5 });
+const contactEmailLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, maxRequests: 3 });
 const analyticsState = createAnalyticsCollectorState();
 const PUBLIC_SYNC_COOLDOWN_MS = 15 * 60_000;
 const PUBLIC_MAINTENANCE_COOLDOWN_MS = 2 * 60 * 60_000;
@@ -577,16 +581,16 @@ async function runScheduledAutomationCycle(
 
 const PUBLIC_BOOTSTRAP_TTL_MS = 300_000;
 const PUBLIC_CLUBS_TTL_MS = 900_000;
-const PUBLIC_MAINTENANCE_TTL_MS = 15_000;
+const PUBLIC_MAINTENANCE_TTL_MS = 10_000;
 const PUBLIC_MONTH_EVENTS_MAX = 12;
 const PUBLISHED_EVENT_EXISTENCE_TTL_MS = 300_000;
 let publicCacheGeneration = 0;
 const publicSubCacheState = {
-  events: { value: null, inFlight: null },
-  clubs: { value: null, inFlight: null },
-  meta: { value: null, inFlight: null },
-  maintenance: { value: null, inFlight: null },
-  bootstrap: { value: null, inFlight: null },
+  events: { value: null, inFlight: null, inFlightGen: 0 },
+  clubs: { value: null, inFlight: null, inFlightGen: 0 },
+  meta: { value: null, inFlight: null, inFlightGen: 0 },
+  maintenance: { value: null, inFlight: null, inFlightGen: 0 },
+  bootstrap: { value: null, inFlight: null, inFlightGen: 0 },
   months: new Map(),
   monthsInFlight: new Map(),
 };
@@ -595,11 +599,17 @@ const publishedEventExistsCache = new Map();
 export function invalidatePublicBootstrapCache() {
   publicCacheGeneration += 1;
   publicSubCacheState.events.value = null;
+  publicSubCacheState.events.inFlight = null;
   publicSubCacheState.clubs.value = null;
+  publicSubCacheState.clubs.inFlight = null;
   publicSubCacheState.meta.value = null;
+  publicSubCacheState.meta.inFlight = null;
   publicSubCacheState.maintenance.value = null;
+  publicSubCacheState.maintenance.inFlight = null;
   publicSubCacheState.bootstrap.value = null;
+  publicSubCacheState.bootstrap.inFlight = null;
   publicSubCacheState.months.clear();
+  publicSubCacheState.monthsInFlight.clear();
   publishedEventExistsCache.clear();
 }
 
@@ -879,13 +889,13 @@ async function loadWithMemoryCache(slot, ttlMs, forceRefresh, loader) {
   if (!forceRefresh && slot.value && nowMs < slot.value.expiresAt) {
     return { entry: slot.value, cacheStatus: 'HIT', estReads: 0 };
   }
-  if (!forceRefresh && slot.inFlight) {
+  if (!forceRefresh && slot.inFlight && slot.inFlightGen === publicCacheGeneration) {
     const entry = await slot.inFlight;
     return { entry, cacheStatus: 'COALESCED', estReads: 0 };
   }
 
   const genAtStart = publicCacheGeneration;
-  slot.inFlight = (async () => {
+  const promise = (async () => {
     const loaded = await loader();
     const entry = {
       ...loaded,
@@ -896,16 +906,20 @@ async function loadWithMemoryCache(slot, ttlMs, forceRefresh, loader) {
     }
     return entry;
   })();
+  slot.inFlight = promise;
+  slot.inFlightGen = genAtStart;
 
   try {
-    const entry = await slot.inFlight;
+    const entry = await promise;
     return {
       entry,
       cacheStatus: 'MISS',
       estReads: Number(entry.lastEstReads || 0),
     };
   } finally {
-    slot.inFlight = null;
+    if (slot.inFlight === promise) {
+      slot.inFlight = null;
+    }
   }
 }
 
@@ -1065,10 +1079,46 @@ async function getCachedPublicEventsResponse(adminDb, forceRefresh = false) {
   };
 }
 
+export function doesEventOverlapMonth(ev, monthParam) {
+  if (!ev || !/^\d{4}-\d{2}$/.test(String(monthParam || ''))) return false;
+  const startIso = String(ev.isoDate || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startIso)) return false;
+
+  const [yr, mo] = monthParam.split('-').map(Number);
+  const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+  const monthStart = `${monthParam}-01`;
+  const monthEnd = `${monthParam}-${String(lastDay).padStart(2, '0')}`;
+
+  let endIso = startIso;
+  if (ev.endDateTime) {
+    const rawEnd = String(ev.endDateTime).trim();
+    const parsedEnd = Date.parse(rawEnd);
+    if (!Number.isNaN(parsedEnd)) {
+      // Subtract 1ms so an exact midnight boundary (e.g. Jan 1 00:00 IST) does not spill into the next day.
+      const istEndDate = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(parsedEnd - 1));
+      if (/^\d{4}-\d{2}-\d{2}$/.test(istEndDate) && istEndDate >= startIso) {
+        endIso = istEndDate;
+      }
+    } else {
+      const datePrefix = rawEnd.slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(datePrefix) && datePrefix >= startIso) {
+        endIso = datePrefix;
+      }
+    }
+  }
+
+  return startIso <= monthEnd && endIso >= monthStart;
+}
+
 async function getCachedPublicMonthEvents(adminDb, monthParam, forceRefresh = false) {
   const evRes = await getCachedPublicEventsData(adminDb, forceRefresh);
   let monthEvents = evRes.entry.payload.events.filter((ev) =>
-    String(ev.isoDate || '').startsWith(monthParam),
+    doesEventOverlapMonth(ev, monthParam),
   );
   let extraReads = 0;
   let monthCacheStatus = evRes.cacheStatus;
@@ -1086,22 +1136,32 @@ async function getCachedPublicMonthEvents(adminDb, monthParam, forceRefresh = fa
     } else {
       const [yr, mo] = monthParam.split('-').map(Number);
       const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
-      const monthStart = `${monthParam}-01`;
       const monthEnd = `${monthParam}-${String(lastDay).padStart(2, '0')}`;
+      // 62-day lookback captures cross-month, cross-year, and leap-year multi-day events
+      // without needing a full collection scan or a new composite index.
+      const lookbackDate = new Date(Date.UTC(yr, mo - 1, 1 - 62));
+      const lookbackStart = `${lookbackDate.getUTCFullYear()}-${String(
+        lookbackDate.getUTCMonth() + 1,
+      ).padStart(2, '0')}-${String(lookbackDate.getUTCDate()).padStart(2, '0')}`;
       const genAtStart = publicCacheGeneration;
       const baseEvents = monthEvents;
 
       const p = (async () => {
         const monthSnap = await adminDb
           .collection('events')
-          .where('isoDate', '>=', monthStart)
+          .where('isoDate', '>=', lookbackStart)
           .where('isoDate', '<=', monthEnd)
-          .limit(50)
+          .limit(100)
           .get();
         extraReads = monthSnap.docs.length;
         const extra = monthSnap.docs
           .map((d) => sanitizePublicEventDoc(d.id, d.data()))
-          .filter((ev) => ev.publishState === 'Published' && ev.lifecycleStatus !== 'Cancelled');
+          .filter(
+            (ev) =>
+              ev.publishState === 'Published' &&
+              ev.lifecycleStatus !== 'Cancelled' &&
+              doesEventOverlapMonth(ev, monthParam),
+          );
         const byId = new Map(baseEvents.map((e) => [e.id, e]));
         for (const ev of extra) byId.set(ev.id, ev);
         const merged = Array.from(byId.values());
@@ -1222,6 +1282,24 @@ async function resolveMediaUploader(req, adminDb, purpose, adminAuth = getAuth()
   };
 }
 
+function parseJsonPayloadSafe(rawText) {
+  if (!rawText) return {};
+  try {
+    const parsed = JSON.parse(rawText);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      const err = new Error('Request body must be a JSON object.');
+      err.statusCode = 400;
+      throw err;
+    }
+    return parsed;
+  } catch (err) {
+    if (err?.statusCode === 400) throw err;
+    const wrapped = new Error('Invalid JSON payload.');
+    wrapped.statusCode = 400;
+    throw wrapped;
+  }
+}
+
 async function readJsonBody(req, maxBytes = 128 * 1024) {
   // Vercel @vercel/node pre-parses JSON/text bodies before invoking handler
   if (req.body !== undefined) {
@@ -1231,7 +1309,7 @@ async function readJsonBody(req, maxBytes = 128 * 1024) {
         err.statusCode = 413;
         throw err;
       }
-      return req.body ? JSON.parse(req.body) : {};
+      return parseJsonPayloadSafe(req.body);
     }
     if (Buffer.isBuffer(req.body)) {
       if (req.body.length > maxBytes) {
@@ -1239,10 +1317,14 @@ async function readJsonBody(req, maxBytes = 128 * 1024) {
         err.statusCode = 413;
         throw err;
       }
-      const text = req.body.toString('utf8');
-      return text ? JSON.parse(text) : {};
+      return parseJsonPayloadSafe(req.body.toString('utf8'));
     }
     if (typeof req.body === 'object' && req.body !== null) {
+      if (Array.isArray(req.body)) {
+        const err = new Error('Request body must be a JSON object.');
+        err.statusCode = 400;
+        throw err;
+      }
       if (Buffer.byteLength(JSON.stringify(req.body), 'utf8') > maxBytes) {
         const err = new Error('Request payload exceeds maximum allowed size.');
         err.statusCode = 413;
@@ -1250,6 +1332,9 @@ async function readJsonBody(req, maxBytes = 128 * 1024) {
       }
       return req.body;
     }
+    const err = new Error('Invalid JSON payload.');
+    err.statusCode = 400;
+    throw err;
   }
 
   const chunks = [];
@@ -1264,7 +1349,7 @@ async function readJsonBody(req, maxBytes = 128 * 1024) {
     chunks.push(chunk);
   }
   const raw = Buffer.concat(chunks).toString('utf8');
-  return raw ? JSON.parse(raw) : {};
+  return parseJsonPayloadSafe(raw);
 }
 
 function getAllowedCorsOrigin(req) {
@@ -1294,8 +1379,7 @@ function getAllowedCorsOrigin(req) {
   if (reqOrigin && allowSet.has(reqOrigin)) {
     return reqOrigin;
   }
-  const first = allowSet.values().next().value;
-  return first ?? '';
+  return '';
 }
 
 function buildCorsHeaders(req, { publicUncredentialed = false } = {}) {
@@ -1304,14 +1388,16 @@ function buildCorsHeaders(req, { publicUncredentialed = false } = {}) {
     // prevents CDN cache fragmentation across web, Android, and SSR requests.
     return {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Headers': 'Content-Type, If-None-Match',
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Access-Control-Expose-Headers': 'ETag',
     };
   }
   const origin = getAllowedCorsOrigin(req);
   const headers = {
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, If-None-Match',
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+    'Access-Control-Expose-Headers': 'ETag',
     Vary: 'Origin',
   };
   if (origin) {
@@ -1320,31 +1406,51 @@ function buildCorsHeaders(req, { publicUncredentialed = false } = {}) {
   return headers;
 }
 
-function isPublicReadCacheableRequest(req) {
-  const method = String(req?.method ?? '').toUpperCase();
-  const reqUrl = String(req?.url ?? '');
+export function matchesIfNoneMatch(headerValue, etag) {
+  if (!etag || typeof headerValue !== 'string' || !headerValue.trim()) {
+    return false;
+  }
+  const normalizeTag = (t) => t.trim().replace(/^W\//i, '');
+  const target = normalizeTag(etag);
+  return headerValue
+    .split(',')
+    .map((part) => part.trim())
+    .some((candidate) => candidate === '*' || normalizeTag(candidate) === target);
+}
+
+function isPublicReadCacheablePath(method, pathname) {
+  const upper = String(method ?? '').toUpperCase();
+  if (upper !== 'GET' && upper !== 'OPTIONS') return false;
   return (
-    method === 'GET' &&
-    (reqUrl.startsWith('/api/public/bootstrap') ||
-      reqUrl.startsWith('/api/public/maintenance') ||
-      reqUrl.startsWith('/api/public/events') ||
-      reqUrl.startsWith('/api/public/clubs') ||
-      reqUrl.startsWith('/api/public/app-update'))
+    pathname === '/api/public/bootstrap' ||
+    pathname === '/api/public/maintenance' ||
+    pathname === '/api/public/events' ||
+    pathname === '/api/public/clubs' ||
+    pathname === '/api/public/app-update'
   );
 }
 
-function sendJson(res, req, statusCode, payload, extraHeaders = {}) {
-  const reqUrl = String(req?.url ?? '');
-  const isPrivateRoute =
-    reqUrl.includes('/api/admin/') ||
-    reqUrl.includes('/api/super-admin/') ||
-    reqUrl.includes('/api/student/') ||
-    reqUrl.includes('/api/media/');
+function isPrivateApiPath(pathname) {
+  return (
+    pathname.startsWith('/api/admin/') ||
+    pathname.startsWith('/api/super-admin/') ||
+    pathname.startsWith('/api/student/') ||
+    pathname.startsWith('/api/media/') ||
+    pathname === '/api/cron/publish-scheduled'
+  );
+}
+
+function sendJson(res, req, statusCode, payload, extraHeaders = {}, resolvedPathname = null) {
+  const pathname = resolvedPathname ?? resolveRequestUrl(req).pathname;
+  const isPrivateRoute = isPrivateApiPath(pathname);
   const defaultCacheHeaders = isPrivateRoute ? { 'Cache-Control': 'private, no-store' } : {};
   res.writeHead(statusCode, {
     'Content-Type': 'application/json',
+    'X-Content-Type-Options': 'nosniff',
     ...defaultCacheHeaders,
-    ...buildCorsHeaders(req, { publicUncredentialed: isPublicReadCacheableRequest(req) }),
+    ...buildCorsHeaders(req, {
+      publicUncredentialed: isPublicReadCacheablePath(req?.method, pathname),
+    }),
     ...extraHeaders,
   });
   res.end(payload === null ? '' : JSON.stringify(payload));
@@ -1452,6 +1558,14 @@ async function resolveAdminActor(adminDb, decodedToken, isSuper) {
 
 function mapServerError(err) {
   if (typeof err?.statusCode === 'number') {
+    if (err.statusCode >= 500) {
+      console.error('[api] Server error:', err instanceof Error ? err.message : String(err));
+      const safeMessage =
+        err.statusCode === 503
+          ? 'Service temporarily unavailable.'
+          : 'Internal server error.';
+      return { status: err.statusCode, message: safeMessage };
+    }
     return { status: err.statusCode, message: err.message };
   }
   const code = typeof err?.code === 'string' ? err.code : '';
@@ -1465,9 +1579,10 @@ function mapServerError(err) {
     case 'auth/user-not-found':
       return { status: 404, message: 'Administrator Firebase Auth user was not found.' };
     default:
+      console.error('[api] Unhandled error:', err instanceof Error ? err.message : String(err));
       return {
         status: 500,
-        message: err instanceof Error ? err.message : 'Server error',
+        message: 'Internal server error.',
       };
   }
 }
@@ -1496,15 +1611,14 @@ export function resolveRequestUrl(req) {
 }
 
 export async function handleApiRequest(req, res, deps = {}) {
+  const url = resolveRequestUrl(req);
   const send = (statusCode, payload, extraHeaders) =>
-    sendJson(res, req, statusCode, payload, extraHeaders);
+    sendJson(res, req, statusCode, payload, extraHeaders, url.pathname);
 
   if (req.method === 'OPTIONS') {
-    send(204, {});
+    send(204, null);
     return;
   }
-
-  const url = resolveRequestUrl(req);
   if (
     req.method === 'GET' &&
     (url.pathname === '/health' ||
@@ -1582,8 +1696,9 @@ export async function handleApiRequest(req, res, deps = {}) {
           cacheStatus: result.cacheStatus,
           estReads: result.estReads,
         });
-        if (req.headers['if-none-match'] === result.entry.etag) {
+        if (matchesIfNoneMatch(req.headers['if-none-match'], result.entry.etag)) {
           res.writeHead(304, {
+            'X-Content-Type-Options': 'nosniff',
             ...buildCorsHeaders(req, { publicUncredentialed: true }),
             ...cacheHeaders,
           });
@@ -1608,8 +1723,9 @@ export async function handleApiRequest(req, res, deps = {}) {
           cacheStatus: result.cacheStatus,
           estReads: result.estReads,
         });
-        if (req.headers['if-none-match'] === result.entry.etag) {
+        if (matchesIfNoneMatch(req.headers['if-none-match'], result.entry.etag)) {
           res.writeHead(304, {
+            'X-Content-Type-Options': 'nosniff',
             ...buildCorsHeaders(req, { publicUncredentialed: true }),
             ...cacheHeaders,
           });
@@ -1634,8 +1750,9 @@ export async function handleApiRequest(req, res, deps = {}) {
           cacheStatus: result.cacheStatus,
           estReads: result.estReads,
         });
-        if (req.headers['if-none-match'] === result.entry.etag) {
+        if (matchesIfNoneMatch(req.headers['if-none-match'], result.entry.etag)) {
           res.writeHead(304, {
+            'X-Content-Type-Options': 'nosniff',
             ...buildCorsHeaders(req, { publicUncredentialed: true }),
             ...cacheHeaders,
           });
@@ -1659,8 +1776,9 @@ export async function handleApiRequest(req, res, deps = {}) {
         cacheStatus: result.cacheStatus,
         estReads: result.estReads,
       });
-      if (req.headers['if-none-match'] === result.entry.etag) {
+      if (matchesIfNoneMatch(req.headers['if-none-match'], result.entry.etag)) {
         res.writeHead(304, {
+          'X-Content-Type-Options': 'nosniff',
           ...buildCorsHeaders(req, { publicUncredentialed: true }),
           ...cacheHeaders,
         });
@@ -1671,11 +1789,11 @@ export async function handleApiRequest(req, res, deps = {}) {
       return;
     }
 
-    // Lightweight CDN-cached public maintenance status endpoint (max <= 25s propagation with SWR, 0 browser cache)
+    // Lightweight CDN-cached public maintenance status endpoint (<= 25s cross-isolate worst-case, 0 browser cache)
     if (req.method === 'GET' && url.pathname === '/api/public/maintenance') {
       const result = await getCachedPublicMaintenance(adminDb, false);
       const cacheHeaders = {
-        'Cache-Control': 'public, max-age=0, s-maxage=15, stale-while-revalidate=10',
+        'Cache-Control': 'public, max-age=0, s-maxage=10, stale-while-revalidate=5',
         ETag: result.entry.etag,
       };
       logFirestoreDiag({
@@ -1686,8 +1804,9 @@ export async function handleApiRequest(req, res, deps = {}) {
         cacheStatus: result.cacheStatus,
         estReads: result.estReads,
       });
-      if (req.headers['if-none-match'] === result.entry.etag) {
+      if (matchesIfNoneMatch(req.headers['if-none-match'], result.entry.etag)) {
         res.writeHead(304, {
+          'X-Content-Type-Options': 'nosniff',
           ...buildCorsHeaders(req, { publicUncredentialed: true }),
           ...cacheHeaders,
         });
@@ -1705,8 +1824,9 @@ export async function handleApiRequest(req, res, deps = {}) {
         'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
         ETag: entry.etag,
       };
-      if (req.headers['if-none-match'] === entry.etag) {
+      if (matchesIfNoneMatch(req.headers['if-none-match'], entry.etag)) {
         res.writeHead(304, {
+          'X-Content-Type-Options': 'nosniff',
           ...buildCorsHeaders(req, { publicUncredentialed: true }),
           ...cacheHeaders,
         });
@@ -1714,6 +1834,94 @@ export async function handleApiRequest(req, res, deps = {}) {
         return;
       }
       send(200, entry.payload, cacheHeaders);
+      return;
+    }
+
+    // Rate-limited, validated public Contact Us submission endpoint (preserves guest & student submissions)
+    if (req.method === 'POST' && url.pathname === '/api/public/contact') {
+      const ipGate = contactIpLimiter.consume(`contact-ip:${clientIp}`, 5);
+      if (!ipGate.allowed) {
+        send(429, { error: 'Too many contact requests. Please wait a few minutes and try again.' });
+        return;
+      }
+
+      const body = await readJsonBody(req, 16 * 1024);
+
+      // Silent honeypot drop for automated bots
+      if (typeof body.website === 'string' && body.website.trim().length > 0) {
+        send(200, { ok: true });
+        return;
+      }
+
+      const cleanText = (val, maxLen) =>
+        typeof val === 'string'
+          ? val.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim()
+          : '';
+
+      const senderName = cleanText(body.senderName, 120);
+      const senderEmail = cleanText(body.senderEmail, 254).toLowerCase();
+      const category = cleanText(body.category, 80) || 'General Support';
+      const subject = cleanText(body.subject, 200);
+      const message = cleanText(body.message, 4000);
+
+      if (senderName.length < 2 || senderName.length > 120) {
+        send(400, { error: 'Please enter your name or club (2–120 characters).' });
+        return;
+      }
+      if (
+        !senderEmail ||
+        senderEmail.length > 254 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail)
+      ) {
+        send(400, { error: 'Please provide a valid email address.' });
+        return;
+      }
+      if (category.length < 2 || category.length > 80) {
+        send(400, { error: 'Please select a valid topic.' });
+        return;
+      }
+      if (subject.length < 2 || subject.length > 200) {
+        send(400, { error: 'Subject must be between 2 and 200 characters.' });
+        return;
+      }
+      if (message.length < 10 || message.length > 4000) {
+        send(400, { error: 'Message must be between 10 and 4,000 characters.' });
+        return;
+      }
+
+      const emailGate = contactEmailLimiter.consume(`contact-email:${senderEmail}`, 3);
+      if (!emailGate.allowed) {
+        send(429, { error: 'Too many messages sent from this email address. Please try again later.' });
+        return;
+      }
+
+      let senderUid = null;
+      const bearer = extractBearerToken(req.headers.authorization);
+      if (bearer) {
+        try {
+          const decoded = await adminAuth.verifyIdToken(bearer, true);
+          if (decoded?.uid) senderUid = String(decoded.uid).slice(0, 128);
+        } catch {
+          // Guest contact submission remains allowed if an expired token is attached.
+        }
+      }
+
+      const ref = adminDb.collection('contact_messages').doc();
+      const docData = {
+        id: ref.id,
+        senderName,
+        senderEmail,
+        category,
+        subject,
+        message,
+        status: 'Unread',
+        receivedAt: new Date().toISOString(),
+      };
+      if (senderUid) {
+        docData.senderUid = senderUid;
+      }
+      await ref.set(docData);
+      send(201, { ok: true, id: ref.id }, { 'Cache-Control': 'private, no-store' });
       return;
     }
 
@@ -2065,7 +2273,7 @@ export async function handleApiRequest(req, res, deps = {}) {
 
     // Authenticated Private Issue Screenshot Stream (Admin / Super Admin ONLY)
     if (req.method === 'GET' && url.pathname === '/api/admin/media/screenshot') {
-      const { decodedToken, isSuper } = await verifyAdminRequest(req);
+      const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
       await resolveAdminActor(adminDb, decodedToken, isSuper);
 
       const issueId = url.searchParams.get('issueId')?.trim() ?? '';
@@ -2113,7 +2321,7 @@ export async function handleApiRequest(req, res, deps = {}) {
 
     // Admin CMS Session Audit Routes (Admin or Super Admin)
     if (req.method === 'POST' && url.pathname === '/api/admin/session/login') {
-      const { decodedToken, isSuper } = await verifyAdminRequest(req);
+      const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
       const lastLogin = formatDisplayTimestamp(new Date());
 
       if (isSuper) {
@@ -2206,11 +2414,11 @@ export async function handleApiRequest(req, res, deps = {}) {
     // Backend Audit Log Recording (Admin & Super Admin write-only via POST; read/modify/delete forbidden here)
     if (url.pathname === '/api/admin/audit-logs') {
       if (req.method !== 'POST') {
-        await verifyAdminRequest(req);
+        await verifyAdminRequest(req, adminAuth);
         send(403, { error: 'Forbidden: Activity logs and audit history are restricted to Super Admin.' });
         return;
       }
-      const { decodedToken, isSuper } = await verifyAdminRequest(req);
+      const { decodedToken, isSuper } = await verifyAdminRequest(req, adminAuth);
       const actor = await resolveAdminActor(adminDb, decodedToken, isSuper);
       const body = await readJsonBody(req);
       const eventText = typeof body?.event === 'string' ? body.event.trim() : '';
@@ -2282,14 +2490,24 @@ export async function handleApiRequest(req, res, deps = {}) {
     };
 
     const unpublishOtherAnnouncements = async (keepId, actorUid) => {
-      const existingPubSnap = await adminDb
-        .collection('announcements')
-        .where('status', '==', 'Published')
-        .get();
-      const batch = adminDb.batch();
-      let count = 0;
-      for (const d of existingPubSnap.docs) {
-        if (d.id !== keepId) {
+      const PAGE_SIZE = 50;
+      const MAX_PAGES = 10; // Safety cap: max 500 published docs unpublished per cycle
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        const existingPubSnap = await adminDb
+          .collection('announcements')
+          .where('status', '==', 'Published')
+          .limit(PAGE_SIZE)
+          .get();
+        if (existingPubSnap.docs.length === 0) break;
+
+        const batch = adminDb.batch();
+        let count = 0;
+        let sawKeepId = false;
+        for (const d of existingPubSnap.docs) {
+          if (d.id === keepId) {
+            sawKeepId = true;
+            continue;
+          }
           batch.update(d.ref, {
             status: 'Unpublished',
             updatedAt: FieldValue.serverTimestamp(),
@@ -2297,8 +2515,16 @@ export async function handleApiRequest(req, res, deps = {}) {
           });
           count += 1;
         }
+        if (count > 0) {
+          await batch.commit();
+        }
+        // Stop once a partial page is returned or nothing else can be unpublished.
+        // Note: if keepId itself appeared in a full page of 50, break only if no other doc was updated
+        // (avoids an infinite loop when keepId is already Published and is the only doc left, or if mock DB repeats).
+        if (existingPubSnap.docs.length < PAGE_SIZE || count === 0) break;
+        // If keepId appeared in a full page and we already unpublished 49 docs, loop once more to catch any 51st+.
+        if (sawKeepId && count === PAGE_SIZE - 1) continue;
       }
-      if (count > 0) await batch.commit();
     };
 
     const sortAnnouncements = (list) =>

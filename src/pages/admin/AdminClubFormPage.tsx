@@ -264,7 +264,7 @@ export function AdminClubFormPage() {
                 type="checkbox"
                 checked={featured}
                 onChange={(e) => setFeatured(e.target.checked)}
-                className="rounded accent-primary"
+                className="rounded accent-light-primary dark:accent-dark-primary"
               />
               <span className="font-label text-label-sm">Mark as Featured Club</span>
             </label>

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MaintenanceConfig } from '../../lib/maintenanceConfig';
 import { useTheme } from '../../context/ThemeContext';
+import { useModalFocusTrap } from '../../hooks/useFocusTrap';
+import { MaintenanceConfig } from '../../lib/maintenanceConfig';
 import { BrandLogo } from '../common/BrandLogo';
 import { FullScreenMaintenancePage } from '../maintenance/FullScreenMaintenancePage';
 import { MaintenanceBanner } from '../maintenance/MaintenanceBanner';
@@ -25,19 +26,20 @@ export function MaintenancePreviewOverlay({
   const { theme } = useTheme();
   const [previewTheme, setPreviewTheme] = useState<'light' | 'dark'>(theme);
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (mode) setPreviewTheme(theme);
   }, [mode, theme]);
 
-  useEffect(() => {
-    if (!mode) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mode, onClose]);
+  useModalFocusTrap({
+    open: Boolean(mode),
+    containerRef: dialogRef,
+    initialFocusRef: closeBtnRef,
+    onClose,
+    portaled: true,
+  });
 
   if (!mode || typeof document === 'undefined') return null;
 
@@ -46,6 +48,8 @@ export function MaintenancePreviewOverlay({
 
   const node = (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={
@@ -53,7 +57,7 @@ export function MaintenancePreviewOverlay({
           ? 'Preview Maintenance Banner'
           : 'Preview Full-Screen Maintenance Page'
       }
-      className="fixed inset-0 z-[70] flex flex-col bg-[#0F0F12]/95 text-[#F4F4F5]"
+      className="fixed inset-0 z-[70] flex flex-col bg-[#0F0F12]/95 text-[#F4F4F5] focus:outline-none"
     >
       {/* Preview Toolbar */}
       <div className="shrink-0 px-3 sm:px-5 py-2.5 bg-[#18181B] border-b border-[#27272A] flex flex-wrap items-center justify-between gap-2">
@@ -68,11 +72,16 @@ export function MaintenancePreviewOverlay({
 
         <div className="flex items-center gap-2 flex-wrap">
           {/* Viewport Switcher */}
-          <div className="inline-flex rounded-md border border-[#2F2F35] bg-[#121214] p-0.5">
+          <div
+            role="group"
+            aria-label="Preview viewport size"
+            className="inline-flex rounded-md border border-[#2F2F35] bg-[#121214] p-0.5"
+          >
             <button
               type="button"
+              aria-pressed={viewport === 'desktop'}
               onClick={() => setViewport('desktop')}
-              className={`px-2.5 py-1 rounded-[4px] font-label text-[12px] inline-flex items-center gap-1 transition-colors ${
+              className={`px-2.5 py-1 rounded-[4px] font-label text-[12px] inline-flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E26B78] ${
                 viewport === 'desktop'
                   ? 'bg-[#27272A] text-white'
                   : 'text-[#A1A1AA] hover:text-white'
@@ -98,8 +107,9 @@ export function MaintenancePreviewOverlay({
             </button>
             <button
               type="button"
+              aria-pressed={viewport === 'mobile'}
               onClick={() => setViewport('mobile')}
-              className={`px-2.5 py-1 rounded-[4px] font-label text-[12px] inline-flex items-center gap-1 transition-colors ${
+              className={`px-2.5 py-1 rounded-[4px] font-label text-[12px] inline-flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E26B78] ${
                 viewport === 'mobile'
                   ? 'bg-[#27272A] text-white'
                   : 'text-[#A1A1AA] hover:text-white'
@@ -113,11 +123,16 @@ export function MaintenancePreviewOverlay({
           </div>
 
           {/* Theme Switcher */}
-          <div className="inline-flex rounded-md border border-[#2F2F35] bg-[#121214] p-0.5">
+          <div
+            role="group"
+            aria-label="Preview color theme"
+            className="inline-flex rounded-md border border-[#2F2F35] bg-[#121214] p-0.5"
+          >
             <button
               type="button"
+              aria-pressed={previewTheme === 'light'}
               onClick={() => setPreviewTheme('light')}
-              className={`px-2.5 py-1 rounded-[4px] font-label text-[12px] inline-flex items-center gap-1 transition-colors ${
+              className={`px-2.5 py-1 rounded-[4px] font-label text-[12px] inline-flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E26B78] ${
                 previewTheme === 'light'
                   ? 'bg-[#27272A] text-white'
                   : 'text-[#A1A1AA] hover:text-white'
@@ -130,8 +145,9 @@ export function MaintenancePreviewOverlay({
             </button>
             <button
               type="button"
+              aria-pressed={previewTheme === 'dark'}
               onClick={() => setPreviewTheme('dark')}
-              className={`px-2.5 py-1 rounded-[4px] font-label text-[12px] inline-flex items-center gap-1 transition-colors ${
+              className={`px-2.5 py-1 rounded-[4px] font-label text-[12px] inline-flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E26B78] ${
                 previewTheme === 'dark'
                   ? 'bg-[#27272A] text-white'
                   : 'text-[#A1A1AA] hover:text-white'
@@ -145,9 +161,10 @@ export function MaintenancePreviewOverlay({
           </div>
 
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
-            className="h-8 px-3 rounded-md bg-white text-[#18181B] hover:bg-[#E4E4E7] font-label text-[12px] font-medium inline-flex items-center gap-1 transition-colors"
+            className="h-8 px-3 rounded-md bg-white text-[#18181B] hover:bg-[#E4E4E7] font-label text-[12px] font-medium inline-flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E26B78]"
           >
             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
               close

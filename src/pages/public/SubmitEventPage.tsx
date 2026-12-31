@@ -307,7 +307,7 @@ export function SubmitEventPage() {
             </label>
 
             {errorMsg && (
-              <p className="font-body text-body-sm text-error" role="alert">
+              <p className="font-body text-body-sm text-light-error dark:text-dark-error" role="alert">
                 {errorMsg}
               </p>
             )}

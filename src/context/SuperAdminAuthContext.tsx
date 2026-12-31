@@ -134,6 +134,10 @@ export function SuperAdminAuthProvider({ children }: { children: React.ReactNode
           current.uid,
           fresh.claims as Record<string, unknown>,
         );
+        if (!authorized) {
+          invalidatePrivilegedCaches();
+          setCacheActiveUid(null);
+        }
         setIsSuperAdmin(authorized);
       } catch (err) {
         if (isPermanentAuthError(err) && active) {

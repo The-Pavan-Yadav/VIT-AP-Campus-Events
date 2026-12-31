@@ -5,7 +5,6 @@ import {
   DEFAULT_MAINTENANCE_HEADING,
   DEFAULT_MAINTENANCE_STATUS_LABEL,
   DEFAULT_MAINTENANCE_SUPPORTING_TEXT,
-  formatExpectedBackIst,
   MaintenanceConfig,
 } from '../../lib/maintenanceConfig';
 import { useTheme } from '../../context/ThemeContext';
@@ -37,22 +36,18 @@ export function FullScreenMaintenancePage({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [coolingDown, setCoolingDown] = useState(false);
   const [localBusy, setLocalBusy] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const cooldownRef = useRef<number | null>(null);
+  const previewTimerRef = useRef<number | null>(null);
 
   const isDark = forcedTheme ? forcedTheme === 'dark' : theme === 'dark';
-
-  // Periodically check clock once per minute only if an estimate is set so expired estimates hide automatically.
-  useEffect(() => {
-    if (!config.maintenanceExpectedBackAt) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
-    return () => window.clearInterval(id);
-  }, [config.maintenanceExpectedBackAt]);
 
   useEffect(() => {
     return () => {
       if (cooldownRef.current !== null) {
         window.clearTimeout(cooldownRef.current);
+      }
+      if (previewTimerRef.current !== null) {
+        window.clearTimeout(previewTimerRef.current);
       }
     };
   }, []);
@@ -60,7 +55,6 @@ export function FullScreenMaintenancePage({
   const heading = (config.maintenanceHeading ?? '').trim() || DEFAULT_MAINTENANCE_HEADING;
   const description =
     (config.maintenanceDescription ?? '').trim() || DEFAULT_MAINTENANCE_DESCRIPTION;
-  const etaText = formatExpectedBackIst(config.maintenanceExpectedBackAt, nowMs);
 
   const busy = checking || localBusy;
 
@@ -70,7 +64,7 @@ export function FullScreenMaintenancePage({
 
     if (previewMode || !onRetry) {
       setLocalBusy(true);
-      window.setTimeout(() => {
+      previewTimerRef.current = window.setTimeout(() => {
         setLocalBusy(false);
         setFeedback('Preview mode — live status revalidation is simulated.');
       }, 450);
@@ -111,13 +105,10 @@ export function FullScreenMaintenancePage({
 
   const textPrimary = isDark ? 'text-[#F4F4F5]' : 'text-[#18181B]';
   const textSecondary = isDark ? 'text-[#A1A1AA]' : 'text-[#52525B]';
-  const textMuted = isDark ? 'text-[#71717A]' : 'text-[#71717A]';
+  const textMuted = isDark ? 'text-[#A1A1AA]' : 'text-[#52525B]';
   const statusPillClass = isDark
     ? 'bg-[#2A1419]/80 border-[#4A2029] text-[#E26B78]'
     : 'bg-[#F8EEF0] border-[#E8D2D7] text-[#7C1D2E]';
-  const etaPillClass = isDark
-    ? 'bg-[#18181B] border-[#27272A] text-[#D4D4D8]'
-    : 'bg-white border-[#E5E2DA] text-[#3F3F46] shadow-[0_1px_2px_rgba(24,24,27,0.03)]';
   const retryBtnClass = isDark
     ? 'bg-[#E26B78] text-[#2A060D] hover:bg-[#EA818C] shadow-[0_1px_2px_rgba(0,0,0,0.4)]'
     : 'bg-[#7C1D2E] text-white hover:bg-[#6B1827] shadow-[0_2px_8px_rgba(124,29,46,0.18)]';
@@ -159,7 +150,11 @@ export function FullScreenMaintenancePage({
               type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className={`inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C1D2E]/50 ${themeBtnClass}`}
+              className={`inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
+                isDark
+                  ? 'focus-visible:ring-[#E26B78] focus-visible:ring-offset-[#121214]'
+                  : 'focus-visible:ring-[#7C1D2E] focus-visible:ring-offset-[#FAF9F6]'
+              } ${themeBtnClass}`}
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 {isDark ? 'light_mode' : 'dark_mode'}
@@ -174,7 +169,7 @@ export function FullScreenMaintenancePage({
         className={`flex-1 flex flex-col items-center justify-center text-center ${
           mobileFrame
             ? 'px-5 pt-2 pb-10'
-            : 'px-5 sm:px-8 pt-2 pb-12 sm:pb-16 pb-[max(2.5rem,env(safe-area-inset-bottom))]'
+            : 'px-5 sm:px-8 pt-2 pb-[max(3rem,env(safe-area-inset-bottom))] sm:pb-[max(4rem,env(safe-area-inset-bottom))]'
         }`}
       >
         <div className="w-full max-w-[520px] mx-auto flex flex-col items-center">
@@ -219,23 +214,6 @@ export function FullScreenMaintenancePage({
           >
             {description}
           </p>
-
-          {/* Optional IST restoration estimate (hidden when unset or expired) */}
-          {etaText && (
-            <div
-              className={`mt-5 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border font-label text-[12.5px] sm:text-[13px] font-medium ${etaPillClass}`}
-            >
-              <span
-                className={`material-symbols-outlined text-[15px] shrink-0 ${
-                  isDark ? 'text-[#E26B78]' : 'text-[#7C1D2E]'
-                }`}
-                aria-hidden="true"
-              >
-                schedule
-              </span>
-              <span>{etaText}</span>
-            </div>
-          )}
 
           {/* Primary action */}
           <div className="mt-7 sm:mt-8 flex flex-col items-center gap-3 w-full">

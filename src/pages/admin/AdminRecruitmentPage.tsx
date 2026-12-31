@@ -134,7 +134,7 @@ export function AdminRecruitmentPage() {
             <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Live Apply Links
             </span>
-            <p className="font-display text-display-sm font-bold text-primary mt-1 tabular-nums">
+            <p className="font-display text-display-sm font-bold text-light-primary dark:text-dark-primary mt-1 tabular-nums">
               {stats.withApplyLink}
             </p>
           </div>

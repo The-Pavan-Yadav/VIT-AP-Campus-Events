@@ -26,7 +26,7 @@ export function StudentProfilePage() {
     deleteStudentAccount,
     signOutStudent,
   } = useStudentAuth();
-  const { events, savedEventIds, toggleBookmark, showToast } = useAppState();
+  const { events, pastEvents, savedEventIds, toggleBookmark, showToast } = useAppState();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
 
@@ -39,7 +39,15 @@ export function StudentProfilePage() {
     return null;
   }
 
-  const savedList = events.filter((ev) => savedEventIds.includes(ev.id));
+  const savedList = (() => {
+    const byId = new Map<string, typeof events[number]>();
+    for (const ev of [...events, ...pastEvents]) {
+      if (ev.publishState === 'Published' && savedEventIds.includes(ev.id)) {
+        byId.set(ev.id, ev);
+      }
+    }
+    return Array.from(byId.values());
+  })();
 
   const toggleInterest = async (cat: EventCategory) => {
     if (savingPref) return;

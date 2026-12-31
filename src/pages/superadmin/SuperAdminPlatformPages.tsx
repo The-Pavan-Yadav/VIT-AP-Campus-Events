@@ -12,9 +12,6 @@ import {
   DEFAULT_MAINTENANCE_BANNER_MESSAGE,
   DEFAULT_MAINTENANCE_DESCRIPTION,
   DEFAULT_MAINTENANCE_HEADING,
-  formatExpectedBackIst,
-  isoToIstDateTimeLocal,
-  istDateTimeLocalToIso,
   MAINTENANCE_LIMITS,
 } from '../../lib/maintenanceConfig';
 import { superAdminApi } from '../../lib/superAdminApi';
@@ -241,9 +238,6 @@ export function SuperAdminGlobalSettingsPage() {
   const [maintDescription, setMaintDescription] = useState(
     platformSettings.maintenanceDescription || DEFAULT_MAINTENANCE_DESCRIPTION,
   );
-  const [expectedBackLocal, setExpectedBackLocal] = useState(() =>
-    isoToIstDateTimeLocal(platformSettings.maintenanceExpectedBackAt),
-  );
   const [savingMaintenance, setSavingMaintenance] = useState(false);
   const [savingMode, setSavingMode] = useState(false);
   const [confirmFullscreenOpen, setConfirmFullscreenOpen] = useState(false);
@@ -257,12 +251,10 @@ export function SuperAdminGlobalSettingsPage() {
     setMaintDescription(
       platformSettings.maintenanceDescription || DEFAULT_MAINTENANCE_DESCRIPTION,
     );
-    setExpectedBackLocal(isoToIstDateTimeLocal(platformSettings.maintenanceExpectedBackAt));
   }, [
     platformSettings.maintenanceBannerMessage,
     platformSettings.maintenanceHeading,
     platformSettings.maintenanceDescription,
-    platformSettings.maintenanceExpectedBackAt,
   ]);
 
   const handleModeChange = async (nextMode: MaintenanceMode) => {
@@ -290,11 +282,6 @@ export function SuperAdminGlobalSettingsPage() {
   const handleSaveMaintenanceContent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (savingMaintenance) return;
-    const expectedIso = istDateTimeLocalToIso(expectedBackLocal);
-    if (expectedBackLocal.trim() && !expectedIso) {
-      showToast('Please enter a valid restoration date and time.', 'error');
-      return;
-    }
 
     const patch = {
       maintenanceBannerMessage:
@@ -305,14 +292,12 @@ export function SuperAdminGlobalSettingsPage() {
       maintenanceDescription:
         maintDescription.trim().slice(0, MAINTENANCE_LIMITS.description) ||
         DEFAULT_MAINTENANCE_DESCRIPTION,
-      maintenanceExpectedBackAt: expectedIso,
     };
 
     const unchanged =
       patch.maintenanceBannerMessage === platformSettings.maintenanceBannerMessage &&
       patch.maintenanceHeading === platformSettings.maintenanceHeading &&
-      patch.maintenanceDescription === platformSettings.maintenanceDescription &&
-      patch.maintenanceExpectedBackAt === platformSettings.maintenanceExpectedBackAt;
+      patch.maintenanceDescription === platformSettings.maintenanceDescription;
 
     if (unchanged) {
       showToast('No maintenance content changes to save');
@@ -348,14 +333,7 @@ export function SuperAdminGlobalSettingsPage() {
     maintenanceBannerMessage: bannerMessage.trim() || DEFAULT_MAINTENANCE_BANNER_MESSAGE,
     maintenanceHeading: maintHeading.trim() || DEFAULT_MAINTENANCE_HEADING,
     maintenanceDescription: maintDescription.trim() || DEFAULT_MAINTENANCE_DESCRIPTION,
-    maintenanceExpectedBackAt: istDateTimeLocalToIso(expectedBackLocal),
   };
-
-  const formattedEtaPreview = formatExpectedBackIst(previewConfig.maintenanceExpectedBackAt);
-  const etaIsPast = Boolean(
-    previewConfig.maintenanceExpectedBackAt &&
-      Date.parse(previewConfig.maintenanceExpectedBackAt) <= Date.now(),
-  );
 
   return (
     <SuperAdminLayout
@@ -569,47 +547,12 @@ export function SuperAdminGlobalSettingsPage() {
                 />
               </label>
 
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="maint-expected-back" className="font-label text-label-md">
-                    Expected Restoration Time (IST, optional)
-                  </label>
-                  {expectedBackLocal && (
-                    <button
-                      type="button"
-                      onClick={() => setExpectedBackLocal('')}
-                      className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                <input
-                  id="maint-expected-back"
-                  type="datetime-local"
-                  value={expectedBackLocal}
-                  onChange={(e) => setExpectedBackLocal(e.target.value)}
-                  className="rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-sm font-mono focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary"
-                />
-                {formattedEtaPreview && (
-                  <p className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Displayed as: <span className="font-medium text-light-on-surface dark:text-dark-on-surface">{formattedEtaPreview}</span>
-                  </p>
-                )}
-                {etaIsPast && (
-                  <p className="font-body text-[12px] text-warning dark:text-dark-on-warning-container">
-                    This time has passed — the estimate will stay hidden until updated. Maintenance stays active until disabled manually.
-                  </p>
-                )}
-              </div>
-
               <div className="flex flex-wrap items-center justify-between gap-2 mt-auto pt-1">
                 <button
                   type="button"
                   onClick={() => {
                     setMaintHeading(DEFAULT_MAINTENANCE_HEADING);
                     setMaintDescription(DEFAULT_MAINTENANCE_DESCRIPTION);
-                    setExpectedBackLocal('');
                   }}
                   className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface underline underline-offset-2"
                 >

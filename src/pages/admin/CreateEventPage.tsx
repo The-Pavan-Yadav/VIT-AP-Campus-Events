@@ -65,25 +65,47 @@ export function CreateEventPage() {
 
   const existingInMemory = id ? [...events, ...pastEvents].find((e) => e.id === id) : undefined;
   const [fetchedExisting, setFetchedExisting] = useState<CampusEvent | undefined>(undefined);
+  const [editLoadState, setEditLoadState] = useState<'idle' | 'loading' | 'loaded' | 'not_found' | 'error'>(
+    () => (!id ? 'idle' : existingInMemory ? 'loaded' : 'loading'),
+  );
+  const [editLoadAttempt, setEditLoadAttempt] = useState(0);
   const existing = existingInMemory ?? (fetchedExisting?.id === id ? fetchedExisting : undefined);
   const isEdit = Boolean(id);
+  const isEditReady = !isEdit || (editLoadState === 'loaded' && Boolean(existing));
 
   useEffect(() => {
     void ensureCollectionLoaded('categories');
   }, [ensureCollectionLoaded]);
 
   useEffect(() => {
-    if (!id || existingInMemory) return;
+    if (!id) {
+      setEditLoadState('idle');
+      return;
+    }
+    if (existingInMemory) {
+      setEditLoadState('loaded');
+      return;
+    }
     let active = true;
-    void loadEventById(id).then((ev) => {
-      if (active && ev) {
-        setFetchedExisting(ev);
-      }
-    });
+    setEditLoadState('loading');
+    void loadEventById(id)
+      .then((ev) => {
+        if (!active) return;
+        if (ev) {
+          setFetchedExisting(ev);
+          setEditLoadState('loaded');
+        } else {
+          setEditLoadState('not_found');
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setEditLoadState('error');
+      });
     return () => {
       active = false;
     };
-  }, [existingInMemory, id, loadEventById]);
+  }, [editLoadAttempt, existingInMemory, id, loadEventById]);
 
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -177,10 +199,12 @@ export function CreateEventPage() {
     existing?.maxTeamSize ? String(existing.maxTeamSize) : aiPrefill?.maxTeamSize ?? '',
   );
 
-  // 6. On Duty (OD) Information (defaults to No OD; only OD Available or No OD selectable)
+  // 6. On Duty (OD) Information
+  // New events allow ONLY 'available' (OD Available) or 'none' (No OD), defaulting to 'none'.
+  // Historical events with legacy 'not-confirmed' preserve their exact status unless explicitly changed.
   const [odStatus, setOdStatus] = useState<OdStatus>(() => {
-    const initial = existing ? existing.odStatus : aiPrefill?.odStatus;
-    return initial === 'available' ? 'available' : 'none';
+    if (existing) return existing.odStatus;
+    return aiPrefill?.odStatus === 'available' ? 'available' : 'none';
   });
 
   // 7. Organizer & Contact Details
@@ -214,6 +238,7 @@ export function CreateEventPage() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const submitLockRef = useRef(false);
   const hydratedEditIdRef = useRef<string | null>(existing?.id ?? null);
 
   useEffect(() => {
@@ -243,7 +268,7 @@ export function CreateEventPage() {
     setPrizePool(existing.prizePool ?? '');
     setMinTeamSize(existing.minTeamSize ? String(existing.minTeamSize) : '');
     setMaxTeamSize(existing.maxTeamSize ? String(existing.maxTeamSize) : '');
-    setOdStatus(existing.odStatus === 'available' ? 'available' : 'none');
+    setOdStatus(existing.odStatus);
     setOrganizer(existing.organizer ?? '');
     setOrganizerContactName(existing.organizerContactName ?? '');
     setOrganizerPhone(existing.organizerPhone ?? '');
@@ -301,7 +326,17 @@ export function CreateEventPage() {
   }, [prizePool, registrationFee]);
 
   const submitWithState = async (publishState: PublishState, overrideScheduleTime?: string) => {
-    if (saving) return;
+    if (saving || submitLockRef.current) return;
+    // Never fall back to addEvent() when editing an existing event route.
+    if (isEdit && !existing) {
+      showToast(
+        editLoadState === 'loading'
+          ? 'Please wait until the event finishes loading.'
+          : 'Unable to save because the existing event could not be loaded. Click Retry.',
+        'error',
+      );
+      return;
+    }
     const trimmedTitle = title.trim().slice(0, 200);
     if (!trimmedTitle) {
       showToast('Event name is required.', 'error');
@@ -333,6 +368,7 @@ export function CreateEventPage() {
       posterUrl && posterUrl.startsWith('http') ? posterUrl : '';
     let persistedPosterPublicId = posterPublicId || undefined;
 
+    submitLockRef.current = true;
     setSaving(true);
     try {
       // Upload AI-imported local poster file to Cloudinary ONLY when the administrator saves or publishes.
@@ -461,7 +497,10 @@ export function CreateEventPage() {
         registrationUrl: registrationUrl.trim(),
       };
 
-      if (existing) {
+      if (isEdit) {
+        if (!existing) {
+          throw new Error('Existing event is unavailable; aborted update to prevent duplicates.');
+        }
         await updateEvent(existing.id, payload);
       } else {
         await addEvent(payload);
@@ -475,16 +514,34 @@ export function CreateEventPage() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to save event to Firestore', 'error');
     } finally {
+      submitLockRef.current = false;
       setSaving(false);
     }
   };
 
-  const odBadgeLabel = odStatus === 'available' ? 'OD Available' : 'No OD';
+  const isLegacyOd = odStatus !== 'available' && odStatus !== 'none';
+  const odBadgeLabel =
+    odStatus === 'available'
+      ? 'OD Available'
+      : isLegacyOd
+        ? 'OD Not Confirmed (Legacy)'
+        : 'No OD';
 
   const odBadgeClass =
     odStatus === 'available'
       ? 'bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container'
-      : 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant';
+      : isLegacyOd
+        ? 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container'
+        : 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant';
+
+  const isEditingDraft = isEdit && existing?.publishState === 'Draft';
+  const draftButtonLabel = isEditingDraft ? 'Update Draft' : 'Save Draft';
+  const primaryButtonLabel = saving
+    ? 'Saving...'
+    : isEdit && !isEditingDraft
+      ? 'Update Event'
+      : 'Publish Event';
+  const previewPosterSrc = posterUrl || pendingPosterPreviewUrl;
 
   return (
     <div className="min-h-screen flex flex-col bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background">
@@ -515,11 +572,11 @@ export function CreateEventPage() {
             </button>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || !isEditReady}
               onClick={() => submitWithState('Draft')}
               className="px-gutter-sm sm:px-gutter-md py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline disabled:opacity-50"
             >
-              <span className="font-label text-label-sm sm:text-label-md">Save Draft</span>
+              <span className="font-label text-label-sm sm:text-label-md">{draftButtonLabel}</span>
             </button>
             <button
               type="button"
@@ -530,7 +587,7 @@ export function CreateEventPage() {
             </button>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || !isEditReady}
               onClick={() => setScheduleModalOpen(true)}
               className="hidden sm:inline-flex px-gutter-md py-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline disabled:opacity-50"
             >
@@ -538,12 +595,12 @@ export function CreateEventPage() {
             </button>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || !isEditReady}
               onClick={() => submitWithState('Published')}
               className="px-gutter-sm sm:px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-50"
             >
               <span className="font-label text-label-sm sm:text-label-md">
-                {saving ? 'Saving...' : isEdit ? 'Update' : 'Publish'}
+                {primaryButtonLabel}
               </span>
             </button>
           </div>
@@ -559,6 +616,38 @@ export function CreateEventPage() {
             Structured 8-section publishing workflow synced to Cloud Firestore with IST lifecycle automation and Cloudinary poster storage.
           </p>
         </div>
+
+        {isEdit && editLoadState === 'loading' && (
+          <div
+            role="status"
+            className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-md py-3 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-2"
+          >
+            <span className="material-symbols-outlined text-[18px] animate-spin" aria-hidden="true">
+              progress_activity
+            </span>
+            <span>Loading event details… Saving is paused until the event loads.</span>
+          </div>
+        )}
+
+        {isEdit && (editLoadState === 'not_found' || editLoadState === 'error') && (
+          <div
+            role="alert"
+            className="rounded-md border border-light-error/40 dark:border-dark-error/40 bg-light-error-container/40 dark:bg-dark-error-container/30 px-gutter-md py-3 flex flex-wrap items-center justify-between gap-3"
+          >
+            <p className="font-body text-body-sm text-light-error dark:text-dark-error">
+              {editLoadState === 'not_found'
+                ? 'This event could not be found (it may have been deleted). Saving is disabled to prevent duplicate creation.'
+                : 'Unable to load this event right now. Saving is disabled to prevent duplicate creation.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setEditLoadAttempt((n) => n + 1)}
+              className="px-3 py-1.5 rounded border border-light-error/50 dark:border-dark-error/50 font-label text-label-sm text-light-error dark:text-dark-error hover:bg-light-surface/60 dark:hover:bg-dark-surface/60 shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {aiPrefill && (
           <div className="bg-light-primary-container/50 dark:bg-dark-primary-container/30 border border-light-primary/30 dark:border-dark-primary/30 rounded-md p-gutter-md flex flex-col gap-2">
@@ -931,13 +1020,23 @@ export function CreateEventPage() {
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md">OD status</span>
                 <select
-                  value={odStatus === 'available' ? 'available' : 'none'}
+                  value={odStatus}
                   onChange={(e) => setOdStatus(e.target.value as OdStatus)}
                   className="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-body-md"
                 >
+                  {isLegacyOd && (
+                    <option value="not-confirmed" disabled>
+                      OD Not Confirmed (Legacy — preserved)
+                    </option>
+                  )}
                   <option value="none">No OD</option>
                   <option value="available">OD Available</option>
                 </select>
+                {isLegacyOd && (
+                  <span className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Historical status will stay preserved unless you explicitly choose OD Available or No OD.
+                  </span>
+                )}
               </label>
             </div>
           </section>
@@ -1077,9 +1176,9 @@ export function CreateEventPage() {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-12 gap-gutter-md border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container-low">
               <div className="md:col-span-5 aspect-[2/3] max-h-[420px] w-full bg-light-surface-container dark:bg-dark-surface-container relative flex items-center justify-center">
-                {posterUrl ? (
+                {previewPosterSrc ? (
                   <EventPosterImage
-                    src={posterUrl}
+                    src={previewPosterSrc}
                     alt={title || 'Event poster'}
                     className="w-full h-full object-contain"
                   />
@@ -1158,7 +1257,7 @@ export function CreateEventPage() {
         <div className="border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden">
           <div className="relative aspect-[2/3] max-h-[440px] w-full bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-center">
             <EventPosterImage
-              src={posterUrl}
+              src={previewPosterSrc}
               alt={title || 'Event preview'}
               className="w-full h-full object-contain"
             />

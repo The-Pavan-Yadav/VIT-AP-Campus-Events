@@ -13,6 +13,7 @@ import {
   getRecruitmentBadgeClasses,
   isClubApplyAvailable,
 } from '../../lib/clubHelpers';
+import { toSafeExternalUrl } from '../../lib/safeUrl';
 import { CampusClub, ClubRecruitmentStatus } from '../../types';
 
 const PAGE_SIZE = 24;
@@ -121,9 +122,9 @@ function PublicClubCard({ club }: { club: CampusClub }) {
           </span>
         </Link>
 
-        {canApply && (
+        {canApply && toSafeExternalUrl(club.applyUrl) && (
           <a
-            href={club.applyUrl}
+            href={toSafeExternalUrl(club.applyUrl)!}
             target="_blank"
             rel="noopener noreferrer"
             className="h-7 px-2.5 rounded-[7px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 active:scale-[0.97] font-label text-[11px] leading-none font-medium whitespace-nowrap transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none inline-flex items-center gap-1 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
@@ -468,8 +469,8 @@ export function ClubsPage() {
             </div>
           </div>
         ) : publicClubsError && publishedClubs.length === 0 ? (
-          <div className="bg-light-surface dark:bg-dark-surface border border-error/40 rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md shadow-[0_1px_2px_rgba(24,24,27,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]">
-            <span className="material-symbols-outlined text-[36px] text-error">cloud_off</span>
+          <div className="bg-light-surface dark:bg-dark-surface border border-light-error/40 dark:border-dark-error/40 rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md shadow-[0_1px_2px_rgba(24,24,27,0.04)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.32)]">
+            <span className="material-symbols-outlined text-[36px] text-light-error dark:text-dark-error">cloud_off</span>
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {publicClubsError}
             </p>

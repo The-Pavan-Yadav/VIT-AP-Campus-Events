@@ -22,9 +22,13 @@ const SESSION_SYNC_KEY = 'vitap_last_schedule_sync_ms';
 
 const PRIVILEGED_KEY_PREFIXES = [
   'auth:admin_profile:',
+  'auth:student_profile:',
   'events:admin',
   'events:past:admin',
+  'events:month:admin:',
+  'events:single:admin:',
   'clubs:admin',
+  'clubs:single:admin:',
   'admin:',
   'super_admin:',
 ];

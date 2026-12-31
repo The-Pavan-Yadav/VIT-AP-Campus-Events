@@ -9,6 +9,7 @@ import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { useIstClock } from '../../hooks/useIstClock';
 import { getEventMonetaryDetails } from '../../lib/eventFormatting';
+import { toSafeExternalUrl } from '../../lib/safeUrl';
 import { addEventToDefaultCalendar } from '../../lib/addToCalendar';
 import {
   calculateEventLifecycleStatus,
@@ -211,10 +212,17 @@ export function EventDetailsPage() {
     }
   };
 
+  const safeAnnouncementUrl = toSafeExternalUrl(event.officialAnnouncementUrl);
+
   const openOfficialRegistration = () => {
     if (!regState.canRegister) return;
+    const safeUrl = toSafeExternalUrl(event.registrationUrl);
+    if (!safeUrl) {
+      showToast('Registration link is unavailable or invalid.', 'error');
+      return;
+    }
     trackRegistrationClick(event.id);
-    window.open(event.registrationUrl, '_blank', 'noopener,noreferrer');
+    window.open(safeUrl, '_blank', 'noopener,noreferrer');
     showToast('Opened official registration portal in a new tab', 'success');
   };
 
@@ -227,7 +235,7 @@ export function EventDetailsPage() {
       hasContactName ||
       hasContactEmail ||
       hasContactPhone ||
-      event.officialAnnouncementUrl,
+      safeAnnouncementUrl,
   );
 
   const dateRange = formatEventDateRange(event);
@@ -812,9 +820,9 @@ export function EventDetailsPage() {
                       {event.organizerPhone}
                     </a>
                   )}
-                  {event.officialAnnouncementUrl && (
+                  {safeAnnouncementUrl && (
                     <a
-                      href={event.officialAnnouncementUrl}
+                      href={safeAnnouncementUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 pt-1 font-label text-[12.5px] font-semibold text-[#850E2A] dark:text-[#FF91A7] hover:underline"
@@ -1281,10 +1289,10 @@ export function EventDetailsPage() {
                   )}
                 </div>
 
-                {event.officialAnnouncementUrl && (
+                {safeAnnouncementUrl && (
                   <div className="pt-2.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
                     <a
-                      href={event.officialAnnouncementUrl}
+                      href={safeAnnouncementUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 font-label text-[12.5px] font-medium text-light-primary dark:text-dark-primary hover:underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"

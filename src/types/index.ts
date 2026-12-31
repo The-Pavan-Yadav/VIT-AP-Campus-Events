@@ -169,7 +169,6 @@ export interface PlatformSettings {
   maintenanceBannerMessage: string;
   maintenanceHeading: string;
   maintenanceDescription: string;
-  maintenanceExpectedBackAt: string;
   studentSubmissionsOpen: boolean;
   privacySummary: string;
   termsSummary: string;

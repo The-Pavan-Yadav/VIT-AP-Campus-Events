@@ -340,7 +340,6 @@ export async function optimizePosterImageClient(
   file: File,
   {
     targetMaxBytes = TARGET_AI_POSTER_BYTES,
-    softMaxBytes = SOFT_READABILITY_POSTER_BYTES,
     hardMaxBytes = MAX_POSTER_BYTES,
     maxDimension = 2400,
     minReadableEdge = 1280,
@@ -443,7 +442,7 @@ export async function optimizePosterImageClient(
   let bestH = curH;
 
   // Pass 2: Only scale down gently if still exceeding hardMaxBytes (1 MB), prioritizing high quality (0.88-0.90)
-  if (bestBlob && bestBlob.size > Math.min(hardMaxBytes, softMaxBytes) && bestBlob.size > hardMaxBytes) {
+  if (bestBlob && bestBlob.size > hardMaxBytes) {
     const scaleSteps = [2048, 1760, 1500, minReadableEdge, 1024];
     for (const nextEdge of scaleSteps) {
       if (Math.max(origW, origH) <= nextEdge && bestBlob.size <= hardMaxBytes) break;

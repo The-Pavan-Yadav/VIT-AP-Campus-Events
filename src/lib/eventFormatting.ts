@@ -65,15 +65,38 @@ function parseLeadingAmount(raw: string): {
   if (!match) return null;
 
   const hasCurrencyMarker = Boolean(match[1] || match[3]);
+  const suffix = (match[4] || '').trim();
+
+  // Never treat ordinals ("1st Prize", "2nd Place"), hyphenated durations ("24-hour"),
+  // age ratings ("18+"), or non-monetary descriptive text as a currency amount unless
+  // an explicit currency marker (₹ / Rs / INR / /-) is present.
+  if (!hasCurrencyMarker && suffix) {
+    if (/^(?:st|nd|rd|th)\b/i.test(suffix)) return null;
+    if (/^[+-]/.test(suffix)) return null;
+    if (!/^\/?\s*(?:per\b|entry|person|head|team|student|registration|each|only|onwards|\()/i.test(suffix)) {
+      return null;
+    }
+  }
+
   const numStr = match[2].replace(/,/g, '');
   const amount = Number(numStr);
   if (!Number.isFinite(amount) || amount < 0) return null;
 
   return {
     amount,
-    suffix: (match[4] || '').trim(),
+    suffix,
     hasCurrencyMarker,
   };
+}
+
+function normalizeInlineInr(text: string): string {
+  return text.replace(
+    /(?:₹|\b(?:rs\.?|inr))\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?:\s*\/-)?/gi,
+    (_m, numStr: string) => {
+      const n = Number(numStr.replace(/,/g, ''));
+      return Number.isFinite(n) && n >= 0 ? formatInrAmount(n) : _m;
+    },
+  );
 }
 
 function formatInrAmount(amount: number): string {
@@ -118,8 +141,9 @@ export function formatEntryFee(raw?: string | number | null): FormattedEntryFee 
       if (!parsed.suffix) {
         return { display: formatted, isFree: false };
       }
-      const sep = /^[/(-]/.test(parsed.suffix) ? '' : ' ';
-      return { display: `${formatted}${sep}${parsed.suffix}`, isFree: false };
+      const normSuffix = normalizeInlineInr(parsed.suffix);
+      const sep = /^[/()]/.test(normSuffix) ? '' : ' ';
+      return { display: `${formatted}${sep}${normSuffix}`, isFree: false };
     }
   }
 
@@ -155,18 +179,13 @@ export function formatPrizePool(raw?: string | number | null): string | null {
     if (parsed.amount === 0) return null;
     const formatted = formatInrAmount(parsed.amount);
     if (!parsed.suffix) return formatted;
-    const sep = /^[/(-]/.test(parsed.suffix) ? '' : ' ';
-    return `${formatted}${sep}${parsed.suffix}`;
+    const normSuffix = normalizeInlineInr(parsed.suffix);
+    const sep = /^[/()]/.test(normSuffix) ? '' : ' ';
+    return `${formatted}${sep}${normSuffix}`;
   }
 
-  // Format currency amounts inside descriptive strings (e.g. "Cash prizes worth Rs. 100000 + goodies")
-  const withFormattedInr = trimmed.replace(
-    /(?:₹|rs\.?|inr)\s*(\d[\d,]*(?:\.\d{1,2})?)/gi,
-    (_m, numStr: string) => {
-      const n = Number(numStr.replace(/,/g, ''));
-      return Number.isFinite(n) && n > 0 ? formatInrAmount(n) : _m;
-    },
-  );
+  // Format currency amounts inside descriptive strings (e.g. "1st Prize: Rs. 50000 + goodies")
+  const withFormattedInr = normalizeInlineInr(trimmed);
 
   // Reject pure-zero remnants
   if (/^₹?\s*0+(?:\.0+)?$/.test(withFormattedInr)) return null;

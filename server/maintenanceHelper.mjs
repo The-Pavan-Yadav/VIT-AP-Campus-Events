@@ -12,7 +12,6 @@ export const MAINTENANCE_LIMITS = {
   bannerMessage: 300,
   heading: 120,
   description: 500,
-  expectedBackAt: 64,
 };
 
 const CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
@@ -34,17 +33,6 @@ export function sanitizeMaintenanceText(raw, maxLen) {
   return raw.replace(CONTROL_CHARS_RE, '').replace(/\r\n/g, '\n').trim().slice(0, maxLen);
 }
 
-export function normalizeExpectedBackAt(raw) {
-  if (raw === null || raw === undefined || raw === '') return '';
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-  if (trimmed.length > MAINTENANCE_LIMITS.expectedBackAt) return null;
-  const ms = Date.parse(trimmed);
-  if (Number.isNaN(ms)) return null;
-  return new Date(ms).toISOString();
-}
-
 export function extractMaintenanceConfig(data) {
   const src = data && typeof data === 'object' ? data : {};
   const bannerRaw = sanitizeMaintenanceText(
@@ -56,20 +44,18 @@ export function extractMaintenanceConfig(data) {
     src.maintenanceDescription,
     MAINTENANCE_LIMITS.description,
   );
-  const eta = normalizeExpectedBackAt(src.maintenanceExpectedBackAt);
 
   return {
     maintenanceMode: normalizeMaintenanceMode(src.maintenanceMode),
     maintenanceBannerMessage: bannerRaw || DEFAULT_MAINTENANCE_BANNER_MESSAGE,
     maintenanceHeading: headingRaw || DEFAULT_MAINTENANCE_HEADING,
     maintenanceDescription: descRaw || DEFAULT_MAINTENANCE_DESCRIPTION,
-    maintenanceExpectedBackAt: eta || '',
   };
 }
 
 /**
- * Strips deprecated `odVerificationRequired` from any public config payload
- * and normalizes maintenance fields for consistent web consumption.
+ * Strips deprecated `odVerificationRequired` and `maintenanceExpectedBackAt`
+ * from any public config payload and normalizes maintenance fields for consistent consumption.
  */
 export function sanitizePublicGlobalConfig(rawDoc) {
   if (!rawDoc || typeof rawDoc !== 'object') {
@@ -79,6 +65,7 @@ export function sanitizePublicGlobalConfig(rawDoc) {
   }
   const copy = { ...rawDoc };
   delete copy.odVerificationRequired;
+  delete copy.maintenanceExpectedBackAt;
   const maint = extractMaintenanceConfig(copy);
   return {
     ...copy,
@@ -95,7 +82,6 @@ const ALLOWED_SETTINGS_KEYS = new Set([
   'maintenanceBannerMessage',
   'maintenanceHeading',
   'maintenanceDescription',
-  'maintenanceExpectedBackAt',
   'studentSubmissionsOpen',
   'privacySummary',
   'termsSummary',
@@ -112,7 +98,6 @@ export const PUBLIC_SETTINGS_KEYS = new Set([
   'maintenanceBannerMessage',
   'maintenanceHeading',
   'maintenanceDescription',
-  'maintenanceExpectedBackAt',
   'studentSubmissionsOpen',
   'privacySummary',
   'termsSummary',
@@ -140,8 +125,8 @@ export function validatePlatformSettingsPatch(body, currentDoc = {}) {
 
   const sanitized = {};
   for (const [key, value] of Object.entries(body)) {
-    // Deprecated governance flag: silently ignored and never enforced or re-saved.
-    if (key === 'odVerificationRequired') continue;
+    // Deprecated governance fields: silently ignored and never enforced or re-saved.
+    if (key === 'odVerificationRequired' || key === 'maintenanceExpectedBackAt') continue;
     if (!ALLOWED_SETTINGS_KEYS.has(key)) continue;
 
     if (key === 'bannerEnabled' || key === 'studentSubmissionsOpen') {
@@ -209,18 +194,6 @@ export function validatePlatformSettingsPatch(body, currentDoc = {}) {
         };
       }
       sanitized.maintenanceDescription = clean || DEFAULT_MAINTENANCE_DESCRIPTION;
-      continue;
-    }
-
-    if (key === 'maintenanceExpectedBackAt') {
-      const normalized = normalizeExpectedBackAt(value);
-      if (normalized === null) {
-        return {
-          ok: false,
-          error: 'Expected restoration time must be a valid date/time or blank.',
-        };
-      }
-      sanitized.maintenanceExpectedBackAt = normalized;
       continue;
     }
 

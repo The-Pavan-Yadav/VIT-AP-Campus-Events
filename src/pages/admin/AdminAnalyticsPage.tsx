@@ -289,7 +289,7 @@ export function AdminAnalyticsPage() {
                         <td className="py-2.5 px-3 font-mono text-xs text-light-on-surface dark:text-dark-on-surface">
                           {ev.clicks.toLocaleString()}
                         </td>
-                        <td className="py-2.5 pl-3 text-right font-mono text-xs text-primary font-semibold">
+                        <td className="py-2.5 pl-3 text-right font-mono text-xs text-light-primary dark:text-dark-primary font-semibold">
                           {rowCtr}
                         </td>
                       </tr>
@@ -323,7 +323,7 @@ export function AdminAnalyticsPage() {
                 type="checkbox"
                 checked={resetEventCounters}
                 onChange={(e) => setResetEventCounters(e.target.checked)}
-                className="mt-0.5 accent-primary"
+                className="mt-0.5 accent-light-primary dark:accent-dark-primary"
               />
               <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
                 Also reset per-event <span className="font-mono text-xs">views</span> and{' '}

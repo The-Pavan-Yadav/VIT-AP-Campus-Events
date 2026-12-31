@@ -12,6 +12,7 @@ import {
   getRecruitmentBadgeClasses,
   isClubApplyAvailable,
 } from '../../lib/clubHelpers';
+import { toSafeExternalUrl } from '../../lib/safeUrl';
 
 export function ClubDetailsPage() {
   const { id } = useParams<{ id: string }>();
@@ -307,9 +308,9 @@ export function ClubDetailsPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {club.instagramUrl && (
+                        {toSafeExternalUrl(club.instagramUrl) && (
                           <a
-                            href={club.instagramUrl}
+                            href={toSafeExternalUrl(club.instagramUrl)!}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 h-8 px-3 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary hover:border-light-primary/40 dark:hover:border-dark-primary/40 transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
@@ -320,9 +321,9 @@ export function ClubDetailsPage() {
                             </span>
                           </a>
                         )}
-                        {club.linkedinUrl && (
+                        {toSafeExternalUrl(club.linkedinUrl) && (
                           <a
-                            href={club.linkedinUrl}
+                            href={toSafeExternalUrl(club.linkedinUrl)!}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 h-8 px-3 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary hover:border-light-primary/40 dark:hover:border-dark-primary/40 transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
@@ -333,9 +334,9 @@ export function ClubDetailsPage() {
                             </span>
                           </a>
                         )}
-                        {club.websiteUrl && (
+                        {toSafeExternalUrl(club.websiteUrl) && (
                           <a
-                            href={club.websiteUrl}
+                            href={toSafeExternalUrl(club.websiteUrl)!}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 h-8 px-3 rounded-[8px] border border-light-outline-variant dark:border-dark-outline-variant font-label text-[12px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary hover:border-light-primary/40 dark:hover:border-dark-primary/40 transition-colors duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60"
@@ -468,9 +469,9 @@ export function ClubDetailsPage() {
               </div>
             )}
 
-            {canApply ? (
+            {canApply && toSafeExternalUrl(club.applyUrl) ? (
               <a
-                href={club.applyUrl}
+                href={toSafeExternalUrl(club.applyUrl)!}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full h-10 inline-flex items-center justify-center gap-2 px-4 rounded-[8px] bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 active:scale-[0.99] font-label text-[13.5px] font-medium transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary/60 dark:focus-visible:ring-dark-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-light-surface dark:focus-visible:ring-offset-dark-surface"

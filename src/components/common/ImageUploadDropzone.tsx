@@ -340,7 +340,7 @@ export function ImageUploadDropzone({
       </div>
 
       {errorMsg && (
-        <div className="p-gutter-sm rounded border border-error/40 bg-light-error-container/40 dark:bg-dark-error-container/30 flex flex-wrap items-center justify-between gap-2">
+        <div className="p-gutter-sm rounded border border-light-error/40 dark:border-dark-error/40 bg-light-error-container/40 dark:bg-dark-error-container/30 flex flex-wrap items-center justify-between gap-2">
           <p className="font-body text-body-sm text-light-error dark:text-dark-error" role="alert">
             {errorMsg}
           </p>

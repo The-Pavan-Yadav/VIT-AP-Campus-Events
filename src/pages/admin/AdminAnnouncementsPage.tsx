@@ -333,7 +333,7 @@ export function AdminAnnouncementsPage() {
             </div>
             {hasLivePublicBanner ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-label text-label-sm">
-                <span className="w-1.5 h-1.5 rounded-full bg-light-success dark:bg-dark-success" />
+                <span className="w-1.5 h-1.5 rounded-full bg-success dark:bg-dark-on-success-container" />
                 Live on Public Site
               </span>
             ) : (
@@ -635,7 +635,7 @@ export function AdminAnnouncementsPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           {isPublished ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-label text-label-sm">
-                              <span className="w-1.5 h-1.5 rounded-full bg-light-success dark:bg-dark-success" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-success dark:bg-dark-on-success-container" />
                               Published
                             </span>
                           ) : (
@@ -695,7 +695,7 @@ export function AdminAnnouncementsPage() {
                             type="button"
                             onClick={() => void handleQuickAction(item, 'remove')}
                             disabled={busyId !== null}
-                            className="inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded border border-light-warning/40 dark:border-dark-warning/40 font-label text-label-sm text-light-on-warning-container dark:text-dark-on-warning-container hover:bg-light-warning-container/40 dark:hover:bg-dark-warning-container/40 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded border border-warning/40 dark:border-dark-on-warning-container/40 font-label text-label-sm text-light-on-warning-container dark:text-dark-on-warning-container hover:bg-light-warning-container/40 dark:hover:bg-dark-warning-container/40 disabled:opacity-50"
                           >
                             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                               hide_source

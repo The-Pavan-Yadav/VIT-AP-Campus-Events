@@ -224,7 +224,7 @@ export function AdminIssuesPage() {
             Verifying admin authorization and decrypting private screenshot...
           </div>
         ) : screenshotError ? (
-          <div className="p-gutter-md rounded border border-error/40 text-light-error dark:text-dark-error font-body text-body-sm">
+          <div className="p-gutter-md rounded border border-light-error/40 dark:border-dark-error/40 text-light-error dark:text-dark-error font-body text-body-sm">
             {screenshotError}
           </div>
         ) : screenshotBlobUrl ? (

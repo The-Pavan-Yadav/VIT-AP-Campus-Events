@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '../../components/common/BrandLogo';
 import { Modal } from '../../components/common/Modal';
@@ -30,7 +30,20 @@ export function StudentLoginPage() {
   const [showPass, setShowPass] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [googlePending, setGooglePending] = useState(false);
+  const submitLockRef = useRef(false);
   const isGoogleBusy = googlePending || googleSigningIn;
+
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        submitLockRef.current = false;
+        setSubmitting(false);
+        setGooglePending(false);
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
 
   const [resetOpen, setResetOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
@@ -55,7 +68,8 @@ export function StudentLoginPage() {
   }, [loading, user, isStudent, emailVerified, needsOnboarding, fromPath, navigate]);
 
   const handleGoogleSignIn = async () => {
-    if (submitting || isGoogleBusy) return;
+    if (submitting || isGoogleBusy || submitLockRef.current) return;
+    submitLockRef.current = true;
     const outcomePromise = signInWithGoogle();
     setSubmitting(true);
     setGooglePending(true);
@@ -63,6 +77,7 @@ export function StudentLoginPage() {
     if (outcome === 'redirect') {
       return;
     }
+    submitLockRef.current = false;
     setSubmitting(false);
     setGooglePending(false);
     if (outcome === 'onboarding') {
@@ -75,9 +90,11 @@ export function StudentLoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || submitLockRef.current) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     const outcome = await signInWithEmail(email, password);
+    submitLockRef.current = false;
     setSubmitting(false);
     if (outcome === 'unverified') {
       setPassword('');
@@ -298,7 +315,7 @@ export function StudentLoginPage() {
             </div>
           )}
           {resetSentMsg && (
-            <div className="p-gutter-sm rounded border border-light-success dark:border-dark-success bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-body text-body-sm">
+            <div className="p-gutter-sm rounded border border-success dark:border-dark-on-success-container bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container font-body text-body-sm">
               {resetSentMsg}
             </div>
           )}

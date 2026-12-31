@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAppState } from '../../context/AppStateContext';
 import { useStudentAuth } from '../../context/StudentAuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { toSafeInternalOrExternalLink } from '../../lib/safeUrl';
 import { BrandLogo } from '../common/BrandLogo';
 import { MaintenanceBanner } from '../maintenance/MaintenanceBanner';
 
@@ -164,14 +165,26 @@ export function PublicLayout({
             <span className="font-body text-body-sm text-light-on-primary-container dark:text-dark-on-primary-container">
               {platformSettings.bannerText}
             </span>
-            {platformSettings.bannerLinkText && (
-              <Link
-                to={platformSettings.bannerLinkHref}
-                className="font-label text-label-md text-light-primary dark:text-dark-primary underline underline-offset-2 hover:opacity-80"
-              >
-                {platformSettings.bannerLinkText}
-              </Link>
-            )}
+            {platformSettings.bannerLinkText && (() => {
+              const safeLink = toSafeInternalOrExternalLink(platformSettings.bannerLinkHref);
+              if (!safeLink) return null;
+              const cls =
+                'font-label text-label-md text-light-primary dark:text-dark-primary underline underline-offset-2 hover:opacity-80';
+              return safeLink.kind === 'external' ? (
+                <a
+                  href={safeLink.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cls}
+                >
+                  {platformSettings.bannerLinkText}
+                </a>
+              ) : (
+                <Link to={safeLink.href} className={cls}>
+                  {platformSettings.bannerLinkText}
+                </Link>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -407,7 +420,7 @@ export function PublicLayout({
       {/* Main Content */}
       <main
         className={`flex-1 ${
-          hideBottomNavOnMobile
+          hideBottomNavOnMobile || !hideFooterOnMobile
             ? 'pb-0'
             : 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-0'
         } scroll-pt-14 md:scroll-pt-20`}

@@ -7,7 +7,7 @@ import { Modal } from '../../components/common/Modal';
 import { PublicLayout } from '../../components/layouts/PublicLayout';
 import { useAppState } from '../../context/AppStateContext';
 import { useIstClock } from '../../hooks/useIstClock';
-import { matchesEventCategory } from '../../lib/categoryMatching';
+import { dedupeFilterCategories, matchesEventCategory } from '../../lib/categoryMatching';
 import { matchesSearchQuery } from '../../lib/searchMatching';
 import { formatEventCount } from '../../lib/eventFormatting';
 import {
@@ -118,7 +118,7 @@ export function HomePage() {
   const filterCategories = useMemo<Array<'All' | EventCategory>>(() => {
     const enabledNames = categories.filter((c) => c.enabled).map((c) => c.name);
     const list = (enabledNames.length > 0 ? enabledNames : FALLBACK_PUBLIC_FILTER_CATEGORIES) as EventCategory[];
-    return ['All', ...list];
+    return ['All', ...dedupeFilterCategories(list)];
   }, [categories]);
 
   const istNow = useIstClock();
@@ -207,42 +207,72 @@ export function HomePage() {
     [dateFilter, odFilter, search, selectedCategory],
   );
 
-  // Persist filters and search immediately; persist scroll position on leave/scroll
+  const lastKnownScrollYRef = useRef<number>(
+    initialSaved && typeof initialSaved.scrollY === 'number' ? initialSaved.scrollY : 0,
+  );
+  const eventsSeenLoadingOrPopulatedRef = useRef<boolean>(
+    eventsLoading || publishedEvents.length > 0,
+  );
   useEffect(() => {
+    if (eventsLoading || publishedEvents.length > 0) {
+      eventsSeenLoadingOrPopulatedRef.current = true;
+    }
+  }, [eventsLoading, publishedEvents.length]);
+
+  // Persist filters and search immediately; never overwrite a pending Back-navigation scrollY on mount.
+  useEffect(() => {
+    if (pendingScrollRef.current && !restoredScrollRef.current) return;
     persistState();
   }, [persistState]);
 
   useEffect(() => {
     let timer: number | null = null;
     const onScroll = () => {
+      lastKnownScrollYRef.current = window.scrollY;
+      if (pendingScrollRef.current && !restoredScrollRef.current) return;
       if (timer !== null) return;
       timer = window.setTimeout(() => {
         timer = null;
-        persistState(window.scrollY);
+        persistState(lastKnownScrollYRef.current);
       }, 150);
     };
+    const flushScroll = () => {
+      if (pendingScrollRef.current && !restoredScrollRef.current) return;
+      if (timer !== null) {
+        window.clearTimeout(timer);
+        timer = null;
+      }
+      persistState(lastKnownScrollYRef.current);
+    };
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('pagehide', flushScroll);
     return () => {
-      if (timer !== null) window.clearTimeout(timer);
+      flushScroll();
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('pagehide', flushScroll);
     };
   }, [persistState]);
 
-  // Restore scroll positions after event content renders on Back navigation
+  // Restore scroll positions only after event content is rendered on Back/Forward (POP) navigation
   useEffect(() => {
     if (restoredScrollRef.current || !pendingScrollRef.current) return;
-    if (eventsLoading && publishedEvents.length === 0) return;
-    restoredScrollRef.current = true;
+    if (publishedEvents.length === 0) {
+      // Wait for initial fetch to start/complete before giving up on scroll restoration.
+      if (eventsLoading || !eventsSeenLoadingOrPopulatedRef.current) return;
+    }
     const { scrollY, catLeft } = pendingScrollRef.current;
+    restoredScrollRef.current = true;
     pendingScrollRef.current = null;
-    window.requestAnimationFrame(() => {
+    const rafId = window.requestAnimationFrame(() => {
       if (mobileCategoryRef.current && catLeft > 0) {
         mobileCategoryRef.current.scrollLeft = catLeft;
       }
       if (scrollY > 0) {
         window.scrollTo({ top: scrollY, behavior: 'instant' as ScrollBehavior });
+        lastKnownScrollYRef.current = scrollY;
       }
     });
+    return () => window.cancelAnimationFrame(rafId);
   }, [eventsLoading, publishedEvents.length]);
 
   const clearSearch = () => setSearch('');
@@ -442,7 +472,7 @@ export function HomePage() {
             </div>
           ) : eventsError && publishedEvents.length === 0 ? (
             <div className="px-4 py-12 text-center flex flex-col items-center gap-3">
-              <span className="material-symbols-outlined text-[32px] text-error">cloud_off</span>
+              <span className="material-symbols-outlined text-[32px] text-light-error dark:text-dark-error">cloud_off</span>
               <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {eventsError}
               </p>
@@ -743,8 +773,8 @@ export function HomePage() {
                 </p>
               </div>
             ) : eventsError && publishedEvents.length === 0 ? (
-              <div className="bg-light-surface dark:bg-dark-surface border border-error/40 rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
-                <span className="material-symbols-outlined text-[36px] text-error">cloud_off</span>
+              <div className="bg-light-surface dark:bg-dark-surface border border-light-error/40 dark:border-dark-error/40 rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
+                <span className="material-symbols-outlined text-[36px] text-light-error dark:text-dark-error">cloud_off</span>
                 <div className="flex flex-col gap-1">
                   <h2 className="font-title text-title-lg text-light-on-surface dark:text-dark-on-surface">
                     Unable to load campus events

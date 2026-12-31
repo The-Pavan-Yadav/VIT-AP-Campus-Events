@@ -71,7 +71,7 @@ export function MobileEventCard({
           <EventPosterImage
             src={event.posterUrl}
             alt={event.title}
-            sizes="(max-width: 480px) 46vw, 240px"
+            sizes="(max-width: 767px) 46vw, 240px"
             priority={priority}
             width={300}
             height={400}

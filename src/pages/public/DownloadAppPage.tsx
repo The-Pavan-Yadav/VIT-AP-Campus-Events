@@ -169,7 +169,7 @@ function AndroidDeviceMockup({
             title: 'Android Compose Lab',
             dateLabel: 'CB-204 Lab',
             category: 'Workshops',
-            odStatus: 'not-confirmed',
+            odStatus: 'none',
             posterUrl: '',
           },
           ...(compact
@@ -307,16 +307,10 @@ function AndroidDeviceMockup({
                           className={`px-1.5 py-0.2 rounded text-[8.5px] font-label shrink-0 ${
                             ev.odStatus === 'available'
                               ? 'bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container'
-                              : ev.odStatus === 'none'
-                              ? 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant'
-                              : 'bg-light-warning-container dark:bg-dark-warning-container text-light-on-warning-container dark:text-dark-on-warning-container'
+                              : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant'
                           }`}
                         >
-                          {ev.odStatus === 'available'
-                            ? 'OD Available'
-                            : ev.odStatus === 'none'
-                            ? 'No OD'
-                            : 'OD Not Confirmed'}
+                          {ev.odStatus === 'available' ? 'OD Available' : 'No OD'}
                         </span>
                       </div>
                       <p className="font-title text-[11px] leading-tight text-light-on-surface dark:text-dark-on-surface line-clamp-2">
@@ -367,12 +361,11 @@ function AndroidDeviceMockup({
               {!compact && (
                 <div className="p-2.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface flex flex-col gap-1">
                   <span className="font-label text-[10.5px] text-light-on-surface dark:text-dark-on-surface">
-                    3-State OD Clarity
+                    Clear OD Status
                   </span>
                   {[
-                    { label: 'OD Available', tone: 'text-success', desc: 'On Duty eligible for registered participants.' },
+                    { label: 'OD Available', tone: 'text-success dark:text-dark-on-success-container', desc: 'On Duty eligible for registered participants.' },
                     { label: 'No OD', tone: 'text-light-on-surface-variant dark:text-dark-on-surface-variant', desc: 'Event does not include academic OD.' },
-                    { label: 'OD Not Confirmed', tone: 'text-warning', desc: 'Awaiting organizer confirmation.' },
                   ].map((item) => (
                     <div
                       key={item.label}

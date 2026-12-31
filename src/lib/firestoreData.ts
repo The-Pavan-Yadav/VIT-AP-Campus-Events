@@ -28,7 +28,6 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   maintenanceBannerMessage: DEFAULT_MAINTENANCE_BANNER_MESSAGE,
   maintenanceHeading: DEFAULT_MAINTENANCE_HEADING,
   maintenanceDescription: DEFAULT_MAINTENANCE_DESCRIPTION,
-  maintenanceExpectedBackAt: '',
   studentSubmissionsOpen: true,
   privacySummary:
     'VIT AP Campus Events collects only your verified account email, registration number, academic branch, year of study, event interests, and bookmarked event preferences.',
@@ -42,8 +41,8 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
 
 /**
  * Safely merges raw Firestore/API platform settings into current state while
- * stripping deprecated `odVerificationRequired` and normalizing legacy boolean
- * `maintenanceMode` into 'off' | 'banner' | 'fullscreen'.
+ * stripping deprecated `odVerificationRequired` and `maintenanceExpectedBackAt`
+ * and normalizing legacy boolean `maintenanceMode` into 'off' | 'banner' | 'fullscreen'.
  */
 export function mergePlatformSettings(
   base: PlatformSettings,
@@ -52,6 +51,7 @@ export function mergePlatformSettings(
   if (!raw || typeof raw !== 'object') return base;
   const copy = { ...(raw as Record<string, unknown>) };
   delete copy.odVerificationRequired;
+  delete copy.maintenanceExpectedBackAt;
   const next: PlatformSettings = {
     ...base,
     ...(copy as Partial<PlatformSettings>),
@@ -67,9 +67,6 @@ export function mergePlatformSettings(
   }
   if (typeof copy.maintenanceDescription === 'string' && !copy.maintenanceDescription.trim()) {
     next.maintenanceDescription = DEFAULT_MAINTENANCE_DESCRIPTION;
-  }
-  if (typeof copy.maintenanceExpectedBackAt !== 'string' && 'maintenanceExpectedBackAt' in copy) {
-    next.maintenanceExpectedBackAt = '';
   }
   return next;
 }

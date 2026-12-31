@@ -430,7 +430,7 @@ export function AdminSendNotificationPage() {
       }
     >
       {!overviewLoading && !canSend && (
-        <div className="mb-gutter-md px-gutter-md py-3 rounded-md border border-light-warning dark:border-dark-warning bg-light-warning-container/40 dark:bg-dark-warning-container/25 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+        <div className="mb-gutter-md px-gutter-md py-3 rounded-md border border-warning dark:border-dark-on-warning-container bg-light-warning-container/40 dark:bg-dark-warning-container/25 font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
           Push notification sending is currently disabled for your account or globally by the Super Admin.
         </div>
       )}
@@ -857,7 +857,7 @@ export function AdminSendNotificationPage() {
               <strong>Audience:</strong> {activeAudienceMeta?.label}
             </p>
             {critical && (
-              <p className="text-light-warning dark:text-dark-warning font-label">
+              <p className="text-warning dark:text-dark-on-warning-container font-label">
                 Critical High-Priority Alert Enabled
               </p>
             )}

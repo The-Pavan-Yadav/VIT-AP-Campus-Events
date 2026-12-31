@@ -156,9 +156,9 @@ export function SavedEventsPage() {
         ) : eventsError && allPublished.length === 0 ? (
           <div
             role="alert"
-            className="bg-light-surface dark:bg-dark-surface border border-error/40 rounded-md p-gutter-xl min-h-[264px] text-center flex flex-col items-center justify-center gap-gutter-md"
+            className="bg-light-surface dark:bg-dark-surface border border-light-error/40 dark:border-dark-error/40 rounded-md p-gutter-xl min-h-[264px] text-center flex flex-col items-center justify-center gap-gutter-md"
           >
-            <span className="material-symbols-outlined text-[36px] text-error" aria-hidden="true">
+            <span className="material-symbols-outlined text-[36px] text-light-error dark:text-dark-error" aria-hidden="true">
               cloud_off
             </span>
             <div className="flex flex-col gap-1">
